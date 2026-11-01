@@ -9,8 +9,13 @@ use App\Http\Resources\EventResource;
 use App\Models\AuditLog;
 use App\Models\Competition;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\User;
+use App\Notifications\PlatformNotification;
+use App\Support\EventEditPolicy;
 use App\Traits\ApiResponse;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -27,7 +32,11 @@ class EventController extends Controller
         $organization = Auth::guard('organization')->user();
 
         $query = Event::where('organization_id', $organization->id)
-            ->with('competition');
+            ->with('competition')
+            ->withCount(['registrations as active_registrations_count' => fn ($q) => $q->whereIn('status', [
+                EventRegistration::STATUS_PENDING,
+                EventRegistration::STATUS_CONFIRMED,
+            ])]);
 
         $filter = $request->query('status', 'all');
 
@@ -41,7 +50,7 @@ class EventController extends Controller
 
         $events = $query->latest()->paginate(15);
 
-        $events->through(fn (Event $event) => new EventResource($event));
+        $events->through(fn (Event $event) => $this->present($event));
 
         return $this->successWithPagination($events, 'Your events retrieved');
     }
@@ -56,7 +65,7 @@ class EventController extends Controller
 
         $event->load(['organization', 'competition']);
 
-        return $this->success(new EventResource($event));
+        return $this->success($this->present($event));
     }
 
     public function store(StoreEventRequest $request): JsonResponse
@@ -142,33 +151,52 @@ class EventController extends Controller
             return $this->error('Forbidden. This event does not belong to your organization.', 403);
         }
 
-        // Drafts can be edited freely. A rejected event can be edited too,
-        // so the organization can fix it and resubmit for a new review.
-        if (! in_array($event->status, [Event::STATUS_DRAFT, Event::STATUS_REJECTED], true)) {
-            return $this->error('Only draft or rejected events can be edited.', 422);
+        // What can be changed depends on the event's state and on whether
+        // students already registered (see EventEditPolicy).
+        if ($blocked = EventEditPolicy::blockedReason($event)) {
+            return $this->error($blocked, 422);
         }
 
-        $wasRejected = $event->status === Event::STATUS_REJECTED;
+        $event->loadMissing('competition');
 
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated, $event, $request) {
+        if ($violations = EventEditPolicy::violations($event, $validated)) {
+            return $this->validationError(
+                array_map(fn (string $message) => [$message], $violations),
+                'Some fields cannot be changed because students have already registered.'
+            );
+        }
+
+        $wasRejected = $event->status === Event::STATUS_REJECTED;
+        $wasPublished = $event->isPublished();
+        $before = $this->notifiableSnapshot($event);
+
+        $changed = [];
+
+        DB::transaction(function () use ($validated, $event, $request, $wasRejected, $wasPublished, &$changed) {
             if (isset($validated['title']) && $validated['title'] !== $event->title) {
                 $validated['slug'] = $this->generateUniqueSlug($validated['title']);
             }
 
-            if (isset($validated['action'])) {
+            if ($wasRejected) {
+                // Saving a rejected event sends it back to review, and the
+                // old rejection reason is dropped so it can never reach the
+                // public API after the event is approved.
+                $validated['status'] = Event::STATUS_PENDING_REVIEW;
+                $validated['admin_notes'] = null;
+            } elseif (! $wasPublished && $event->status === Event::STATUS_DRAFT && isset($validated['action'])) {
+                // Only a draft moves because of the button that was pressed.
+                // A pending or published event keeps its status when edited.
                 $validated['status'] = $validated['action'] === 'submit'
                     ? Event::STATUS_PENDING_REVIEW
                     : Event::STATUS_DRAFT;
 
-                // A resubmitted event starts a fresh review — drop the old
-                // rejection reason so it can never reach the public API
-                // after the event is approved.
                 if ($validated['action'] === 'submit') {
                     $validated['admin_notes'] = null;
                 }
             }
+
             unset(
                 $validated['action'],
                 $validated['team_size'],
@@ -185,7 +213,10 @@ class EventController extends Controller
                 $validated['cover_image'] = $request->file('cover_image')->store('event-covers', 'public');
             }
 
+            // Fields locked by registrations arrive unchanged (the policy
+            // refused real changes); never rewrite them.
             $event->update($validated);
+            $changed = array_keys(Arr::except($event->getChanges(), ['updated_at', 'slug']));
 
             $type = $request->input('type', $event->type);
 
@@ -201,7 +232,7 @@ class EventController extends Controller
 
                 $isSolo = $participationType === Competition::PARTICIPATION_SOLO;
 
-                $event->competition()->updateOrCreate(
+                $competition = $event->competition()->updateOrCreate(
                     [],
                     [
                         'team_size' => $request->has('team_size')
@@ -220,6 +251,11 @@ class EventController extends Controller
                             : $stored?->max_team_size),
                     ]
                 );
+
+                $changed = array_merge(
+                    $changed,
+                    array_keys(Arr::except($competition->getChanges(), ['updated_at']))
+                );
             } else {
                 $event->competition()->delete();
             }
@@ -236,11 +272,99 @@ class EventController extends Controller
                 $event->isPendingReview() => 'The event was edited and submitted for review.',
                 default => 'Event details were edited by the organization.',
             },
+            // Only the names of the changed fields, never their values.
+            metadata: ['fields' => array_values(array_unique($changed))],
         );
 
-        $event->load(['organization', 'competition']);
+        $event->refresh()->load(['organization', 'competition']);
 
-        return $this->success(new EventResource($event), 'Event updated');
+        if ($wasPublished) {
+            $this->notifyRegistrants($event, $before);
+        }
+
+        return $this->success($this->present($event), 'Event updated');
+    }
+
+    /**
+     * The event as the frontend needs it, with what the organization may
+     * still change (edit_policy).
+     *
+     * @return array<string, mixed>
+     */
+    private function present(Event $event): array
+    {
+        return (new EventResource($event))->resolve()
+            + ['edit_policy' => EventEditPolicy::describe($event)];
+    }
+
+    /**
+     * The values that matter to students who already registered.
+     *
+     * @return array<string, ?string>
+     */
+    private function notifiableSnapshot(Event $event): array
+    {
+        return [
+            'start_date' => $event->start_date?->toDateString(),
+            'end_date' => $event->end_date?->toDateString(),
+            'registration_deadline' => $event->registration_deadline?->toDateString(),
+            'location' => $event->location,
+        ];
+    }
+
+    /**
+     * Tells the students who registered (pending or confirmed) when the
+     * date, the place or the registration deadline of a published event
+     * changed. Edits to the description or the prize do not notify anyone.
+     *
+     * @param  array<string, ?string>  $before
+     */
+    private function notifyRegistrants(Event $event, array $before): void
+    {
+        $after = $this->notifiableSnapshot($event);
+
+        $labels = [
+            'start_date' => 'Start date',
+            'end_date' => 'End date',
+            'registration_deadline' => 'Registration deadline',
+            'location' => 'Location',
+        ];
+
+        $changes = [];
+
+        foreach ($labels as $field => $label) {
+            if ($before[$field] !== $after[$field]) {
+                $changes[$field] = ['label' => $label, 'from' => $before[$field], 'to' => $after[$field]];
+            }
+        }
+
+        if ($changes === []) {
+            return;
+        }
+
+        $lines = collect($changes)
+            ->map(fn (array $c) => "{$c['label']}: " . ($c['from'] ?? 'not set') . ' → ' . ($c['to'] ?? 'not set'))
+            ->implode('; ');
+
+        $students = User::whereIn(
+            'id',
+            EventRegistration::where('event_id', $event->id)
+                ->whereIn('status', [EventRegistration::STATUS_PENDING, EventRegistration::STATUS_CONFIRMED])
+                ->pluck('user_id')
+        )->get();
+
+        foreach ($students as $student) {
+            PlatformNotification::send(
+                $student,
+                'event_updated',
+                "The organizer updated \"{$event->title}\". {$lines}",
+                [
+                    'event_id' => $event->id,
+                    'event_slug' => $event->slug,
+                    'changes' => array_values($changes),
+                ],
+            );
+        }
     }
 
     public function destroy(Event $event): JsonResponse
