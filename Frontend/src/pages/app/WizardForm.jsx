@@ -3,90 +3,410 @@ import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
 
-const MAJOR_OPTIONS = [
+// Every field/specialization, grouped into categories (one entry per concept, no duplicates
+// between a "broad" and a "granular" version of the same specialization).
+const SPECIALIZATION_CATEGORIES = [
     {
-        id: 'cs_se',
-        titleEn: 'Computer Science & Software',
-        titleAr: 'علوم حاسوب وهندسة برمجيات',
-        icon: 'terminal',
-        headlineEn: 'Computer Science & Software Engineering',
-        headlineAr: 'علوم حاسوب وهندسة برمجيات',
+        id: 'tech_software',
+        en: 'Tech & Software Development',
+        ar: 'تطوير البرمجيات والتقنية',
+        specializations: [
+            { id: 'full_stack', en: 'Full Stack Developer', ar: 'مطور Full Stack' },
+            { id: 'front_end', en: 'Front-End Developer', ar: 'مطور Front-End' },
+            { id: 'back_end', en: 'Back-End Developer', ar: 'مطور Back-End' },
+            { id: 'sw_eng', en: 'Software Engineering', ar: 'هندسة البرمجيات' },
+            { id: 'mobile_dev', en: 'Mobile App Developer (iOS/Android)', ar: 'مطور تطبيقات موبايل (iOS/Android)' },
+            { id: 'game_developer', en: 'Game Developer', ar: 'مطور ألعاب' },
+            { id: 'blockchain_dev', en: 'Blockchain Developer', ar: 'مطور بلوكتشين' },
+            { id: 'qa_eng', en: 'QA / Test Automation Engineer', ar: 'مهندس ضمان جودة / أتمتة اختبار' },
+            { id: 'solutions_architect', en: 'Solutions Architect', ar: 'مهندس حلول' },
+            { id: 'it_support', en: 'IT Support & Systems Admin', ar: 'دعم فني وإدارة أنظمة' },
+        ],
     },
     {
-        id: 'ai_ds',
-        titleEn: 'AI & Data Science',
-        titleAr: 'الذكاء الاصطناعي وعلم البيانات',
-        icon: 'psychology',
-        headlineEn: 'Artificial Intelligence & Data Science',
-        headlineAr: 'الذكاء الاصطناعي وعلم البيانات',
+        id: 'ai_data',
+        en: 'AI, Data & Analytics',
+        ar: 'الذكاء الاصطناعي والبيانات',
+        specializations: [
+            { id: 'ai_eng', en: 'Artificial Intelligence Engineer', ar: 'مهندس ذكاء اصطناعي' },
+            { id: 'ml_eng', en: 'Machine Learning Engineer', ar: 'مهندس تعلم آلة' },
+            { id: 'data_analyst', en: 'Data Analyst', ar: 'محلل بيانات' },
+            { id: 'data_scientist', en: 'Data Scientist', ar: 'عالم بيانات' },
+            { id: 'data_eng', en: 'Data Engineering & Big Data', ar: 'هندسة البيانات والبيانات الضخمة' },
+            { id: 'math_stats', en: 'Mathematics & Statistics', ar: 'الرياضيات والإحصاء' },
+            { id: 'statistics_actuarial', en: 'Statistics & Actuarial Science', ar: 'إحصاء وعلوم اكتوارية' },
+        ],
     },
     {
-        id: 'cyber',
-        titleEn: 'Cybersecurity & Networks',
-        titleAr: 'الأمن السيبراني والشبكات',
-        icon: 'security',
-        headlineEn: 'Cybersecurity & Network Engineering',
-        headlineAr: 'الأمن السيبراني وهندسة الشبكات',
+        id: 'cloud_security_infra',
+        en: 'Cloud, Security & Infrastructure',
+        ar: 'الحوسبة السحابية والأمن والبنية التحتية',
+        specializations: [
+            { id: 'devops_eng', en: 'DevOps Engineer', ar: 'مهندس DevOps' },
+            { id: 'cloud_arch', en: 'Cloud Solutions Architect', ar: 'مهندس حلول سحابية' },
+            { id: 'cyber_analyst', en: 'Cybersecurity Analyst', ar: 'محلل أمن سيبراني' },
+            { id: 'network_eng', en: 'Network Engineer', ar: 'مهندس شبكات' },
+            { id: 'embedded_eng', en: 'Embedded Systems & IoT Engineer', ar: 'مهندس أنظمة مدمجة وإنترنت الأشياء' },
+        ],
     },
     {
-        id: 'uiux',
-        titleEn: 'UI/UX & Product Design',
-        titleAr: 'تصميم واجهات وتجربة المستخدم',
-        icon: 'palette',
-        headlineEn: 'UI/UX Designer & Product Specialist',
-        headlineAr: 'تصميم واجهات وتجربة مستخدم (UI/UX)',
+        id: 'design_creative',
+        en: 'Design, UX & Creative',
+        ar: 'التصميم والإبداع',
+        specializations: [
+            { id: 'ui_ux_designer', en: 'UI/UX Designer', ar: 'مصمم UI/UX' },
+            { id: 'product_designer', en: 'Product Designer', ar: 'مصمم منتج' },
+            { id: 'graphic_designer', en: 'Graphic & Visual Designer', ar: 'مصمم جرافيك وبصري' },
+            { id: 'animation_motion', en: 'Animation & Motion Graphics', ar: 'رسوم متحركة وموشن جرافيك' },
+            { id: 'video_editor', en: 'Video Editor / Content Creator', ar: 'مونتير فيديو / صانع محتوى' },
+            { id: 'fashion_design', en: 'Fashion Design', ar: 'تصميم أزياء' },
+            { id: 'interior_design', en: 'Interior Design', ar: 'تصميم داخلي' },
+            { id: 'fine_arts', en: 'Fine Arts', ar: 'فنون جميلة' },
+            { id: 'music', en: 'Music & Performing Arts', ar: 'موسيقى وفنون أدائية' },
+        ],
     },
     {
-        id: 'web_mobile',
-        titleEn: 'Web & Mobile Apps',
-        titleAr: 'تطوير تطبيقات الويب والموبايل',
-        icon: 'phone_iphone',
-        headlineEn: 'Web & Mobile App Developer',
-        headlineAr: 'مطور تطبيقات ويب وموبايل',
+        id: 'engineering',
+        en: 'Engineering',
+        ar: 'الهندسة',
+        specializations: [
+            { id: 'electrical_eng', en: 'Electrical Engineer', ar: 'مهندس كهرباء' },
+            { id: 'mechanical_eng', en: 'Mechanical Engineer', ar: 'مهندس ميكانيكي' },
+            { id: 'civil_eng_spec', en: 'Civil Engineer', ar: 'مهندس مدني' },
+            { id: 'architecture', en: 'Architecture', ar: 'عمارة' },
+            { id: 'urban_planning', en: 'Urban Planning', ar: 'تخطيط عمراني' },
+            { id: 'biomedical_eng_spec', en: 'Biomedical Engineer', ar: 'مهندس طبي حيوي' },
+            { id: 'aerospace_eng', en: 'Aerospace Engineering', ar: 'هندسة طيران وفضاء' },
+            { id: 'chemical_eng', en: 'Chemical Engineering', ar: 'هندسة كيميائية' },
+            { id: 'mining_eng', en: 'Mining & Petroleum Engineering', ar: 'هندسة تعدين وبترول' },
+            { id: 'renewable_energy', en: 'Renewable & Sustainable Energy', ar: 'طاقة متجددة ومستدامة' },
+            { id: 'robotics', en: 'Robotics & Mechatronics', ar: 'الروبوتات والميكاترونكس' },
+            { id: 'industrial_eng', en: 'Industrial Engineering', ar: 'الهندسة الصناعية' },
+        ],
     },
     {
-        id: 'ce_ee',
-        titleEn: 'Computer Engineering & IoT',
-        titleAr: 'هندسة حاسوب ونظم ذكية',
-        icon: 'memory',
-        headlineEn: 'Computer Engineering & Embedded Systems',
-        headlineAr: 'هندسة حاسوب ونظم ذكية',
+        id: 'business_management',
+        en: 'Business, Management & Finance',
+        ar: 'الأعمال والإدارة والمال',
+        specializations: [
+            { id: 'business_analyst', en: 'Business Analyst', ar: 'محلل أعمال' },
+            { id: 'business_admin', en: 'Business Administration', ar: 'إدارة أعمال' },
+            { id: 'entrepreneurship', en: 'Entrepreneurship & Startups', ar: 'ريادة أعمال ومشاريع ناشئة' },
+            { id: 'project_manager', en: 'Technical Project Manager', ar: 'مدير مشاريع تقنية' },
+            { id: 'accountant', en: 'Accounting & Finance', ar: 'محاسبة ومالية' },
+            { id: 'economist', en: 'Economics', ar: 'اقتصاد' },
+            { id: 'hr_specialist', en: 'Human Resources Specialist', ar: 'مختص موارد بشرية' },
+            { id: 'supply_chain', en: 'Supply Chain & Logistics', ar: 'سلاسل إمداد ولوجستيات' },
+            { id: 'digital_marketer', en: 'Digital Marketing & E-commerce', ar: 'تسويق رقمي وتجارة إلكترونية' },
+            { id: 'fintech', en: 'Business & Finance Tech', ar: 'تكنولوجيا المال والأعمال' },
+            { id: 'mis', en: 'MIS & Business Tech', ar: 'نظم معلومات وتكنولوجيا أعمال' },
+            { id: 'tourism_hospitality', en: 'Tourism & Hospitality Management', ar: 'إدارة سياحة وضيافة' },
+        ],
     },
     {
-        id: 'mis',
-        titleEn: 'MIS & Business Tech',
-        titleAr: 'نظم معلومات وتكنولوجيا أعمال',
-        icon: 'analytics',
-        headlineEn: 'Management Information Systems (MIS)',
-        headlineAr: 'نظم معلومات إدارية وريادة تقنية',
+        id: 'health_medicine',
+        en: 'Health & Medicine',
+        ar: 'الصحة والطب',
+        specializations: [
+            { id: 'medicine', en: 'Medicine', ar: 'طب' },
+            { id: 'dentistry', en: 'Dentistry', ar: 'طب أسنان' },
+            { id: 'pharmacy', en: 'Pharmacy', ar: 'صيدلة' },
+            { id: 'nursing', en: 'Nursing', ar: 'تمريض' },
+            { id: 'public_health', en: 'Public Health', ar: 'صحة عامة' },
+            { id: 'nutrition', en: 'Nutrition & Dietetics', ar: 'تغذية وحمية' },
+            { id: 'physiotherapy', en: 'Physiotherapy', ar: 'علاج طبيعي' },
+            { id: 'veterinary', en: 'Veterinary Medicine', ar: 'طب بيطري' },
+            { id: 'sports_science', en: 'Sports Science', ar: 'علوم رياضية' },
+        ],
+    },
+    {
+        id: 'science_research',
+        en: 'Science & Research',
+        ar: 'العلوم والبحث العلمي',
+        specializations: [
+            { id: 'physics', en: 'Physics', ar: 'فيزياء' },
+            { id: 'chemistry', en: 'Chemistry', ar: 'كيمياء' },
+            { id: 'biology', en: 'Biology', ar: 'أحياء' },
+            { id: 'environmental_science', en: 'Environmental Science', ar: 'علوم بيئية' },
+            { id: 'geology', en: 'Geology & Earth Sciences', ar: 'جيولوجيا وعلوم الأرض' },
+            { id: 'agriculture', en: 'Agriculture & Agribusiness', ar: 'زراعة وأعمال زراعية' },
+            { id: 'food_science', en: 'Food Science & Technology', ar: 'علوم وتكنولوجيا الأغذية' },
+            { id: 'research_academic', en: 'Academic Researcher', ar: 'باحث أكاديمي' },
+        ],
+    },
+    {
+        id: 'humanities_social',
+        en: 'Humanities, Law & Social Sciences',
+        ar: 'الإنسانيات والقانون والعلوم الاجتماعية',
+        specializations: [
+            { id: 'law', en: 'Law & Legal Studies', ar: 'قانون ودراسات قانونية' },
+            { id: 'international_relations', en: 'International Relations', ar: 'علاقات دولية' },
+            { id: 'political_science', en: 'Political Science', ar: 'علوم سياسية' },
+            { id: 'psychology', en: 'Psychology', ar: 'علم النفس' },
+            { id: 'sociology', en: 'Sociology', ar: 'علم اجتماع' },
+            { id: 'education', en: 'Education & Teaching', ar: 'تربية وتعليم' },
+            { id: 'translator', en: 'Translation & Languages', ar: 'ترجمة ولغات' },
+            { id: 'journalist', en: 'Journalism & Media', ar: 'صحافة وإعلام' },
+            { id: 'library_info_science', en: 'Library & Information Science', ar: 'مكتبات وعلم معلومات' },
+        ],
     },
     {
         id: 'other',
-        titleEn: 'Other Major / Tech Enthusiast',
-        titleAr: 'تخصص آخر / مهتم بالتقنية',
-        icon: 'school',
-        headlineEn: 'Technology Enthusiast & Student',
-        headlineAr: 'مهتم بالتقنية والابتكار',
+        en: 'Other',
+        ar: 'أخرى',
+        specializations: [
+            { id: 'other', en: 'Other / Not Listed', ar: 'تخصص آخر غير مذكور' },
+        ],
     },
 ]
 
-const POPULAR_SKILLS = [
-    'React', 'Python', 'UI/UX', 'Node.js', 'AI', 'Tailwind CSS',
-    'Figma', 'Flutter', 'TypeScript', 'Data Science', 'Docker', 'SQL',
+// Flattened, searchable list of every specialization across all categories
+const ALL_SPECIALIZATIONS = SPECIALIZATION_CATEGORIES.flatMap((category) =>
+    category.specializations.map((spec) => ({ ...spec, categoryId: category.id }))
+)
+
+// Skills grouped by category for a browsable + searchable multi-select section
+const SKILL_CATEGORIES = [
+    {
+        id: 'languages',
+        en: 'Programming Languages',
+        ar: 'لغات البرمجة',
+        skills: [
+            'Python', 'JavaScript', 'TypeScript', 'Java', 'C++', 'C#', 'Go', 'Rust',
+            'PHP', 'Ruby', 'Swift', 'Kotlin', 'Dart', 'SQL', 'R',
+        ],
+    },
+    {
+        id: 'frontend',
+        en: 'Frontend & Frameworks',
+        ar: 'الواجهات الأمامية',
+        skills: [
+            'React', 'Vue.js', 'Angular', 'Next.js', 'Svelte', 'Tailwind CSS',
+            'HTML/CSS', 'Redux', 'Bootstrap',
+        ],
+    },
+    {
+        id: 'backend',
+        en: 'Backend & APIs',
+        ar: 'الواجهات الخلفية والـ APIs',
+        skills: [
+            'Node.js', 'Express.js', 'Django', 'Flask', 'FastAPI', 'Spring Boot',
+            '.NET', 'Laravel', 'GraphQL', 'REST APIs',
+        ],
+    },
+    {
+        id: 'mobile',
+        en: 'Mobile Development',
+        ar: 'تطوير تطبيقات الموبايل',
+        skills: ['Flutter', 'React Native', 'Swift (iOS)', 'Kotlin (Android)', 'Xamarin'],
+    },
+    {
+        id: 'data_ai',
+        en: 'Data & AI',
+        ar: 'البيانات والذكاء الاصطناعي',
+        skills: [
+            'AI', 'Machine Learning', 'Deep Learning', 'Data Science', 'TensorFlow',
+            'PyTorch', 'Pandas', 'NumPy', 'Scikit-learn', 'NLP', 'Computer Vision',
+            'Data Analysis', 'Power BI', 'Tableau',
+        ],
+    },
+    {
+        id: 'devops_cloud',
+        en: 'Cloud & DevOps',
+        ar: 'الحوسبة السحابية و DevOps',
+        skills: [
+            'Docker', 'Kubernetes', 'AWS', 'Azure', 'Google Cloud (GCP)',
+            'CI/CD', 'Terraform', 'Linux', 'Git',
+        ],
+    },
+    {
+        id: 'databases',
+        en: 'Databases',
+        ar: 'قواعد البيانات',
+        skills: ['MySQL', 'PostgreSQL', 'MongoDB', 'Firebase', 'Redis', 'SQLite'],
+    },
+    {
+        id: 'design',
+        en: 'Design & UI/UX',
+        ar: 'التصميم وتجربة المستخدم',
+        skills: [
+            'UI/UX', 'Figma', 'Adobe XD', 'Photoshop', 'Illustrator',
+            'Prototyping', 'Wireframing',
+        ],
+    },
+    {
+        id: 'security_testing',
+        en: 'Security & Testing',
+        ar: 'الأمن والاختبار',
+        skills: ['Cybersecurity', 'Penetration Testing', 'QA / Test Automation', 'Jira'],
+    },
+    {
+        id: 'soft_skills',
+        en: 'Soft Skills',
+        ar: 'المهارات الشخصية',
+        skills: [
+            'Leadership', 'Public Speaking', 'Teamwork', 'Problem Solving',
+            'Project Management', 'Time Management', 'Communication',
+        ],
+    },
 ]
 
-const POPULAR_INTERESTS = [
-    { id: 'ai', en: 'AI & Machine Learning', ar: 'الذكاء الاصطناعي وتعلم الآلة', icon: 'smart_toy' },
-    { id: 'web', en: 'Web Development', ar: 'تطوير وتصميم الويب', icon: 'language' },
-    { id: 'mobile', en: 'Mobile Apps', ar: 'تطبيقات الهواتف الذكية', icon: 'smartphone' },
-    { id: 'security', en: 'Cybersecurity & CTF', ar: 'الأمن السيبراني والـ CTF', icon: 'security' },
-    { id: 'uiux', en: 'UI/UX & Product Design', ar: 'تصميم واجهات وتجربة المستخدم', icon: 'palette' },
-    { id: 'data', en: 'Data Science & Analytics', ar: 'علم البيانات وتحليل البيانات', icon: 'insights' },
-    { id: 'cloud', en: 'Cloud & DevOps', ar: 'الحوسبة السحابية و DevOps', icon: 'cloud' },
-    { id: 'game', en: 'Game Development', ar: 'تطوير وبرمجة الألعاب', icon: 'sports_esports' },
-    { id: 'iot', en: 'Robotics & Hardware IoT', ar: 'الروبوتات وإنترنت الأشياء', icon: 'precision_manufacturing' },
-    { id: 'startups', en: 'Tech Startups & Innovation', ar: 'ريادة الأعمال والمشاريع الناشئة', icon: 'rocket_launch' },
+// Flattened list of every skill across all categories, for search
+const ALL_SKILLS = SKILL_CATEGORIES.flatMap((category) =>
+    category.skills.map((skill) => ({ id: skill, label: skill, categoryId: category.id }))
+)
+
+// Interests grouped by category for a browsable + searchable multi-select section
+const INTEREST_CATEGORIES = [
+    {
+        id: 'tech_eng',
+        en: 'Technology & Engineering',
+        ar: 'التكنولوجيا والهندسة',
+        interests: [
+            { id: 'ai', en: 'AI & Machine Learning', ar: 'الذكاء الاصطناعي وتعلم الآلة', icon: 'smart_toy' },
+            { id: 'web', en: 'Web Development', ar: 'تطوير وتصميم الويب', icon: 'language' },
+            { id: 'mobile', en: 'Mobile Apps', ar: 'تطبيقات الهواتف الذكية', icon: 'smartphone' },
+            { id: 'security', en: 'Cybersecurity & CTF', ar: 'الأمن السيبراني والـ CTF', icon: 'security' },
+            { id: 'cloud', en: 'Cloud & DevOps', ar: 'الحوسبة السحابية و DevOps', icon: 'cloud' },
+            { id: 'game', en: 'Game Development', ar: 'تطوير وبرمجة الألعاب', icon: 'sports_esports' },
+            { id: 'iot', en: 'Robotics & Hardware IoT', ar: 'الروبوتات وإنترنت الأشياء', icon: 'precision_manufacturing' },
+            { id: 'blockchain', en: 'Blockchain & Web3', ar: 'البلوكتشين والويب 3', icon: 'link' },
+            { id: 'ar_vr', en: 'AR/VR & Spatial Computing', ar: 'الواقع المعزز والافتراضي', icon: 'view_in_ar' },
+            { id: 'embedded', en: 'Embedded Systems', ar: 'الأنظمة المدمجة', icon: 'memory' },
+        ],
+    },
+    {
+        id: 'data_science',
+        en: 'Data & Science',
+        ar: 'البيانات والعلوم',
+        interests: [
+            { id: 'data', en: 'Data Science & Analytics', ar: 'علم البيانات وتحليل البيانات', icon: 'insights' },
+            { id: 'biotech', en: 'Biotechnology', ar: 'التكنولوجيا الحيوية', icon: 'biotech' },
+            { id: 'renewable_energy_interest', en: 'Renewable Energy', ar: 'الطاقة المتجددة', icon: 'bolt' },
+            { id: 'space', en: 'Space & Aerospace', ar: 'الفضاء والطيران', icon: 'rocket' },
+            { id: 'environment', en: 'Environmental Sustainability', ar: 'الاستدامة البيئية', icon: 'eco' },
+        ],
+    },
+    {
+        id: 'design_creative',
+        en: 'Design & Creativity',
+        ar: 'التصميم والإبداع',
+        interests: [
+            { id: 'uiux', en: 'UI/UX & Product Design', ar: 'تصميم واجهات وتجربة المستخدم', icon: 'palette' },
+            { id: 'graphic_design_interest', en: 'Graphic Design', ar: 'التصميم الجرافيكي', icon: 'brush' },
+            { id: 'animation_interest', en: 'Animation & Motion Graphics', ar: 'الرسوم المتحركة والموشن جرافيك', icon: 'movie_filter' },
+            { id: 'content_creation', en: 'Content Creation', ar: 'صناعة المحتوى', icon: 'video_camera_front' },
+        ],
+    },
+    {
+        id: 'business_impact',
+        en: 'Business & Entrepreneurship',
+        ar: 'الأعمال وريادة الأعمال',
+        interests: [
+            { id: 'startups', en: 'Tech Startups & Innovation', ar: 'ريادة الأعمال والمشاريع الناشئة', icon: 'rocket_launch' },
+            { id: 'digital_marketing_interest', en: 'Digital Marketing', ar: 'التسويق الرقمي', icon: 'trending_up' },
+            { id: 'fintech_interest', en: 'FinTech', ar: 'التكنولوجيا المالية', icon: 'payments' },
+            { id: 'product_management', en: 'Product Management', ar: 'إدارة المنتجات', icon: 'inventory_2' },
+            { id: 'ecommerce', en: 'E-commerce', ar: 'التجارة الإلكترونية', icon: 'shopping_cart' },
+        ],
+    },
+    {
+        id: 'society_impact',
+        en: 'Society & Impact',
+        ar: 'المجتمع والأثر',
+        interests: [
+            { id: 'edtech', en: 'EdTech', ar: 'التكنولوجيا التعليمية', icon: 'school' },
+            { id: 'healthtech', en: 'HealthTech', ar: 'التكنولوجيا الصحية', icon: 'health_and_safety' },
+            { id: 'social_impact', en: 'Social Impact & Volunteering', ar: 'الأثر الاجتماعي والتطوع', icon: 'volunteer_activism' },
+            { id: 'smart_cities', en: 'Smart Cities', ar: 'المدن الذكية', icon: 'location_city' },
+        ],
+    },
 ]
+
+// Flattened list of every interest across all categories, for search
+const ALL_INTERESTS = INTEREST_CATEGORIES.flatMap((category) =>
+    category.interests.map((interest) => ({ ...interest, categoryId: category.id }))
+)
+
+// Maps a selected specialization id (from ALL_SPECIALIZATIONS) to relevant interest ids,
+// so Step 4 can suggest topics based on what the user already picked in Step 1.
+const SPECIALIZATION_TO_INTERESTS = {
+    full_stack: ['web'],
+    front_end: ['web'],
+    back_end: ['web'],
+    sw_eng: ['web', 'ai'],
+    mis: ['product_management', 'startups'],
+    data_eng: ['data', 'ai'],
+    robotics: ['iot', 'embedded'],
+    electrical_eng: ['embedded', 'renewable_energy_interest'],
+    mechanical_eng: ['space', 'renewable_energy_interest'],
+    civil_eng_spec: ['smart_cities', 'environment'],
+    architecture: ['smart_cities'],
+    industrial_eng: ['smart_cities', 'product_management'],
+    biomedical_eng_spec: ['biotech', 'healthtech'],
+    math_stats: ['data', 'ai'],
+    fintech: ['fintech_interest', 'startups'],
+    qa_eng: ['web', 'security'],
+    ai_eng: ['ai'],
+    ml_eng: ['ai', 'data'],
+    data_analyst: ['data'],
+    data_scientist: ['data', 'ai'],
+    mobile_dev: ['mobile'],
+    devops_eng: ['cloud'],
+    cloud_arch: ['cloud'],
+    cyber_analyst: ['security'],
+    network_eng: ['security', 'cloud'],
+    ui_ux_designer: ['uiux'],
+    product_designer: ['uiux', 'product_management'],
+    embedded_eng: ['embedded', 'iot'],
+    game_developer: ['game'],
+    blockchain_dev: ['blockchain'],
+    graphic_designer: ['graphic_design_interest', 'content_creation'],
+    animation_motion: ['animation_interest', 'content_creation'],
+    video_editor: ['content_creation'],
+    digital_marketer: ['digital_marketing_interest', 'ecommerce'],
+    entrepreneurship: ['startups', 'product_management'],
+    business_admin: ['product_management', 'startups'],
+    medicine: ['healthtech'],
+    dentistry: ['healthtech'],
+    pharmacy: ['healthtech', 'biotech'],
+    nursing: ['healthtech', 'social_impact'],
+    public_health: ['healthtech', 'social_impact'],
+    environmental_science: ['environment'],
+    renewable_energy: ['renewable_energy_interest', 'environment'],
+    aerospace_eng: ['space'],
+    education: ['edtech', 'social_impact'],
+}
+
+// Maps a selected skill (exact label from SKILL_CATEGORIES) to relevant interest ids
+const SKILL_TO_INTERESTS = {
+    'AI': ['ai'],
+    'Machine Learning': ['ai'],
+    'Deep Learning': ['ai'],
+    'Data Science': ['data'],
+    'NLP': ['ai'],
+    'Computer Vision': ['ai'],
+    'Data Analysis': ['data'],
+    'React': ['web'],
+    'Vue.js': ['web'],
+    'Angular': ['web'],
+    'Flutter': ['mobile'],
+    'React Native': ['mobile'],
+    'Swift (iOS)': ['mobile'],
+    'Kotlin (Android)': ['mobile'],
+    'Docker': ['cloud'],
+    'Kubernetes': ['cloud'],
+    'AWS': ['cloud'],
+    'Azure': ['cloud'],
+    'Google Cloud (GCP)': ['cloud'],
+    'Cybersecurity': ['security'],
+    'Penetration Testing': ['security'],
+    'UI/UX': ['uiux'],
+    'Figma': ['uiux', 'graphic_design_interest'],
+    'Adobe XD': ['uiux'],
+    'Photoshop': ['graphic_design_interest'],
+    'Illustrator': ['graphic_design_interest'],
+}
 
 export default function WizardForm() {
     const navigate = useNavigate()
@@ -97,13 +417,18 @@ export default function WizardForm() {
     const [currentStep, setCurrentStep] = useState(1)
     const totalSteps = 4
 
-    // Selected major ID
-    const [selectedMajorId, setSelectedMajorId] = useState('cs_se')
+    // Selected specialization IDs from the unified list (multi-select chips/checkboxes)
+    const [selectedSpecializationIds, setSelectedSpecializationIds] = useState(['sw_eng'])
+    // Search query to filter the full specializations list
+    const [specializationSearch, setSpecializationSearch] = useState('')
+    // Tracks whether the headline text is still auto-derived from the selected chips,
+    // so manual edits aren't silently overwritten by further chip clicks.
+    const [isHeadlineAutoDerived, setIsHeadlineAutoDerived] = useState(true)
 
     // Form inputs state
     const [formData, setFormData] = useState({
         name: userProfile?.fullName || 'John Nanna',
-        headline: userProfile?.education || (ar ? 'علوم حاسوب وهندسة برمجيات' : 'Computer Science & Software Engineering'),
+        headline: userProfile?.education || (ar ? 'هندسة البرمجيات' : 'Software Engineering'),
         location: userProfile?.location || (ar ? 'عمّان، الأردن' : 'Amman, Jordan'),
         skills: userProfile?.skills && userProfile.skills.length > 0
             ? userProfile.skills
@@ -129,22 +454,85 @@ export default function WizardForm() {
     })
 
     const [customSkillInput, setCustomSkillInput] = useState('')
+    const [skillSearch, setSkillSearch] = useState('')
     const [customInterestInput, setCustomInterestInput] = useState('')
+    const [interestSearch, setInterestSearch] = useState('')
     const [showProjectFields, setShowProjectFields] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const [isUnlocking, setIsUnlocking] = useState(false)
+
+    // Specializations filtered by the search query, selected ones always kept visible on top
+    const normalizedSearch = specializationSearch.trim().toLowerCase()
+    const filteredSpecializations = normalizedSearch
+        ? ALL_SPECIALIZATIONS.filter((spec) =>
+              spec.en.toLowerCase().includes(normalizedSearch) || spec.ar.includes(specializationSearch.trim())
+          )
+        : ALL_SPECIALIZATIONS
+
+    // Skills filtered by the search query (flat list); grouped by category when no search is active
+    const normalizedSkillSearch = skillSearch.trim().toLowerCase()
+    const filteredSkillsFlat = normalizedSkillSearch
+        ? ALL_SKILLS.filter((s) => s.label.toLowerCase().includes(normalizedSkillSearch))
+        : null
+
+    // Interests filtered by the search query (flat list); grouped by category when no search is active
+    const normalizedInterestSearch = interestSearch.trim().toLowerCase()
+    const filteredInterestsFlat = normalizedInterestSearch
+        ? ALL_INTERESTS.filter(
+              (i) => i.en.toLowerCase().includes(normalizedInterestSearch) || i.ar.includes(interestSearch.trim())
+          )
+        : null
+
+    // Smart suggestions: interests related to the specializations & skills already picked in Steps 1-2,
+    // excluding whatever the user already selected as an interest.
+    const suggestedInterestIds = new Set()
+    selectedSpecializationIds.forEach((specId) => {
+        (SPECIALIZATION_TO_INTERESTS[specId] || []).forEach((interestId) => suggestedInterestIds.add(interestId))
+    })
+    formData.skills.forEach((skill) => {
+        (SKILL_TO_INTERESTS[skill] || []).forEach((interestId) => suggestedInterestIds.add(interestId))
+    })
+    const currentInterestLabels = new Set(formData.interests || [])
+    const suggestedInterests = ALL_INTERESTS
+        .filter((i) => suggestedInterestIds.has(i.id))
+        .filter((i) => !currentInterestLabels.has(ar ? i.ar : i.en))
+        .slice(0, 6)
 
     // Validation rules
     const isStep1Valid = Boolean(formData.headline && formData.headline.trim().length > 0)
     const isStep2Valid = Boolean(formData.skills && formData.skills.length > 0)
 
-    // Handle major selection
-    const handleSelectMajor = (major) => {
-        setSelectedMajorId(major.id)
-        setFormData((prev) => ({
-            ...prev,
-            headline: ar ? major.headlineAr : major.headlineEn,
-        }))
+    // Builds the combined headline from the selected specialization chips, in the current language.
+    const buildDerivedHeadline = (specializationIds) => {
+        return specializationIds
+            .map((id) => ALL_SPECIALIZATIONS.find((s) => s.id === id))
+            .filter(Boolean)
+            .map((s) => (ar ? s.ar : s.en))
+            .join(ar ? ' / ' : ' & ')
+    }
+
+    // Toggle a specialization chip (supports multiple at once)
+    const handleToggleSpecialization = (specialization) => {
+        setSelectedSpecializationIds((prevIds) => {
+            const nextIds = prevIds.includes(specialization.id)
+                ? prevIds.filter((id) => id !== specialization.id)
+                : [...prevIds, specialization.id]
+
+            if (isHeadlineAutoDerived) {
+                setFormData((prev) => ({
+                    ...prev,
+                    headline: buildDerivedHeadline(nextIds),
+                }))
+            }
+
+            return nextIds
+        })
+    }
+
+    // Manual edits to the headline field stop future chip clicks from overwriting it
+    const handleHeadlineChange = (value) => {
+        setIsHeadlineAutoDerived(false)
+        setFormData((prev) => ({ ...prev, headline: value }))
     }
 
     // Toggle skills
@@ -429,41 +817,114 @@ export default function WizardForm() {
                             </h2>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                                 {ar
-                                    ? 'يجب ملء المسمى والتخصص للبدء، اختر أحد المجالات أو اكتب تخصصك بالتحديد'
+                                    ? 'يجب ملء المسمى والتخصص للبدء، ابحث واختر مجالًا واحدًا أو أكثر من القائمة بالأسفل أو اكتب تخصصك بالتحديد'
                                     : 'Title/specialization is required so AI can match relevant hackathons.'}
+                            </p>
+                            <p className="text-[11px] text-gray-400 dark:text-gray-500 italic">
+                                {ar
+                                    ? 'يمكنك اختيار أكثر من مجال أو تخصص في حال كان لديك أكثر من اهتمام'
+                                    : 'You can select more than one field if you have multiple specializations or interests.'}
                             </p>
                         </div>
 
-                        {/* Interactive Major Selection Cards - Spacious 4-column Grid */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 pt-1">
-                            {MAJOR_OPTIONS.map((major) => {
-                                const isSelected = selectedMajorId === major.id
-                                return (
-                                    <button
-                                        key={major.id}
-                                        type="button"
-                                        onClick={() => handleSelectMajor(major)}
-                                        className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3 ${
-                                            isSelected
-                                                ? 'bg-[#FF4D2E]/15 border-[#FF4D2E] text-[#0E1116] dark:text-white shadow-[0_0_20px_rgba(255,77,46,0.25)] ring-1 ring-[#FF4D2E]'
-                                                : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
-                                        }`}
-                                    >
-                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                                            isSelected ? 'bg-[#FF4D2E] text-white' : 'bg-black/[0.03] dark:bg-white/5 text-gray-500 dark:text-gray-400'
-                                        }`}>
-                                            <span className="material-symbols-outlined text-[20px]">
-                                                {major.icon}
-                                            </span>
+                        {/* All Fields & Specializations - Single Unified Searchable Multi-select Section */}
+                        <div className="space-y-2 pt-1">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="space-y-0.5">
+                                    <p className="text-xs font-bold text-[#0E1116] dark:text-white">
+                                        {ar ? 'كل المجالات والتخصصات' : 'All Fields & Specializations'}
+                                    </p>
+                                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                        {ar
+                                            ? 'ابحث واختر كل المجالات والتخصصات التي تنطبق عليك، مهما كان مجالها'
+                                            : 'Search and select every field or specialization that applies to you, from any discipline.'}
+                                    </p>
+                                </div>
+                                {selectedSpecializationIds.length > 0 && (
+                                    <span className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-full bg-[#FF4D2E]/15 text-[#E23B1C] dark:text-[#FF8566]">
+                                        {selectedSpecializationIds.length} {ar ? 'محدد' : 'selected'}
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Search box to filter the full list */}
+                            <div className="relative">
+                                <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-[18px] text-gray-400">
+                                    search
+                                </span>
+                                <input
+                                    type="text"
+                                    value={specializationSearch}
+                                    onChange={(e) => setSpecializationSearch(e.target.value)}
+                                    placeholder={ar ? 'ابحث عن تخصصك (مثال: طب، تسويق، أمن سيبراني)...' : 'Search specializations (e.g. Medicine, Marketing, Cybersecurity)...'}
+                                    className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
+                                />
+                            </div>
+
+                            <div className="max-h-60 overflow-y-auto pr-1 space-y-3">
+                                {normalizedSearch ? (
+                                    filteredSpecializations.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2">
+                                            {filteredSpecializations.map((spec) => {
+                                                const isSelected = selectedSpecializationIds.includes(spec.id)
+                                                const label = ar ? spec.ar : spec.en
+                                                return (
+                                                    <button
+                                                        key={spec.id}
+                                                        type="button"
+                                                        role="checkbox"
+                                                        aria-checked={isSelected}
+                                                        onClick={() => handleToggleSpecialization(spec)}
+                                                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                                            isSelected
+                                                                ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                                : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
+                                                        }`}
+                                                    >
+                                                        {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                        <span>{label}</span>
+                                                    </button>
+                                                )
+                                            })}
                                         </div>
-                                        <div className="min-w-0">
-                                            <p className="text-xs sm:text-sm font-bold leading-tight line-clamp-2">
-                                                {ar ? major.titleAr : major.titleEn}
+                                    ) : (
+                                        <p className="text-xs text-gray-500 italic py-1">
+                                            {ar ? 'لا يوجد تخصص مطابق لبحثك' : 'No specialization matches your search'}
+                                        </p>
+                                    )
+                                ) : (
+                                    SPECIALIZATION_CATEGORIES.map((category) => (
+                                        <div key={category.id} className="space-y-1.5">
+                                            <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                                                {ar ? category.ar : category.en}
                                             </p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {category.specializations.map((spec) => {
+                                                    const isSelected = selectedSpecializationIds.includes(spec.id)
+                                                    const label = ar ? spec.ar : spec.en
+                                                    return (
+                                                        <button
+                                                            key={spec.id}
+                                                            type="button"
+                                                            role="checkbox"
+                                                            aria-checked={isSelected}
+                                                            onClick={() => handleToggleSpecialization(spec)}
+                                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                                                isSelected
+                                                                    ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                                    : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
+                                                            }`}
+                                                        >
+                                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                            <span>{label}</span>
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
                                         </div>
-                                    </button>
-                                )
-                            })}
+                                    ))
+                                )}
+                            </div>
                         </div>
 
                         {/* Detailed Title / Location Inputs - Spacious 3 Columns */}
@@ -479,14 +940,20 @@ export default function WizardForm() {
                                 </label>
                                 <input
                                     type="text"
+                                    list="specialization-suggestions"
                                     value={formData.headline}
-                                    onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
+                                    onChange={(e) => handleHeadlineChange(e.target.value)}
                                     className={`w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors ${
                                         !isStep1Valid ? 'border-red-500/50 focus:border-red-500' : 'border-black/15 dark:border-white/15 focus:border-[#FF4D2E]'
                                     }`}
                                     placeholder={ar ? 'مثال: مهندس برمجيات / علوم حاسوب' : 'e.g. Software Engineer / Computer Science'}
                                     required
                                 />
+                                <datalist id="specialization-suggestions">
+                                    {ALL_SPECIALIZATIONS.map((s) => (
+                                        <option key={s.id} value={ar ? s.ar : s.en} />
+                                    ))}
+                                </datalist>
                                 {!isStep1Valid && (
                                     <p className="text-[11px] text-red-400 flex items-center gap-1">
                                         <span className="material-symbols-outlined text-[13px]">info</span>
@@ -542,27 +1009,79 @@ export default function WizardForm() {
                             </p>
                         </div>
 
-                        {/* Interactive Clickable Tags */}
+                        {/* Searchable, Categorized Skills Multi-select */}
                         <div className="space-y-2 pt-1">
-                            <div className="flex flex-wrap gap-2">
-                                {POPULAR_SKILLS.map((skill) => {
-                                    const isSelected = formData.skills.includes(skill)
-                                    return (
-                                        <button
-                                            key={skill}
-                                            type="button"
-                                            onClick={() => toggleSkill(skill)}
-                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                                                isSelected
-                                                    ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
-                                                    : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
-                                            }`}
-                                        >
-                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
-                                            <span>{skill}</span>
-                                        </button>
+                            {/* Search box to filter the full skills list */}
+                            <div className="relative">
+                                <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-[18px] text-gray-400">
+                                    search
+                                </span>
+                                <input
+                                    type="text"
+                                    value={skillSearch}
+                                    onChange={(e) => setSkillSearch(e.target.value)}
+                                    placeholder={ar ? 'ابحث عن مهارة (مثال: Python، Figma، Docker)...' : 'Search skills (e.g. Python, Figma, Docker)...'}
+                                    className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
+                                />
+                            </div>
+
+                            <div className="max-h-56 overflow-y-auto pr-1 space-y-3">
+                                {filteredSkillsFlat ? (
+                                    filteredSkillsFlat.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2">
+                                            {filteredSkillsFlat.map((skill) => {
+                                                const isSelected = formData.skills.includes(skill.label)
+                                                return (
+                                                    <button
+                                                        key={skill.id}
+                                                        type="button"
+                                                        onClick={() => toggleSkill(skill.label)}
+                                                        className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                                            isSelected
+                                                                ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                                : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
+                                                        }`}
+                                                    >
+                                                        {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                        <span>{skill.label}</span>
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-gray-500 italic py-1">
+                                            {ar ? 'لا توجد مهارة مطابقة لبحثك' : 'No skill matches your search'}
+                                        </p>
                                     )
-                                })}
+                                ) : (
+                                    SKILL_CATEGORIES.map((category) => (
+                                        <div key={category.id} className="space-y-1.5">
+                                            <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                                                {ar ? category.ar : category.en}
+                                            </p>
+                                            <div className="flex flex-wrap gap-2">
+                                                {category.skills.map((skill) => {
+                                                    const isSelected = formData.skills.includes(skill)
+                                                    return (
+                                                        <button
+                                                            key={skill}
+                                                            type="button"
+                                                            onClick={() => toggleSkill(skill)}
+                                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                                                isSelected
+                                                                    ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                                    : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
+                                                            }`}
+                                                        >
+                                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                            <span>{skill}</span>
+                                                        </button>
+                                                    )
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
                             </div>
                         </div>
 
@@ -734,33 +1253,152 @@ export default function WizardForm() {
                             </p>
                         </div>
 
-                        {/* Interactive Interests Grid - Spacious 5 Columns */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 pt-2">
-                            {POPULAR_INTERESTS.map((item) => {
-                                const label = ar ? item.ar : item.en
-                                const isSelected = (formData.interests || []).includes(label)
-                                return (
-                                    <button
-                                        key={item.id}
-                                        type="button"
-                                        onClick={() => toggleInterest(label)}
-                                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                                            isSelected
-                                                ? 'bg-[#FF4D2E]/20 border-[#FF4D2E] text-[#0E1116] dark:text-white shadow-[0_0_15px_rgba(255,77,46,0.25)] ring-1 ring-[#FF4D2E]'
-                                                : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
-                                        }`}
-                                    >
-                                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                                            isSelected ? 'bg-[#FF4D2E] text-white' : 'bg-black/[0.03] dark:bg-white/5 text-gray-500 dark:text-gray-400'
-                                        }`}>
-                                            <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
-                                        </div>
-                                        <span className="text-xs font-semibold leading-snug line-clamp-2">
-                                            {label}
-                                        </span>
-                                    </button>
+                        {/* Smart Suggestions - Based on the specializations & skills picked earlier */}
+                        {suggestedInterests.length > 0 && (
+                            <div className="space-y-1.5 p-3 rounded-xl bg-[#FF4D2E]/5 border border-[#FF4D2E]/20">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#E23B1C] dark:text-[#FF8566]">
+                                    <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
+                                    <span>{ar ? 'مقترح لك بناءً على تخصصك ومهاراتك' : 'Suggested for you based on your specialization & skills'}</span>
+                                </div>
+                                <div className="flex flex-wrap gap-2">
+                                    {suggestedInterests.map((item) => {
+                                        const label = ar ? item.ar : item.en
+                                        return (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => toggleInterest(label)}
+                                                className="px-3 py-1.5 rounded-full text-xs font-semibold border border-[#FF4D2E]/40 bg-white dark:bg-slate-900 text-[#E23B1C] dark:text-[#FF8566] hover:bg-[#FF4D2E] hover:text-white hover:border-[#FF4D2E] transition-all cursor-pointer flex items-center gap-1"
+                                            >
+                                                <span className="material-symbols-outlined text-[14px]">add</span>
+                                                <span>{label}</span>
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Search box to filter the full interests list */}
+                        <div className="relative pt-1">
+                            <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-[18px] text-gray-400">
+                                search
+                            </span>
+                            <input
+                                type="text"
+                                value={interestSearch}
+                                onChange={(e) => setInterestSearch(e.target.value)}
+                                placeholder={ar ? 'ابحث عن مجال اهتمام (مثال: FinTech، استدامة، ألعاب)...' : 'Search interests (e.g. FinTech, Sustainability, Games)...'}
+                                className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
+                            />
+                        </div>
+
+                        {/* Interactive Interests Grid - Grouped by category, or flat when searching */}
+                        <div className="max-h-72 overflow-y-auto pr-1 space-y-4">
+                            {filteredInterestsFlat ? (
+                                filteredInterestsFlat.length > 0 ? (
+                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                                        {filteredInterestsFlat.map((item) => {
+                                            const label = ar ? item.ar : item.en
+                                            const isSelected = (formData.interests || []).includes(label)
+                                            return (
+                                                <button
+                                                    key={item.id}
+                                                    type="button"
+                                                    onClick={() => toggleInterest(label)}
+                                                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                                                        isSelected
+                                                            ? 'bg-[#FF4D2E]/20 border-[#FF4D2E] text-[#0E1116] dark:text-white shadow-[0_0_15px_rgba(255,77,46,0.25)] ring-1 ring-[#FF4D2E]'
+                                                            : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
+                                                    }`}
+                                                >
+                                                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                                        isSelected ? 'bg-[#FF4D2E] text-white' : 'bg-black/[0.03] dark:bg-white/5 text-gray-500 dark:text-gray-400'
+                                                    }`}>
+                                                        <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
+                                                    </div>
+                                                    <span className="text-xs font-semibold leading-snug line-clamp-2">
+                                                        {label}
+                                                    </span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-gray-500 italic py-1">
+                                        {ar ? 'لا يوجد مجال مطابق لبحثك' : 'No interest matches your search'}
+                                    </p>
                                 )
-                            })}
+                            ) : (
+                                INTEREST_CATEGORIES.map((category) => (
+                                    <div key={category.id} className="space-y-1.5">
+                                        <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
+                                            {ar ? category.ar : category.en}
+                                        </p>
+                                        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                                            {category.interests.map((item) => {
+                                                const label = ar ? item.ar : item.en
+                                                const isSelected = (formData.interests || []).includes(label)
+                                                return (
+                                                    <button
+                                                        key={item.id}
+                                                        type="button"
+                                                        onClick={() => toggleInterest(label)}
+                                                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                                                            isSelected
+                                                                ? 'bg-[#FF4D2E]/20 border-[#FF4D2E] text-[#0E1116] dark:text-white shadow-[0_0_15px_rgba(255,77,46,0.25)] ring-1 ring-[#FF4D2E]'
+                                                                : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
+                                                        }`}
+                                                    >
+                                                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                                                            isSelected ? 'bg-[#FF4D2E] text-white' : 'bg-black/[0.03] dark:bg-white/5 text-gray-500 dark:text-gray-400'
+                                                        }`}>
+                                                            <span className="material-symbols-outlined text-[17px]">{item.icon}</span>
+                                                        </div>
+                                                        <span className="text-xs font-semibold leading-snug line-clamp-2">
+                                                            {label}
+                                                        </span>
+                                                    </button>
+                                                )
+                                            })}
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+
+                        {/* Selected interests summary */}
+                        <div className="p-3 rounded-xl bg-[#F7F6F3] dark:bg-slate-900/60 border border-black/10 dark:border-white/10 space-y-2">
+                            <div className="flex justify-between items-center text-[11px] text-gray-500 dark:text-gray-400">
+                                <span>{ar ? 'المجالات المحددة في ملفك:' : 'Selected Interests:'}</span>
+                                <span className="text-[#E23B1C] dark:text-[#FF8566] font-bold">
+                                    {(formData.interests || []).length}
+                                </span>
+                            </div>
+                            {(formData.interests || []).length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                    {formData.interests.map((interest) => (
+                                        <span
+                                            key={interest}
+                                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FF4D2E]/20 text-[#E23B1C] dark:text-[#FF8566] text-[11px] font-semibold border border-[#FF4D2E]/30"
+                                        >
+                                            <span>{interest}</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => toggleInterest(interest)}
+                                                className="hover:text-[#0E1116] dark:hover:text-white cursor-pointer ml-1"
+                                                aria-label={`Remove ${interest}`}
+                                            >
+                                                ×
+                                            </button>
+                                        </span>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="text-xs text-gray-500 italic">
+                                    {ar ? 'لم يتم تحديد أي مجال بعد' : 'No interests selected yet'}
+                                </p>
+                            )}
                         </div>
 
                         {/* Custom Interest Input */}

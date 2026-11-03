@@ -74,8 +74,6 @@ export default function WelcomeOnboarding() {
                 {/* Card 1: Upload Your Resume (Hero Primary) */}
                 <div
                     onClick={handleUploadClick}
-                    onMouseEnter={() => setHoveredCard('upload')}
-                    onMouseLeave={() => setHoveredCard(null)}
                     className="relative group cursor-pointer rounded-3xl bg-white dark:bg-gradient-to-b dark:from-slate-900/90 dark:via-slate-950/95 dark:to-black border-2 border-[#FF4D2E]/40 hover:border-[#FF4D2E] dark:border-[#FF4D2E]/70 dark:hover:border-[#FF4D2E] p-7 sm:p-8 flex flex-col justify-between shadow-[0_10px_35px_rgba(255,77,46,0.08)] hover:shadow-[0_15px_45px_rgba(255,77,46,0.22)] dark:shadow-[0_0_35px_rgba(255,77,46,0.18)] dark:hover:shadow-[0_0_55px_rgba(255,77,46,0.35)] transition-all duration-300 hover:-translate-y-1.5 overflow-hidden"
                 >
                     {/* Top Glow bar */}
@@ -135,8 +133,6 @@ export default function WelcomeOnboarding() {
                 {/* Card 2: Build Manually (No Resume) */}
                 <div
                     onClick={handleWizardClick}
-                    onMouseEnter={() => setHoveredCard('wizard')}
-                    onMouseLeave={() => setHoveredCard(null)}
                     className="relative group cursor-pointer rounded-3xl bg-white dark:bg-gradient-to-b dark:from-slate-900/80 dark:via-slate-950/90 dark:to-black border-2 border-slate-200/90 hover:border-[#FF4D2E]/60 dark:border-white/15 dark:hover:border-[#FF4D2E]/60 p-7 sm:p-8 flex flex-col justify-between shadow-[0_10px_35px_rgba(0,0,0,0.05)] hover:shadow-[0_15px_45px_rgba(255,77,46,0.18)] dark:shadow-xl dark:hover:shadow-[0_0_40px_rgba(255,77,46,0.2)] transition-all duration-300 hover:-translate-y-1.5 overflow-hidden"
                 >
                     {/* Top Glow bar */}
