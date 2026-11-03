@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Team\StoreTeamRequest;
 use App\Http\Requests\Team\TransferLeadershipRequest;
 use App\Http\Resources\TeamResource;
+use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Skill;
@@ -224,6 +225,17 @@ class TeamController extends Controller
                 'is_recruiting' => false,
             ]);
         });
+
+        AuditLog::record(
+            type: AuditLog::TYPE_UPDATE,
+            action: 'Submitted Team',
+            location: AuditLog::LOCATION_EVENTS,
+            actor: Auth::user(),
+            target: $event,
+            details: "The team \"{$team->name}\" was submitted for review.",
+            // The dashboard activity shows the team name from here.
+            metadata: ['team_id' => $team->id, 'team_name' => $team->name],
+        );
 
         PlatformNotification::send(
             $event->organization,

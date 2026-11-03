@@ -459,6 +459,30 @@ class TeamApprovalTest extends TestCase
         $this->postJson("/api/v1/teams/{$team->id}/submit")->assertOk();
     }
 
+    public function test_team_events_show_up_in_the_organization_dashboard_activity(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, , $team] = $this->teamWithMember($event);
+
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject", ['reason' => 'Add one more member please.'])->assertOk();
+
+        $texts = collect($this->getJson('/api/v1/org/dashboard')->assertOk()->json('data.recentActivity'))->pluck('text');
+
+        $this->assertTrue($texts->contains("The team \"Alpha\" was submitted to {$event->title}"));
+        $this->assertTrue($texts->contains("The team \"Alpha\" was sent back for changes in {$event->title}"));
+
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+
+        $texts = collect($this->getJson('/api/v1/org/dashboard')->json('data.recentActivity'))->pluck('text');
+        $this->assertTrue($texts->contains("The team \"Alpha\" was approved in {$event->title}"));
+    }
+
     /**
      * The user's notifications of one kind (a member can have several kinds
      * at once, e.g. "accepted into the team" and "team approved").

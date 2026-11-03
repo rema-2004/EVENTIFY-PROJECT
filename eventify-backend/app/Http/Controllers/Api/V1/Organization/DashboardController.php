@@ -10,6 +10,7 @@ use App\Models\EventRegistration;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -38,6 +39,9 @@ class DashboardController extends Controller
         'Registered for Event' => ['applicant', 'person_add'],
         'Approved Applicant' => ['approval', 'check_circle'],
         'Rejected Applicant' => ['rejection', 'cancel'],
+        'Submitted Team' => ['applicant', 'groups'],
+        'Approved Team' => ['approval', 'check_circle'],
+        'Rejected Team' => ['rejection', 'cancel'],
         'Approved Event' => ['publish', 'campaign'],
         'Rejected Event' => ['rejection', 'cancel'],
     ];
@@ -344,8 +348,8 @@ class DashboardController extends Controller
 
     /**
      * The latest things that happened around the organization's events,
-     * read from the audit log: students applying, the organization
-     * approving or rejecting applicants, and the admin approving or
+     * read from the audit log: students applying, teams being submitted, the
+     * organization approving or rejecting applicants and teams, and the admin approving or
      * rejecting its events. Newest first.
      *
      * @param  array<int, int>  $eventIds
@@ -371,19 +375,29 @@ class DashboardController extends Controller
                 return [
                     'type' => $type,
                     'icon' => $icon,
-                    'text' => $this->activityText($log->action, $log->actor_name, $log->target_label ?? 'an event'),
+                    'text' => $this->activityText($log->action, $log->actor_name, $log->target_label ?? 'an event', $log->metadata['team_name'] ?? null),
                     'time' => $log->created_at->diffForHumans(),
                 ];
             })
             ->all();
     }
 
-    private function activityText(string $action, ?string $actor, string $event): string
+    private function activityText(string $action, ?string $actor, string $event, ?string $team = null): string
     {
         return match ($action) {
             'Registered for Event' => ($actor ?? 'A student') . ' applied to ' . $event,
             'Approved Applicant' => 'An application to ' . $event . ' was approved',
             'Rejected Applicant' => 'An application to ' . $event . ' was rejected',
+            // Older rows have no team name saved: they use the plain text.
+            'Submitted Team' => $team !== null
+                ? 'The team "' . $team . '" was submitted to ' . $event
+                : 'A team was submitted to ' . $event,
+            'Approved Team' => $team !== null
+                ? 'The team "' . $team . '" was approved in ' . $event
+                : 'A team in ' . $event . ' was approved',
+            'Rejected Team' => $team !== null
+                ? 'The team "' . $team . '" was sent back for changes in ' . $event
+                : 'A team in ' . $event . ' was sent back for changes',
             'Approved Event' => $event . ' was approved and published',
             default => $event . ' was rejected by the admin',
         };
@@ -643,7 +657,7 @@ class DashboardController extends Controller
      *
      * @param  Collection<int, array{at: Carbon, status: string}>  $timeline
      */
-    private function registrationsBetween(Collection $timeline, Carbon $from, Carbon $to, ?string $status = null): int
+    private function registrationsBetween(Collection $timeline, CarbonInterface $from, CarbonInterface $to, ?string $status = null): int
     {
         return $timeline->filter(
             fn (array $item) => $item['at']->gt($from)
@@ -657,7 +671,7 @@ class DashboardController extends Controller
      *
      * @param  Collection<int, array{event: Event, status: string}>  $rows
      */
-    private function eventsActiveBetween(Collection $rows, Carbon $from, Carbon $to): int
+    private function eventsActiveBetween(Collection $rows, CarbonInterface $from, CarbonInterface $to): int
     {
         return $rows->filter(function (array $row) use ($from, $to) {
             if (! in_array($row['status'], ['live', 'upcoming', 'ended'], true)) {

@@ -110,7 +110,8 @@ class TeamReviewController extends Controller
             location: AuditLog::LOCATION_EVENTS,
             actor: Auth::guard('organization')->user(),
             target: $event,
-            details: 'Organization approved a team.',
+            details: "Organization approved the team \"{$team->name}\".",
+            metadata: ['team_id' => $team->id, 'team_name' => $team->name],
         );
 
         return $this->success($this->resource($team), 'Team approved successfully');
@@ -162,6 +163,7 @@ class TeamReviewController extends Controller
             actor: Auth::guard('organization')->user(),
             target: $event,
             details: $reason,
+            metadata: ['team_id' => $team->id, 'team_name' => $team->name],
         );
 
         return $this->success($this->resource($team), 'Team rejected');
