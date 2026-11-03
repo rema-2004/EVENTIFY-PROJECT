@@ -187,10 +187,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);
         Route::patch('/users/{user}/ban', [UserManagementController::class, 'ban']);
         Route::patch('/users/{user}/activate', [UserManagementController::class, 'activate']);
+        Route::delete('/users/{user}', [UserManagementController::class, 'destroy']);
 
         // Audit log (read-only)
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::get('/audit-logs/summary', [AuditLogController::class, 'summary']);
+        Route::get('/audit-logs/export', [AuditLogController::class, 'export']);
     });
 
 });
