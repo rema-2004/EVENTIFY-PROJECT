@@ -8,6 +8,8 @@ use App\Traits\ApiResponse;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
 class UpdateEventRequest extends FormRequest
@@ -16,12 +18,34 @@ class UpdateEventRequest extends FormRequest
 
     public function authorize(): bool
     {
-        return true;
+        // Another organization's event is refused before its fields are
+        // judged, so the answer is 403 and not a list of field errors.
+        $event = $this->route('event');
+
+        return ! $event instanceof Event
+            || $event->organization_id === Auth::guard('organization')->id();
+    }
+
+    protected function failedAuthorization()
+    {
+        throw new HttpResponseException(
+            $this->error('Forbidden. This event does not belong to your organization.', 403)
+        );
     }
 
     public function rules(): array
     {
-        $isSubmit = $this->input('action') === 'submit';
+        $status = $this->route('event')?->status;
+
+        // Sent for review: by the Submit button on a draft, or because the
+        // event is already waiting for review / was rejected (saving it
+        // sends it to review again).
+        $isSubmit = $this->input('action') === 'submit'
+            || in_array($status, [Event::STATUS_PENDING_REVIEW, Event::STATUS_REJECTED], true);
+
+        // A published event must keep its location and dates, but it is not
+        // sent to review again, so the competition rules are not re-checked.
+        $keepsDetails = $isSubmit || $status === Event::STATUS_PUBLISHED;
 
         // A partial update may send only some fields, so the competition
         // rules are judged on the EFFECTIVE values: what this request
@@ -48,11 +72,11 @@ class UpdateEventRequest extends FormRequest
                 Event::TYPE_COURSE,
             ])],
             'description' => ['sometimes', 'required', 'string'],
-            'location' => [$isSubmit ? 'required' : 'nullable', 'string', 'max:255'],
+            'location' => [$this->detail('location', $keepsDetails), 'string', 'max:255'],
             'requirements' => ['nullable', 'string'],
 
-            'start_date' => [$isSubmit ? 'required' : 'nullable', 'date'],
-            'end_date' => [$isSubmit ? 'required' : 'nullable', 'date', 'after_or_equal:start_date'],
+            'start_date' => [$this->detail('start_date', $keepsDetails), 'date'],
+            'end_date' => [$this->detail('end_date', $keepsDetails), 'date', 'after_or_equal:start_date'],
             'registration_deadline' => [
                 'nullable',
                 'date',
@@ -112,6 +136,12 @@ class UpdateEventRequest extends FormRequest
                     return;
                 }
 
+                $this->checkDatesAgainstStoredOnes($validator);
+
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
                 if ($this->effectiveType() !== Event::TYPE_COMPETITION) {
                     return;
                 }
@@ -144,6 +174,55 @@ class UpdateEventRequest extends FormRequest
                 }
             },
         ];
+    }
+
+    /**
+     * A detail the event must have once it is sent for review or published.
+     * If this request sends it, it cannot be blank; if it does not send it,
+     * the stored value is enough (an edit form may send only what changed).
+     */
+    private function detail(string $field, bool $mustHave): string
+    {
+        if (! $mustHave) {
+            return 'nullable';
+        }
+
+        if ($this->has($field)) {
+            return 'required';
+        }
+
+        $stored = $this->route('event')?->{$field};
+
+        return ($stored === null || $stored === '') ? 'required' : 'nullable';
+    }
+
+    /**
+     * The date rules above only compare dates that are sent together. When
+     * a request sends just one of them (extending the deadline, say), it is
+     * compared with the one already stored.
+     */
+    private function checkDatesAgainstStoredOnes(Validator $validator): void
+    {
+        $day = function (string $field): ?string {
+            $value = $this->has($field) ? $this->input($field) : $this->route('event')?->{$field};
+
+            return $value === null || $value === '' ? null : Carbon::parse($value)->toDateString();
+        };
+
+        $start = $day('start_date');
+        $end = $day('end_date');
+        $deadline = $day('registration_deadline');
+
+        if ($start !== null && $end !== null && $end < $start) {
+            $validator->errors()->add('end_date', 'The end date cannot be before the start date.');
+        }
+
+        if ($start !== null && $deadline !== null && $deadline > $start) {
+            $validator->errors()->add(
+                'registration_deadline',
+                'The registration deadline cannot be after the start date.'
+            );
+        }
     }
 
     /**

@@ -47,21 +47,34 @@ class EventResubmissionTest extends TestCase
         ]);
     }
 
-    public function test_a_rejected_event_can_be_edited_and_stays_rejected_until_resubmitted(): void
+    private function makeCompleteRejectedEvent(Organization $organization): Event
+    {
+        return $this->makeEvent($organization, [
+            'status' => Event::STATUS_REJECTED,
+            'admin_notes' => 'The description is too vague.',
+            'location' => 'Amman',
+            'start_date' => '2027-01-10',
+            'end_date' => '2027-01-11',
+        ]);
+    }
+
+    public function test_saving_a_rejected_event_sends_it_back_to_review_by_itself(): void
     {
         $org = $this->makeOrganization();
-        $event = $this->makeRejectedEvent($org);
+        $event = $this->makeCompleteRejectedEvent($org);
         Sanctum::actingAs($org, ['*'], 'organization');
 
+        // The edit form sends no "action": saving is the resubmission.
         $this->patchJson("/api/v1/org/events/{$event->slug}", [
             'description' => 'A much clearer description.',
-        ])->assertStatus(200);
+        ])->assertStatus(200)
+            ->assertJsonPath('data.status', Event::STATUS_PENDING_REVIEW);
 
         $event->refresh();
 
-        $this->assertSame(Event::STATUS_REJECTED, $event->status);
+        $this->assertSame(Event::STATUS_PENDING_REVIEW, $event->status);
         $this->assertSame('A much clearer description.', $event->description);
-        $this->assertSame('The description is too vague.', $event->admin_notes);
+        $this->assertNull($event->admin_notes);
     }
 
     public function test_resubmitting_a_rejected_event_moves_it_to_review_and_clears_the_reason(): void
@@ -105,17 +118,28 @@ class EventResubmissionTest extends TestCase
         $this->assertStringContainsString('resubmitted for review', $log->details);
     }
 
-    public function test_saving_a_rejected_event_as_a_draft_moves_it_back_to_draft(): void
+    public function test_a_draft_action_cannot_pull_a_rejected_event_out_of_review(): void
     {
         $org = $this->makeOrganization();
-        $event = $this->makeRejectedEvent($org);
+        $event = $this->makeCompleteRejectedEvent($org);
         Sanctum::actingAs($org, ['*'], 'organization');
 
-        $this->patchJson("/api/v1/org/events/{$event->slug}", [
-            'action' => 'draft',
-        ])->assertStatus(200);
+        $this->patchJson("/api/v1/org/events/{$event->slug}", ['action' => 'draft'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', Event::STATUS_PENDING_REVIEW);
+    }
 
-        $this->assertSame(Event::STATUS_DRAFT, $event->fresh()->status);
+    public function test_a_rejected_event_still_needs_its_details_to_be_resubmitted(): void
+    {
+        $org = $this->makeOrganization();
+        $event = $this->makeRejectedEvent($org); // no location or dates stored
+        Sanctum::actingAs($org, ['*'], 'organization');
+
+        $this->patchJson("/api/v1/org/events/{$event->slug}", ['description' => 'Better.'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['location', 'start_date', 'end_date'], 'errors');
+
+        $this->assertSame(Event::STATUS_REJECTED, $event->fresh()->status);
     }
 
     public function test_the_old_rejection_reason_never_reaches_the_public_api_after_resubmission(): void
@@ -140,27 +164,34 @@ class EventResubmissionTest extends TestCase
             ->assertJsonPath('data.admin_notes', null);
     }
 
-    public function test_a_pending_event_cannot_be_edited(): void
+    public function test_a_pending_event_can_be_edited_and_stays_pending(): void
     {
         $org = $this->makeOrganization();
-        $event = $this->makeEvent($org, ['status' => Event::STATUS_PENDING_REVIEW]);
+        $event = $this->makeEvent($org, [
+            'status' => Event::STATUS_PENDING_REVIEW,
+            'location' => 'Amman',
+            'start_date' => '2027-01-10',
+            'end_date' => '2027-01-11',
+        ]);
         Sanctum::actingAs($org, ['*'], 'organization');
 
         $this->patchJson("/api/v1/org/events/{$event->slug}", [
-            'description' => 'Trying to edit.',
-        ])->assertStatus(422)
-            ->assertJsonPath('message', 'Only draft or rejected events can be edited.');
+            'description' => 'Fixed before the review.',
+            'action' => 'draft', // ignored: it cannot withdraw the event
+        ])->assertStatus(200)
+            ->assertJsonPath('data.status', Event::STATUS_PENDING_REVIEW);
+
+        $this->assertSame('Fixed before the review.', $event->fresh()->description);
     }
 
-    public function test_a_published_event_cannot_be_edited(): void
+    public function test_a_completed_event_cannot_be_edited(): void
     {
         $org = $this->makeOrganization();
-        $event = $this->makeEvent($org, ['status' => Event::STATUS_PUBLISHED]);
+        $event = $this->makeEvent($org, ['status' => Event::STATUS_COMPLETED]);
         Sanctum::actingAs($org, ['*'], 'organization');
 
-        $this->patchJson("/api/v1/org/events/{$event->slug}", [
-            'description' => 'Trying to edit.',
-        ])->assertStatus(422);
+        $this->patchJson("/api/v1/org/events/{$event->slug}", ['description' => 'Trying to edit.'])
+            ->assertStatus(422);
 
         $this->assertSame('A test event.', $event->fresh()->description);
     }
