@@ -8,6 +8,8 @@ use App\Http\Resources\TeamJoinRequestResource;
 use App\Models\EventRegistration;
 use App\Models\Team;
 use App\Models\TeamMember;
+use App\Models\User;
+use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -91,6 +93,14 @@ class TeamMembershipController extends Controller
                 ]
             );
         });
+
+        // Tell the team leader a new request is waiting.
+        PlatformNotification::send(
+            User::find($team->created_by),
+            'team_join_request',
+            "{$user->name} asked to join your team \"{$team->name}\" for \"{$event->title}\".",
+            ['team_id' => $team->id, 'event_id' => $event->id, 'event_slug' => $event->slug],
+        );
 
         return $this->success([
             'team' => ['id' => $team->id, 'name' => $team->name],
@@ -205,6 +215,16 @@ class TeamMembershipController extends Controller
         });
 
         $member->refresh()->load('user');
+
+        // Tell the student what the leader decided.
+        PlatformNotification::send(
+            $member->user,
+            $approve ? 'team_join_approved' : 'team_join_rejected',
+            $approve
+                ? "You were accepted into the team \"{$team->name}\"."
+                : "Your request to join the team \"{$team->name}\" was declined.",
+            ['team_id' => $team->id, 'event_id' => $team->event_id],
+        );
 
         return $this->success(
             new TeamJoinRequestResource($member),
