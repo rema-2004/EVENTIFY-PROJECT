@@ -383,9 +383,12 @@ class ProfileAndPasswordTest extends TestCase
             'current_password' => 'Password123',
         ])
             ->assertOk()
-            ->assertJsonPath('data.email', 'new-org@example.com');
+            ->assertJsonPath('data.email', 'org@example.com')
+            ->assertJsonPath('data.pending_email', 'new-org@example.com');
 
-        $this->assertSame('new-org@example.com', $org->fresh()->email);
+        // The login email only changes after the new address is confirmed.
+        $this->assertSame('org@example.com', $org->fresh()->email);
+        $this->assertSame('new-org@example.com', $org->fresh()->pending_email);
     }
 
     public function test_organization_email_must_not_belong_to_another_organization(): void
@@ -431,7 +434,7 @@ class ProfileAndPasswordTest extends TestCase
         ])->assertOk();
 
         $this->assertTrue(
-            (bool) AuditLog::where('action', 'Updated Organization Profile')->first()->is_sensitive
+            (bool) AuditLog::where('action', 'Requested Email Change')->first()->is_sensitive
         );
     }
 

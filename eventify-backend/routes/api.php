@@ -49,6 +49,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/org/login', [OrgAuthController::class, 'login']);
         Route::post('/org/forgot-password', [OrgAuthController::class, 'forgotPassword']);
         Route::post('/org/reset-password', [OrgAuthController::class, 'resetPassword']);
+        Route::post('/org/email/confirm', [OrgProfileController::class, 'confirmEmail']);
     });
 
     // — Protected User routes (require Bearer token) ————————————————

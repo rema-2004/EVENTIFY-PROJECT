@@ -24,6 +24,7 @@ class OrganizationResource extends JsonResource
             'name'             => $this->name,
             'slug'             => $this->slug,
             'email'            => $this->email,
+            'pending_email'    => $this->pending_email,
             'phone'            => $this->phone,
             'logo'             => $this->logo ? asset('storage/' . $this->logo) : null,
             'type'             => $this->type,
