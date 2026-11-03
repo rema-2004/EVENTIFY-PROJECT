@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
+use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -131,6 +132,14 @@ Route::prefix('v1')->group(function () {
         Route::middleware('throttle:auth')->group(function () {
             Route::patch('/org/profile', [OrgProfileController::class, 'update']);
             Route::patch('/org/password', [OrgProfileController::class, 'changePassword']);
+        });
+
+        // Organization logo (public) and license document (private, locked after approval)
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/org/profile/logo', [OrgFilesController::class, 'uploadLogo']);
+            Route::delete('/org/profile/logo', [OrgFilesController::class, 'deleteLogo']);
+            Route::post('/org/profile/license', [OrgFilesController::class, 'uploadLicense']);
+            Route::get('/org/profile/license', [OrgFilesController::class, 'downloadLicense']);
         });
 
         // Organization's own events
