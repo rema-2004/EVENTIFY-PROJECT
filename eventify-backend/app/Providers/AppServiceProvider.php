@@ -22,9 +22,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // One limiter for every sensitive endpoint (see config/eventify.php).
+        // One limit for every sensitive endpoint (see config/eventify.php),
+        // counted per IP AND per endpoint: someone hammering /login must
+        // not lock the same IP out of /register or /forgot-password.
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(
             config('eventify.auth_throttle_per_minute')
-        )->by($request->ip()));
+        )->by($request->ip() . '|' . $request->path()));
     }
 }

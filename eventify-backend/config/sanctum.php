@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Minutes until a token expires. Empty = tokens never expire (the
+    // current behaviour). Set SANCTUM_TOKEN_EXPIRATION in .env to change it.
+    'expiration' => env('SANCTUM_TOKEN_EXPIRATION') ? (int) env('SANCTUM_TOKEN_EXPIRATION') : null,
 
     /*
     |--------------------------------------------------------------------------
