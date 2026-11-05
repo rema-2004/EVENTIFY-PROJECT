@@ -30,7 +30,7 @@ final class EventEditPolicy
      * The description sent to the frontend, so it can show the same locks
      * without working them out again.
      *
-     * @return array{can_edit: bool, reason: ?string, resubmits_for_review: bool, has_registrations: bool, locked_fields: list<string>, extend_only_fields: list<string>}
+     * @return array{can_edit: bool, reason: ?string, resubmits_for_review: bool, has_registrations: bool, min_capacity: int, locked_fields: list<string>, extend_only_fields: list<string>}
      */
     public static function describe(Event $event): array
     {
@@ -42,6 +42,7 @@ final class EventEditPolicy
                 'reason' => $blocked,
                 'resubmits_for_review' => false,
                 'has_registrations' => false,
+                'min_capacity' => 0,
                 'locked_fields' => [],
                 'extend_only_fields' => [],
             ];
@@ -69,6 +70,8 @@ final class EventEditPolicy
             'reason' => null,
             'resubmits_for_review' => $event->status === Event::STATUS_REJECTED,
             'has_registrations' => $hasRegistrations,
+            // The capacity cannot go below this many accepted people.
+            'min_capacity' => $event->confirmedCount(),
             'locked_fields' => $locked,
             'extend_only_fields' => $extendOnly,
         ];
@@ -119,6 +122,16 @@ final class EventEditPolicy
                 $errors[$field] = $field === 'end_date'
                     ? 'The end date can only be extended, not shortened.'
                     : 'The registration deadline can only be extended, not shortened.';
+            }
+        }
+
+        // The capacity can change freely, but never below the number of
+        // people already accepted.
+        if (isset($input['capacity'])) {
+            $accepted = $event->confirmedCount();
+
+            if ((int) $input['capacity'] < $accepted) {
+                $errors['capacity'] = "The capacity cannot be lower than the number of accepted participants ({$accepted}).";
             }
         }
 

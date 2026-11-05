@@ -11,6 +11,9 @@ class EventResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        // One count per event, and none at all for events without a limit.
+        $accepted = $this->capacity !== null ? $this->confirmedCount() : null;
+
         return [
             'id' => $this->id,
             'title' => $this->title,
@@ -30,6 +33,13 @@ class EventResource extends JsonResource
           // Fall back to the workflow status so this field is never null.
             'display_status' => $this->displayStatus() ?? $this->status,
             'is_registration_open' => $this->isRegistrationOpen(),
+
+            // Seats. capacity = null means no limit; then the other three
+            // are null / false too (no extra query for events without a limit).
+            'capacity' => $this->capacity,
+            'approved_count' => $accepted,
+            'seats_left' => $accepted !== null ? max(0, $this->capacity - $accepted) : null,
+            'is_full' => $accepted !== null && $accepted >= $this->capacity,
 
             // Only present for type = 'competition'; null otherwise.
             'team_size' => $this->whenLoaded('competition', fn () => $this->competition?->team_size),

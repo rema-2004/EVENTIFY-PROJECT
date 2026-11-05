@@ -81,6 +81,10 @@ class TeamController extends Controller
             return $this->error('Registration is closed for this event.', 422);
         }
 
+        if ($event->isFull()) {
+            return $this->error('This event is full.', 422);
+        }
+
         $validated = $request->validated();
 
         // Creating a team registers the leader for the event, so they must

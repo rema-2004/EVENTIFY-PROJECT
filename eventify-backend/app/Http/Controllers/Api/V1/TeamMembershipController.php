@@ -45,6 +45,10 @@ class TeamMembershipController extends Controller
             return $this->error('Registration is closed for this event.', 422);
         }
 
+        if ($event->isFull()) {
+            return $this->error('This event is full.', 422);
+        }
+
         if ($team->hasMember($user)) {
             return $this->error('You already have a pending request or membership in this team.', 422);
         }

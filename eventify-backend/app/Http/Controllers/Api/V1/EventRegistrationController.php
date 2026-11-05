@@ -48,6 +48,10 @@ class EventRegistrationController extends Controller
             return $this->error('Registration is closed for this event.', 422);
         }
 
+        if ($event->isFull()) {
+            return $this->error('This event is full.', 422);
+        }
+
         // A team-only competition can't be joined as an individual.
         // (Older competitions have no participation_type, which counts
         // as "both", so allowsSolo() is true for them.)

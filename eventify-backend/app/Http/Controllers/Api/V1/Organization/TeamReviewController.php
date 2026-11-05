@@ -72,14 +72,33 @@ class TeamReviewController extends Controller
             return $error;
         }
 
-        $memberUsers = $this->review($team, function (Team $locked) {
+        $memberUsers = $this->review($team, function (Team $locked) use ($event) {
+            $memberIds = $locked->approvedMembers()->pluck('user_id');
+
+            // The whole team is accepted or none of it: when the seats left
+            // cannot take every member, nothing changes.
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->first();
+
+            if ($lockedEvent && $lockedEvent->capacity !== null) {
+                $needed = EventRegistration::where('team_id', $locked->id)
+                    ->whereIn('user_id', $memberIds)
+                    ->where('status', EventRegistration::STATUS_PENDING)
+                    ->count();
+                $left = max(0, $lockedEvent->capacity - $lockedEvent->confirmedCount());
+
+                if ($needed > $left) {
+                    abort(response()->json([
+                        'success' => false,
+                        'message' => "Not enough seats: this team has {$needed} members to accept but only {$left} seats are left.",
+                    ], 422));
+                }
+            }
+
             $locked->update([
                 'submission_status' => Team::SUBMISSION_APPROVED,
                 'reviewed_at' => now(),
                 'rejection_reason' => null,
             ]);
-
-            $memberIds = $locked->approvedMembers()->pluck('user_id');
 
             EventRegistration::where('team_id', $locked->id)
                 ->whereIn('user_id', $memberIds)

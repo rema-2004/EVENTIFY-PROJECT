@@ -53,6 +53,7 @@ class Event extends Model
         'start_date',
         'end_date',
         'registration_deadline',
+        'capacity',
         'status',
         'admin_notes',
     ];
@@ -63,6 +64,7 @@ class Event extends Model
             'start_date' => 'datetime',
             'end_date' => 'datetime',
             'registration_deadline' => 'datetime',
+            'capacity' => 'integer',
         ];
     }
 
@@ -131,6 +133,25 @@ class Event extends Model
         }
 
         return $this->registration_deadline->isFuture();
+    }
+
+    /**
+     * People whose registration the organization has accepted.
+     */
+    public function confirmedCount(): int
+    {
+        return $this->registrations()
+            ->where('status', EventRegistration::STATUS_CONFIRMED)
+            ->count();
+    }
+
+    /**
+     * True when a capacity is set and every seat is taken by an accepted
+     * registration. No capacity = never full.
+     */
+    public function isFull(): bool
+    {
+        return $this->capacity !== null && $this->confirmedCount() >= $this->capacity;
     }
 
     public function isCompetition(): bool
