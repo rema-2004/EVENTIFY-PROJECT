@@ -72,14 +72,33 @@ class TeamReviewController extends Controller
             return $error;
         }
 
-        $memberUsers = $this->review($team, function (Team $locked) {
+        $memberUsers = $this->review($team, function (Team $locked) use ($event) {
+            $memberIds = $locked->approvedMembers()->pluck('user_id');
+
+            // The whole team is accepted or none of it: when the seats left
+            // cannot take every member, nothing changes.
+            $lockedEvent = Event::whereKey($event->id)->lockForUpdate()->first();
+
+            if ($lockedEvent && $lockedEvent->capacity !== null) {
+                $needed = EventRegistration::where('team_id', $locked->id)
+                    ->whereIn('user_id', $memberIds)
+                    ->where('status', EventRegistration::STATUS_PENDING)
+                    ->count();
+                $left = max(0, $lockedEvent->capacity - $lockedEvent->confirmedCount());
+
+                if ($needed > $left) {
+                    abort(response()->json([
+                        'success' => false,
+                        'message' => "Not enough seats: this team has {$needed} members to accept but only {$left} seats are left.",
+                    ], 422));
+                }
+            }
+
             $locked->update([
                 'submission_status' => Team::SUBMISSION_APPROVED,
                 'reviewed_at' => now(),
                 'rejection_reason' => null,
             ]);
-
-            $memberIds = $locked->approvedMembers()->pluck('user_id');
 
             EventRegistration::where('team_id', $locked->id)
                 ->whereIn('user_id', $memberIds)
@@ -110,7 +129,8 @@ class TeamReviewController extends Controller
             location: AuditLog::LOCATION_EVENTS,
             actor: Auth::guard('organization')->user(),
             target: $event,
-            details: 'Organization approved a team.',
+            details: "Organization approved the team \"{$team->name}\".",
+            metadata: ['team_id' => $team->id, 'team_name' => $team->name],
         );
 
         return $this->success($this->resource($team), 'Team approved successfully');
@@ -162,6 +182,7 @@ class TeamReviewController extends Controller
             actor: Auth::guard('organization')->user(),
             target: $event,
             details: $reason,
+            metadata: ['team_id' => $team->id, 'team_name' => $team->name],
         );
 
         return $this->success($this->resource($team), 'Team rejected');

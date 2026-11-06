@@ -47,6 +47,7 @@ class Organization extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'email_change_token',
     ];
 
     protected function casts(): array
@@ -54,6 +55,7 @@ class Organization extends Authenticatable
         return [
             'password' => 'hashed',
             'verified_at' => 'datetime',
+            'email_change_expires_at' => 'datetime',
         ];
     }
 

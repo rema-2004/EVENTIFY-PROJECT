@@ -85,6 +85,9 @@ class UpdateEventRequest extends FormRequest
                 Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
             ],
 
+            // Most people the event can take. Empty = no limit.
+            'capacity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+
             'cover_image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
 
             // team_size is the old free-text field, kept for compatibility;
@@ -203,21 +206,36 @@ class UpdateEventRequest extends FormRequest
      */
     private function checkDatesAgainstStoredOnes(Validator $validator): void
     {
-        $day = function (string $field): ?string {
-            $value = $this->has($field) ? $this->input($field) : $this->route('event')?->{$field};
+        // A date sent as a plain day ("2027-01-10") is compared by day.
+        // One sent with a time is compared to the second, so an event
+        // cannot end at 10:00 on the day it starts at 15:00.
+        $moment = function (string $field): ?array {
+            $sent = $this->has($field);
+            $value = $sent ? $this->input($field) : $this->route('event')?->{$field};
 
-            return $value === null || $value === '' ? null : Carbon::parse($value)->toDateString();
+            if ($value === null || $value === '') {
+                return null;
+            }
+
+            return [
+                'at' => Carbon::parse($value),
+                'timed' => $sent && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $value)),
+            ];
         };
 
-        $start = $day('start_date');
-        $end = $day('end_date');
-        $deadline = $day('registration_deadline');
+        $isBefore = fn (array $a, array $b): bool => ($a['timed'] || $b['timed'])
+            ? $a['at']->lt($b['at'])
+            : $a['at']->toDateString() < $b['at']->toDateString();
 
-        if ($start !== null && $end !== null && $end < $start) {
+        $start = $moment('start_date');
+        $end = $moment('end_date');
+        $deadline = $moment('registration_deadline');
+
+        if ($start !== null && $end !== null && $isBefore($end, $start)) {
             $validator->errors()->add('end_date', 'The end date cannot be before the start date.');
         }
 
-        if ($start !== null && $deadline !== null && $deadline > $start) {
+        if ($start !== null && $deadline !== null && $isBefore($start, $deadline)) {
             $validator->errors()->add(
                 'registration_deadline',
                 'The registration deadline cannot be after the start date.'

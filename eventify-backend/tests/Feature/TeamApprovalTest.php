@@ -159,8 +159,7 @@ class TeamApprovalTest extends TestCase
                 EventRegistration::STATUS_CONFIRMED,
                 EventRegistration::where('user_id', $user->id)->value('status')
             );
-            $this->assertSame('team_approved', $user->notifications()->first()->data['kind']);
-            $this->assertCount(1, $user->notifications);
+            $this->assertSame(1, $this->ofKind($user, 'team_approved')->count());
         }
 
         // Deciding twice is refused.
@@ -188,8 +187,8 @@ class TeamApprovalTest extends TestCase
             EventRegistration::STATUS_PENDING,
             EventRegistration::where('user_id', $member->id)->value('status')
         );
-        $notification = $member->notifications()->first();
-        $this->assertSame('team_rejected', $notification->data['kind']);
+        $notification = $this->ofKind($member, 'team_rejected')->first();
+        $this->assertNotNull($notification);
         $this->assertStringContainsString('Please add a data scientist.', $notification->data['message']);
 
         // The leader fixes the team and submits again.
@@ -332,7 +331,7 @@ class TeamApprovalTest extends TestCase
         $this->assertSame($member->id, $team->fresh()->created_by);
         $this->assertSame('leader', TeamMember::where('user_id', $member->id)->value('role'));
         $this->assertSame('member', TeamMember::where('user_id', $leader->id)->value('role'));
-        $this->assertSame('team_leader_changed', $member->notifications()->first()->data['kind']);
+        $this->assertSame(1, $this->ofKind($member, 'team_leader_changed')->count());
 
         // The old leader is now an ordinary member: no longer leader-only routes,
         // and free to leave.
@@ -458,5 +457,38 @@ class TeamApprovalTest extends TestCase
     {
         Sanctum::actingAs($leader);
         $this->postJson("/api/v1/teams/{$team->id}/submit")->assertOk();
+    }
+
+    public function test_team_events_show_up_in_the_organization_dashboard_activity(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, , $team] = $this->teamWithMember($event);
+
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject", ['reason' => 'Add one more member please.'])->assertOk();
+
+        $texts = collect($this->getJson('/api/v1/org/dashboard')->assertOk()->json('data.recentActivity'))->pluck('text');
+
+        $this->assertTrue($texts->contains("The team \"Alpha\" was submitted to {$event->title}"));
+        $this->assertTrue($texts->contains("The team \"Alpha\" was sent back for changes in {$event->title}"));
+
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+
+        $texts = collect($this->getJson('/api/v1/org/dashboard')->json('data.recentActivity'))->pluck('text');
+        $this->assertTrue($texts->contains("The team \"Alpha\" was approved in {$event->title}"));
+    }
+
+    /**
+     * The user's notifications of one kind (a member can have several kinds
+     * at once, e.g. "accepted into the team" and "team approved").
+     */
+    private function ofKind(User $user, string $kind)
+    {
+        return $user->notifications()->get()->filter(fn ($n) => ($n->data['kind'] ?? null) === $kind);
     }
 }

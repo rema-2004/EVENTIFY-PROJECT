@@ -91,11 +91,29 @@ class ApplicantController extends Controller
             return $error;
         }
 
-        $reviewed = $this->review($registration, fn () => [
-            'status' => EventRegistration::STATUS_CONFIRMED,
-            'rejection_reason' => null,
-            'reviewed_at' => now(),
-        ]);
+        $full = false;
+
+        $reviewed = DB::transaction(function () use ($event, $registration, &$full) {
+            // Lock the event so two approvals at the same moment cannot
+            // both take the last seat.
+            $locked = Event::whereKey($event->id)->lockForUpdate()->first();
+
+            if ($locked && $locked->isFull()) {
+                $full = true;
+
+                return null;
+            }
+
+            return $this->review($registration, fn () => [
+                'status' => EventRegistration::STATUS_CONFIRMED,
+                'rejection_reason' => null,
+                'reviewed_at' => now(),
+            ]);
+        });
+
+        if ($full) {
+            return $this->error('This event is full. Raise the capacity before approving more people.', 422);
+        }
 
         if (! $reviewed) {
             return $this->error('Only pending registrations can be approved.', 422);

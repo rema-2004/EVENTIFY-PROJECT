@@ -24,6 +24,7 @@ class OrganizationResource extends JsonResource
             'name'             => $this->name,
             'slug'             => $this->slug,
             'email'            => $this->email,
+            'pending_email'    => $this->pending_email,
             'phone'            => $this->phone,
             'logo'             => $this->logo ? asset('storage/' . $this->logo) : null,
             'type'             => $this->type,
@@ -32,6 +33,8 @@ class OrganizationResource extends JsonResource
             'city'             => $this->city,
             'country'          => $this->country,
             'has_license_document' => ! is_null($this->license_document),
+            // The license is checked once: it can only change while pending.
+            'can_change_license' => $this->status === \App\Models\Organization::STATUS_PENDING,
             'status'           => $this->status,
             'verified_at'      => $this->verified_at?->toIso8601String(),
             'joined_at'        => $this->created_at?->toIso8601String(),

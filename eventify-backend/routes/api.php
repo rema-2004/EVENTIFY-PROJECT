@@ -21,6 +21,7 @@ use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
+use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -49,6 +50,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/org/login', [OrgAuthController::class, 'login']);
         Route::post('/org/forgot-password', [OrgAuthController::class, 'forgotPassword']);
         Route::post('/org/reset-password', [OrgAuthController::class, 'resetPassword']);
+        Route::post('/org/email/confirm', [OrgProfileController::class, 'confirmEmail']);
     });
 
     // — Protected User routes (require Bearer token) ————————————————
@@ -132,6 +134,14 @@ Route::prefix('v1')->group(function () {
             Route::patch('/org/password', [OrgProfileController::class, 'changePassword']);
         });
 
+        // Organization logo (public) and license document (private, locked after approval)
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/org/profile/logo', [OrgFilesController::class, 'uploadLogo']);
+            Route::delete('/org/profile/logo', [OrgFilesController::class, 'deleteLogo']);
+            Route::post('/org/profile/license', [OrgFilesController::class, 'uploadLicense']);
+            Route::get('/org/profile/license', [OrgFilesController::class, 'downloadLicense']);
+        });
+
         // Organization's own events
         Route::get('/org/events', [OrgEventController::class, 'index']);
         Route::get('/org/events/{event}', [OrgEventController::class, 'show']);
@@ -177,10 +187,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);
         Route::patch('/users/{user}/ban', [UserManagementController::class, 'ban']);
         Route::patch('/users/{user}/activate', [UserManagementController::class, 'activate']);
+        Route::delete('/users/{user}', [UserManagementController::class, 'destroy']);
 
         // Audit log (read-only)
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::get('/audit-logs/summary', [AuditLogController::class, 'summary']);
+        Route::get('/audit-logs/export', [AuditLogController::class, 'export']);
     });
 
 });

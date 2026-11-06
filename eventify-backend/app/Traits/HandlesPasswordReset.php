@@ -6,6 +6,7 @@ use App\Mail\PasswordResetMail;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
@@ -36,7 +37,15 @@ trait HandlesPasswordReset
             'email' => $email,
         ]);
 
-        Mail::to($email)->send(new PasswordResetMail($resetLink));
+        // A mail server problem must not change the answer: if it made an
+        // existing account return an error while an unknown email returns
+        // success, the difference would tell anyone which emails are
+        // registered. The user can simply ask again.
+        try {
+            Mail::to($email)->send(new PasswordResetMail($resetLink));
+        } catch (\Throwable $e) {
+            Log::warning('Password reset mail failed', ['table' => $table, 'error' => $e->getMessage()]);
+        }
     }
 
     /**

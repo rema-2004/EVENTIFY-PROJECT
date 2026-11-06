@@ -95,6 +95,7 @@ class EventController extends Controller
                 'start_date' => $validated['start_date'] ?? null,
                 'end_date' => $validated['end_date'] ?? null,
                 'registration_deadline' => $validated['registration_deadline'] ?? null,
+                'capacity' => $validated['capacity'] ?? null,
                 'status' => $validated['action'] === 'submit'
                     ? Event::STATUS_PENDING_REVIEW
                     : Event::STATUS_DRAFT,
