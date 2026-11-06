@@ -27,6 +27,12 @@ function eventNameFromId(eventId) {
     return opp ? getDisplayName(opp, false) : null
 }
 
+// مقارنة أسماء الفعاليات بدون حساسية للمسافات الزائدة أو حالة الأحرف، حتى لا يختفي
+// تقرير فعالية حقيقية بصمت لمجرد اختلاف بسيط بين الاسم المعروض الآن واسمه وقت إنشاء التقرير
+function normalizeEventName(name) {
+    return String(name || '').trim().toLowerCase()
+}
+
 const SEED_REPORTS = [
     { id: 'ORPT-001', name: 'Global AI Challenge — Performance', type: 'Event Performance', event: 'Global AI Innovation Challenge', period: 'Sep 2026', date: '2026-09-04', format: 'PDF', status: 'Completed' },
     { id: 'ORPT-002', name: 'Monthly Registration Summary', type: 'Registration Report', event: 'All Events', period: 'Sep 2026', date: '2026-09-04', format: 'CSV', status: 'Completed' },
@@ -164,7 +170,7 @@ export default function OrgReportCenter() {
     useEffect(() => {
         if (requestedEventName) setFilterEvent(requestedEventName)
     }, [requestedEventName])
-    const eventFilterOptions = requestedEventName && !EVENT_FILTER_OPTIONS.includes(requestedEventName)
+    const eventFilterOptions = requestedEventName && !EVENT_FILTER_OPTIONS.some(o => normalizeEventName(o) === normalizeEventName(requestedEventName))
         ? [...EVENT_FILTER_OPTIONS, requestedEventName]
         : EVENT_FILTER_OPTIONS
     const [filterStatus, setFilterStatus] = useState('all')
@@ -192,7 +198,7 @@ export default function OrgReportCenter() {
     const filtered = reports.filter(r => {
         if (q && !r.name.toLowerCase().includes(q) && !r.type.toLowerCase().includes(q)) return false
         if (filterType !== 'all' && r.type !== filterType) return false
-        if (filterEvent !== 'all' && r.event !== filterEvent) return false
+        if (filterEvent !== 'all' && normalizeEventName(r.event) !== normalizeEventName(filterEvent)) return false
         if (filterStatus !== 'all' && r.status !== filterStatus) return false
         return true
     }).sort((a, b) => {

@@ -1,10 +1,61 @@
-import { useState, useCallback, memo } from 'react'
+import { useState, useCallback, memo, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { loadSavedIds, persistSavedIds } from './savedItems.js'
+import { loadAllOpportunities, getDisplayName, getDisplayMeta } from '../org/org-opportunities-data.js'
+
+// أيقونة وخلفية افتراضية للفرص الحقيقية (بدون صورة غلاف فعلية مرفوعة على خادم)
+const CATEGORY_CARD_META = {
+    Competition: { icon: 'emoji_events', iconColor: 'text-amber-500', bgClass: 'bg-gradient-to-br from-amber-500/20 to-orange-500/10', typeColor: 'text-amber-600', cat: 'competition' },
+    Event:       { icon: 'event',        iconColor: 'text-primary',   bgClass: 'bg-gradient-to-br from-primary/20 to-secondary/20',   typeColor: 'text-primary',   cat: 'event' },
+    Workshop:    { icon: 'build',        iconColor: 'text-secondary', bgClass: 'bg-gradient-to-br from-secondary/20 to-primary/10',   typeColor: 'text-secondary', cat: 'workshop' },
+    Course:      { icon: 'school',       iconColor: 'text-tertiary',  bgClass: 'bg-gradient-to-br from-tertiary/20 to-primary/10',    typeColor: 'text-tertiary',  cat: 'course' },
+}
+
+// بعض فرص البذور القديمة ما إلها حقل category صريح — نحاول نستنتجها من نص الـ meta الجاهز
+function inferCategoryKey(opp) {
+    if (opp.category && CATEGORY_CARD_META[opp.category]) return opp.category
+    const text = `${opp.meta || ''} ${opp.metaAr || ''}`.toLowerCase()
+    if (text.includes('competition') || text.includes('hackathon') || text.includes('مسابقة') || text.includes('هاكاثون')) return 'Competition'
+    if (text.includes('workshop') || text.includes('ورشة')) return 'Workshop'
+    if (text.includes('course') || text.includes('دورة')) return 'Course'
+    return 'Event'
+}
+
+// تحويل فرصة حقيقية من بيانات المنظمة إلى الشكل الذي تتوقعه بطاقة "استكشاف"
+function orgOpportunityToCard(opp, ar) {
+    const meta = CATEGORY_CARD_META[inferCategoryKey(opp)]
+    const participationType = opp.participationTypeCode === 'solo' || opp.participationTypeCode === 'team'
+        ? opp.participationTypeCode
+        : 'both'
+
+    return {
+        id: opp.id,
+        cat: meta.cat,
+        match: 90,
+        participationType,
+        allowsSolo: opp.allowsSolo !== false,
+        badgeColor: 'bg-secondary',
+        img: null,
+        icon: meta.icon,
+        iconColor: meta.iconColor,
+        bgClass: meta.bgClass,
+        typeColor: meta.typeColor,
+        type: meta.cat.toUpperCase(),
+        title: getDisplayName(opp, ar),
+        sub: getDisplayMeta(opp, ar),
+        // بيانات حقيقية إضافية يحتاجها منطق حالة التسجيل بصفحة الفرصة
+        status: opp.status,
+        startDate: opp.startDate,
+        endDate: opp.endDate,
+        registrationEndDate: opp.registrationEndDate,
+        capacity: opp.capacity,
+        applicantsCount: opp.applicantsCount ?? opp.applicants,
+    }
+}
 
 const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
     return (
@@ -262,8 +313,21 @@ export default function Explore() {
         },
     ]
 
+    // الفرص الحقيقية اللي أنشأتها المنظمات واعتمدها الأدمن (قادم أو مباشر) — تُدمج مع بطاقات العرض التجريبية
+    const realCards = useMemo(() => {
+        try {
+            return loadAllOpportunities()
+                .filter(opp => opp.status === 'live' || opp.status === 'upcoming')
+                .map(opp => orgOpportunityToCard(opp, ar))
+        } catch {
+            return []
+        }
+    }, [ar])
+
+    const ALL_CARDS = [...realCards, ...CARDS]
+
     // Dynamic filtering logic
-    const filteredCards = CARDS.filter((card) => {
+    const filteredCards = ALL_CARDS.filter((card) => {
         // Category Filter
         const matchesCategory = category === 'all' || card.cat === category
 
@@ -286,7 +350,7 @@ export default function Explore() {
 
     // Calculate count of competition items for each participation filter
     const getParticipationCount = (filterVal) => {
-        return CARDS.filter((card) => {
+        return ALL_CARDS.filter((card) => {
             if (card.cat !== 'competition') return false
             if (filterVal === 'all') return true
             return card.participationType === filterVal

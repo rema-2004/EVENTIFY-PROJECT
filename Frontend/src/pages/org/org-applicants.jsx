@@ -53,15 +53,25 @@ function StatusBadge({ status }) {
     )
 }
 
-function DecisionCell({ applicant, status, onDecision }) {
+function DecisionCell({ applicant, status, onDecision, locked, isRtl }) {
     const [exiting, setExiting] = useState(null)
 
     function decide(decision) {
+        if (locked) return
         setExiting(decision)
         setTimeout(() => {
             onDecision(applicant.id, decision)
             setExiting(null)
         }, 220)
+    }
+
+    if (status === 'pending' && locked) {
+        return (
+            <span className="decision-state decision-state--frozen">
+                <span className="material-symbols-outlined">lock</span>
+                {isRtl ? 'مجمّد — الفعالية انطلقت' : 'Frozen — Event is live'}
+            </span>
+        )
     }
 
     if (status === 'pending') {
@@ -163,12 +173,16 @@ export default function OrgApplicants() {
         }, 600)
     }
 
+    const currentEvent = events.find(e => e.id === currentEventId) || { opp: null, all: 0 }
+    // الفعالية بعد ما تصير مباشرة، الروستر النهائي يتجمّد — القرارات ما عاد يُسمح بتعديلها
+    const isEventLive = currentEvent.opp?.status === 'live'
+
     function handleDecision(id, decision) {
+        if (isEventLive) return
         if (statuses[id] === decision) return
         setStatuses(s => ({ ...s, [id]: decision }))
     }
 
-    const currentEvent = events.find(e => e.id === currentEventId) || { opp: null, all: 0 }
     // الاسم يُعرض من بيانات الفرص بلغة الواجهة، ليطابق اسمها في صفحة الفرص
     const eventName = ev => ev.opp ? getDisplayName(ev.opp, isRtl) : (isRtl ? 'لا توجد فرص منشورة' : 'No published opportunities')
     // بيانات المتقدمين تجريبية ومشتركة بين الفرص؛ الفرصة بلا متقدمين تظهر فارغة
@@ -326,6 +340,25 @@ export default function OrgApplicants() {
                             <span className="badge badge--pending" style={{ fontSize: 12 }}>Review applicants</span>
                         </div>
                     </div>
+                    {/* تنبيه: الفعالية انطلقت والروستر النهائي صار مجمّداً */}
+                    {isEventLive && (
+                        <div
+                            className="rounded-xl border border-amber-500/30 bg-amber-500/10 dark:bg-amber-500/[0.06] p-3.5 flex items-center gap-3 mb-4"
+                            role="status"
+                        >
+                            <span className="material-symbols-outlined text-amber-600 dark:text-amber-400 text-[20px] flex-shrink-0">lock</span>
+                            <div className="text-xs text-on-surface-variant flex-1 min-w-0">
+                                <span className="font-bold text-amber-800 dark:text-amber-300">
+                                    {isRtl ? 'الفعالية انطلقت بالفعل' : 'This event is already live'}
+                                </span>
+                                <p className="text-[11px] mt-0.5">
+                                    {isRtl
+                                        ? 'قائمة المتقدمين النهائية مجمّدة الآن، ولا يمكن تعديل قرارات القبول أو الرفض.'
+                                        : 'The final applicant roster is now frozen — accept/reject decisions can no longer be changed.'}
+                                </p>
+                            </div>
+                        </div>
+                    )}
                     {/* Status Filter Tabs */}
                     <div className="applicants-filters" role="group" aria-label="Filter applicants by review status">
                         {['all', 'pending', 'accepted', 'rejected'].map(f => (
@@ -401,7 +434,7 @@ export default function OrgApplicants() {
                                                     <StatusBadge status={statuses[a.id]} />
                                                 </td>
                                                 <td className="decision-cell" style={{ textAlign: "right" }}>
-                                                    <DecisionCell applicant={a} status={statuses[a.id]} onDecision={handleDecision} />
+                                                    <DecisionCell applicant={a} status={statuses[a.id]} onDecision={handleDecision} locked={isEventLive} isRtl={isRtl} />
                                                 </td>
                                             </tr>
                                         ))}

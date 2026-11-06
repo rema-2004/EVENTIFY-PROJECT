@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
@@ -103,16 +103,18 @@ export default function OrgOpportunities() {
         return () => clearTimeout(timer)
     }, [pulseId])
 
-    const counts = {
+    // بدون useMemo هون، كل ضغطة حرف بالبحث كانت تعيد تشغيل كل مرات الفلترة التسعة
+    // (العدادات الخمسة + الفلترة الرئيسية) من جديد على كامل القائمة بكل render
+    const counts = useMemo(() => ({
         all:      opportunities.length,
         live:     opportunities.filter(o => o.status === 'live').length,
         upcoming: opportunities.filter(o => o.status === 'upcoming').length,
         pending:  opportunities.filter(o => o.status === 'pending').length,
         ended:    opportunities.filter(o => o.status === 'ended').length,
         rejected: opportunities.filter(o => o.status === 'rejected').length,
-    }
+    }), [opportunities])
 
-    const visible = opportunities.filter(o => {
+    const visible = useMemo(() => opportunities.filter(o => {
         if (activeFilter !== 'all' && o.status !== activeFilter) return false
         if (search) {
             const q = search.toLowerCase()
@@ -123,7 +125,7 @@ export default function OrgOpportunities() {
             return nameEn.includes(q) || nameAr.includes(q) || metaEn.includes(q) || metaAr.includes(q)
         }
         return true
-    })
+    }), [opportunities, activeFilter, search])
 
     function handleKpiClick(key) {
         setActiveFilter(f => f === key ? 'all' : key)
@@ -348,6 +350,7 @@ export default function OrgOpportunities() {
                                             const isUnpublished = ['pending', 'draft', 'rejected'].includes(opp.status)
                                             const rejectionText = isRtl && opp.rejectionReasonAr ? opp.rejectionReasonAr : opp.rejectionReason
                                             const isPulsing = pulseId === opp.id
+                                            const isRegistrationClosed = opp.status === 'upcoming' && opp.registrationStatus === 'closed'
 
                                             return (
                                                 <tr
@@ -384,9 +387,20 @@ export default function OrgOpportunities() {
                                                         </div>
                                                     </td>
                                                     <td>
-                                                        <span className={badge ? badge.cls : 'badge'}>
-                                                            {badge ? (isRtl && badge.labelAr ? badge.labelAr : badge.label) : opp.status}
-                                                        </span>
+                                                        <div className="flex items-center gap-1.5 flex-wrap">
+                                                            <span className={badge ? badge.cls : 'badge'}>
+                                                                {badge ? (isRtl && badge.labelAr ? badge.labelAr : badge.label) : opp.status}
+                                                            </span>
+                                                            {isRegistrationClosed && (
+                                                                <span
+                                                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30"
+                                                                    title={isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                                                                >
+                                                                    <span className="material-symbols-outlined text-[12px]">event_busy</span>
+                                                                    {isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                                                                </span>
+                                                            )}
+                                                        </div>
                                                     </td>
                                                     <td className="mono whitespace-nowrap">{formatDeadline(opp.deadline, isRtl)}</td>
                                                     <td className="whitespace-nowrap">

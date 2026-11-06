@@ -32,11 +32,12 @@ export default function RegistrationSuccess() {
             const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
             const titleEn = typeof comp?.title === 'object' ? comp.title.en : (typeof comp?.title === 'string' ? comp.title : opportunityTitle)
             const titleAr = typeof comp?.title === 'object' ? comp.title.ar : (typeof comp?.title === 'string' ? comp.title : opportunityTitle)
-            const exists = existing.some(item => 
-                (comp?.id && (item.eventId === comp.id || item.id === comp.id)) ||
-                item.title?.ar === titleAr ||
-                item.title?.en === titleEn
-            )
+            // When the opportunity has a real id, dedupe strictly by id — matching by
+            // title alone would wrongly flag two different events that share a name.
+            // Title fallback only applies to legacy/mock entries with no id at all.
+            const exists = comp?.id
+                ? existing.some(item => item.eventId === comp.id || item.id === comp.id)
+                : existing.some(item => item.title?.ar === titleAr || item.title?.en === titleEn)
 
             if (!exists) {
                 const newRegistration = {

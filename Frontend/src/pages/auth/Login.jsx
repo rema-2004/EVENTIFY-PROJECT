@@ -110,15 +110,10 @@ export default function Login() {
             try {
                 const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
                 const isReturning = completedUsers.includes(idValue)
-                const savedProfile = JSON.parse(localStorage.getItem('eventify_userProfile') || '{}')
-                const hasCV = Boolean(savedProfile?.resumeFileName || savedProfile?.setupMethod)
-
-                if (isReturning || hasCV) {
-                    setIsProfileComplete(true)
-                } else {
-                    // First time for this participant: show lock screen
-                    setIsProfileComplete(false)
-                }
+                // لا نعتمد على eventify_userProfile هون: هاد الملف مشترك لكل من يسجّل دخول على نفس المتصفح
+                // (مش مخزّن لكل مستخدم على حدة)، فاستخدامه هون كان بيخلي مستخدم جديد يرث حالة
+                // "اكتمال الملف" تبع مستخدم سابق استخدم نفس المتصفح بالغلط.
+                setIsProfileComplete(isReturning)
             } catch {
                 setIsProfileComplete(false)
             }

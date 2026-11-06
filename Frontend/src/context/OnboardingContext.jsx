@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useRef, useState } from 'react'
 import { readJSON, writeJSON, removeKeys } from '../utils/storage'
 
 const OnboardingContext = createContext(null)
@@ -25,14 +25,21 @@ function isParticipantCompleted() {
 }
 
 export function OnboardingProvider({ children }) {
-    // Participant enters for the first time -> lock screen appears. If returning / has CV / completed, normal access.
-    // Scoped to the current participant, not a single global flag, so one participant
-    // unlocking their profile doesn't unlock it for everyone who logs in afterward.
-    const [isProfileComplete, setIsProfileCompleteState] = useState(() => {
-        if (isParticipantCompleted()) return true
-        const savedProfile = readJSON(USER_PROFILE_KEY, {})
-        return Boolean(savedProfile?.resumeFileName || savedProfile?.setupMethod)
-    })
+    // Participant enters for the first time -> lock screen appears. If returning / completed, normal access.
+    // Scoped to the current participant (eventify_completed_participants), not a single global flag,
+    // so one participant unlocking their profile doesn't unlock it for everyone who logs in afterward.
+    // (USER_PROFILE_KEY is intentionally NOT checked here — it's shared across every account on this
+    // browser, so using it as a completion signal would leak one user's "done" state to the next.)
+    const [isProfileComplete, setIsProfileCompleteState] = useState(() => isParticipantCompleted())
+
+    // آخر معرّف مستخدم شفناه بهاي التبويبة — نرجع إله لو انمسح eventify_current_participant
+    // من تبويبة تانية (تسجيل خروج هناك) بينما المستخدم لسا بمنتصف خطوة هون.
+    const currentParticipantRef = useRef(localStorage.getItem(CURRENT_PARTICIPANT_KEY))
+    function getActiveParticipant() {
+        const live = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
+        if (live) currentParticipantRef.current = live
+        return currentParticipantRef.current
+    }
 
     const [userProfile, setUserProfile] = useState(() => {
         const saved = readJSON(USER_PROFILE_KEY, null)
@@ -52,7 +59,7 @@ export function OnboardingProvider({ children }) {
     })
 
     const markParticipantCompleted = () => {
-        const current = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
+        const current = getActiveParticipant()
         if (!current) return
         const completedUsers = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
         if (!completedUsers.includes(current)) {
@@ -110,7 +117,7 @@ export function OnboardingProvider({ children }) {
         setUserProfile(INITIAL_PROFILE)
         setIsProfileCompleteState(false)
         removeKeys(USER_PROFILE_KEY, PROFILE_KEY)
-        const current = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
+        const current = getActiveParticipant()
         if (current) {
             const completedUsers = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
             writeJSON(COMPLETED_PARTICIPANTS_KEY, completedUsers.filter((u) => u !== current))

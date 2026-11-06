@@ -4,8 +4,9 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast.js'
-import { resolveOpportunityStatus } from '../../utils/opportunityStatus.js'
-import { ARABIC_TO_ENGLISH_TERMS as SHARED_ARABIC_TO_ENGLISH_TERMS, isGibberish, OPP_STORAGE_KEY, PUBLISHED_KEY, DRAFT_KEY, translateArabicStringToEnglish, translateEnglishStringToArabic } from './org-opportunities-data.js'
+import { readJSON, writeJSON, removeKeys } from '../../utils/storage'
+import { resolveOpportunityStatus, resolveRegistrationStatus } from '../../utils/opportunityStatus.js'
+import { ARABIC_TO_ENGLISH_TERMS as SHARED_ARABIC_TO_ENGLISH_TERMS, isGibberish, OPP_STORAGE_KEY, PUBLISHED_KEY, DRAFT_KEY, KNOWN_OPPORTUNITIES, resolveLocalizedText } from './org-opportunities-data.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
 import '../../styles/org/sidebar.css'
@@ -13,257 +14,12 @@ import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-create-event.css'
 
-// الفرص المعرفة في النظام للتعديل السريع والاختبار
-const KNOWN_OPPORTUNITIES = {
-    'evt-1': {
-        id: 'evt-1',
-        title: 'Global AI Innovation Challenge',
-        titleEn: 'Global AI Innovation Challenge',
-        titleAr: 'تحدي الابتكار العالمي للذكاء الاصطناعي',
-        name: 'Global AI Innovation Challenge',
-        nameAr: 'تحدي الابتكار العالمي للذكاء الاصطناعي',
-        category: 'Competition',
-        status: 'live', // مباشر
-        applicantsCount: 98,
-        participationType: 'Both / Solo & Team',
-        minTeamSize: '2',
-        maxTeamSize: '4',
-        startDate: '2026-10-15',
-        endDate: '2026-11-15',
-        location: 'Remote - Cloud Innovation Hub (Virtual)',
-        locationEn: 'Remote - Cloud Innovation Hub (Virtual)',
-        locationAr: 'عن بعد - منصة الابتكار السحابية (Virtual)',
-        description: 'An international tech hackathon dedicated to creating groundbreaking Generative AI & Deep Learning solutions for sustainability and Saudi Vision 2030.',
-        descriptionEn: 'An international tech hackathon dedicated to creating groundbreaking Generative AI & Deep Learning solutions for sustainability and Saudi Vision 2030.',
-        descriptionAr: 'هاكاثون تقني دولي يهدف لتطوير حلول مبتكرة في الذكاء الاصطناعي التوليدي والتعلم العميق لمواجهة تحديات الاستدامة ورؤية المملكة 2030.',
-        requirements: 'Proficiency in Python/JavaScript, understanding of machine learning frameworks and prompt engineering.',
-        requirementsEn: 'Proficiency in Python/JavaScript, understanding of machine learning frameworks and prompt engineering.',
-        requirementsAr: 'إتقان لغات البرمجة (Python / JavaScript)، وفهم أساسيات نماذج الذكاء الاصطناعي ومكتبات التعلم الآلي.',
-        prize: '$25,000 Cash Prize Pool for top 3 teams + Business Incubator Sponsorship',
-        prizeEn: '$25,000 Cash Prize Pool for top 3 teams + Business Incubator Sponsorship',
-        prizeAr: '100,000 ريال جوائز نقدية موزعة على المراكز الثلاثة الأولى + رعاية حاضنة أعمال',
-        coverName: 'ai-global-challenge.jpg'
-    },
-    'evt-2': {
-        id: 'evt-2',
-        title: 'Frontend Wizards',
-        titleEn: 'Frontend Wizards',
-        titleAr: 'معالجو الواجهة الأمامية',
-        name: 'Frontend Wizards',
-        nameAr: 'معالجو الواجهة الأمامية',
-        category: 'Competition',
-        status: 'ended', // منتهي
-        applicantsCount: 150,
-        participationType: 'Both / Solo & Team',
-        minTeamSize: '2',
-        maxTeamSize: '3',
-        startDate: '2026-09-01',
-        endDate: '2026-09-15',
-        location: 'Riyadh - King Abdullah Financial District (KAFD)',
-        locationEn: 'Riyadh - King Abdullah Financial District (KAFD)',
-        locationAr: 'الرياض - مركز الملك عبد الله المالي',
-        description: 'Specialized hackathon in modern web UI design, interactive frontend architectures, and reactive UX patterns.',
-        descriptionEn: 'Specialized hackathon in modern web UI design, interactive frontend architectures, and reactive UX patterns.',
-        descriptionAr: 'هاكاثون متخصص في تصميم وبرمجة واجهات المستخدم التفاعلية وتطبيقات الويب الحديثة.',
-        requirements: 'Demonstrated experience in React, modern Tailwind CSS, and UX micro-interactions.',
-        requirementsEn: 'Demonstrated experience in React, modern Tailwind CSS, and UX micro-interactions.',
-        requirementsAr: 'خبرة في React و CSS المعاصر وتجربة المستخدم.',
-        prize: '$8,000 Prize Pool for Winners',
-        prizeEn: '$8,000 Prize Pool for Winners',
-        prizeAr: '30,000 ريال جوائز للفائزين',
-        coverName: 'frontend-wizards.jpg'
-    },
-    'evt-3': {
-        id: 'evt-3',
-        title: 'Startup Challenge',
-        titleEn: 'Startup Challenge',
-        titleAr: 'تحدي الشركات الناشئة',
-        name: 'Startup Challenge',
-        nameAr: 'تحدي الشركات الناشئة',
-        category: 'Competition',
-        status: 'upcoming', // قادم
-        applicantsCount: 84,
-        participationType: 'Team Only',
-        minTeamSize: '2',
-        maxTeamSize: '5',
-        startDate: '2026-11-20',
-        endDate: '2026-11-25',
-        location: 'Riyadh International Convention & Exhibition Center',
-        locationEn: 'Riyadh International Convention & Exhibition Center',
-        locationAr: 'مركز الرياض الدولي للمؤتمرات',
-        description: 'Intensive startup accelerator hackathon transforming early-stage ideas into viable, venture-backed business models.',
-        descriptionEn: 'Intensive startup accelerator hackathon transforming early-stage ideas into viable, venture-backed business models.',
-        descriptionAr: 'مسابقة مكثفة لتسريع أفكار المشاريع الريادية وتحويلها إلى نماذج أعمال حقيقية قابلة للاستثمار.',
-        requirements: 'Cross-functional team of at least 2 and at most 5 members with a working pitch deck.',
-        requirementsEn: 'Cross-functional team of at least 2 and at most 5 members with a working pitch deck.',
-        requirementsAr: 'فريق عمل متكامل لا يقل عن عضوين ولا يزيد عن 5 أعضاء.',
-        prize: '$15,000 Seed Grant for each qualified team',
-        prizeEn: '$15,000 Seed Grant for each qualified team',
-        prizeAr: '50,000 ريال دعم أولي لكل فريق متأهل',
-        coverName: 'startup-challenge.jpg'
-    },
-    'evt-4': {
-        id: 'evt-4',
-        title: 'DevOps Masterclass',
-        titleEn: 'DevOps Masterclass',
-        titleAr: 'دورة ديف أوبس الاحترافية',
-        name: 'DevOps Masterclass',
-        nameAr: 'دورة ديف أوبس الاحترافية',
-        category: 'Workshop',
-        status: 'pending', // معلق
-        applicantsCount: 0,
-        participationType: 'Solo Only',
-        minTeamSize: '',
-        maxTeamSize: '',
-        startDate: '2026-11-01',
-        endDate: '2026-11-03',
-        location: 'Online Live Stream (Zoom)',
-        locationEn: 'Online Live Stream (Zoom)',
-        locationAr: 'عبر الإنترنت (Zoom Live)',
-        description: 'Hands-on intensive masterclass covering CI/CD pipelines, Docker containers, Kubernetes clusters, and cloud automation.',
-        descriptionEn: 'Hands-on intensive masterclass covering CI/CD pipelines, Docker containers, Kubernetes clusters, and cloud automation.',
-        descriptionAr: 'برنامج عملي مكثف يغطي أحدث ممارسات CI/CD و Docker و Kubernetes وأتمتة النشر السحابي.',
-        requirements: 'Foundational knowledge of Linux environments and command-line shell scripts.',
-        requirementsEn: 'Foundational knowledge of Linux environments and command-line shell scripts.',
-        requirementsAr: 'معرفة أساسية بأنظمة لينكس وأوامر سطر الأوامر.',
-        prize: '',
-        prizeEn: '',
-        prizeAr: '',
-        coverName: null
-    },
-    'evt-5': {
-        id: 'evt-5',
-        title: 'Cloud Native Bootcamp',
-        titleEn: 'Cloud Native Bootcamp',
-        titleAr: 'معسكر التقنيات السحابية',
-        name: 'Cloud Native Bootcamp',
-        nameAr: 'معسكر التقنيات السحابية',
-        category: 'Course',
-        status: 'ended', // منتهي
-        applicantsCount: 42,
-        participationType: 'Solo Only',
-        minTeamSize: '',
-        maxTeamSize: '',
-        startDate: '2026-08-10',
-        endDate: '2026-08-25',
-        location: 'Remote Online',
-        locationEn: 'Remote Online',
-        locationAr: 'عن بعد',
-        description: 'Advanced engineering bootcamp covering distributed cloud-native infrastructure architectures.',
-        descriptionEn: 'Advanced engineering bootcamp covering distributed cloud-native infrastructure architectures.',
-        descriptionAr: 'دورة تدريبية متقدمة في البنية التحتية السحابية.',
-        requirements: 'Basic understanding of cloud computing and microservices architectures.',
-        requirementsEn: 'Basic understanding of cloud computing and microservices architectures.',
-        requirementsAr: 'معرفة بأساسيات الحوسبة السحابية.',
-        prize: '',
-        prizeEn: '',
-        prizeAr: '',
-        coverName: null
-    },
-    'evt-6': {
-        id: 'evt-6',
-        title: 'Cybersecurity Defense Challenge',
-        titleEn: 'Cybersecurity Defense Challenge',
-        titleAr: 'تحدي الدفاع السيبراني المتقدم',
-        name: 'Cybersecurity Defense Challenge',
-        nameAr: 'تحدي الدفاع السيبراني المتقدم',
-        category: 'Competition',
-        status: 'rejected', // مرفوض
-        rejectionReason: 'Event agenda is missing the certified cybersecurity accreditation and detailed venue safety plan. Please attach the required approvals.',
-        rejectionReasonAr: 'أجندة الفعالية تفتقر إلى الاعتماد الأكاديمي المطلوب وخطة السلامة للمقر الحضوري. يرجى إرفاق الموافقات اللازمة.',
-        applicantsCount: 0,
-        participationType: 'Team Only',
-        minTeamSize: '3',
-        maxTeamSize: '5',
-        startDate: '2026-12-10',
-        endDate: '2026-12-15',
-        location: 'Riyadh - King Salman Science Oasis',
-        locationEn: 'Riyadh - King Salman Science Oasis',
-        locationAr: 'الرياض - واحة الملك سلمان للعلوم',
-        description: 'Capture-the-flag cybersecurity tournament focusing on defending distributed network endpoints and patching zero-day exploits.',
-        descriptionEn: 'Capture-the-flag cybersecurity tournament focusing on defending distributed network endpoints and patching zero-day exploits.',
-        descriptionAr: 'مسابقة التقاط العلم السيبرانية لحماية الأنظمة الموزعة وكشف الثغرات الحرجة.',
-        requirements: 'Solid background in ethical hacking, penetration testing, and network analysis.',
-        requirementsEn: 'Solid background in ethical hacking, penetration testing, and network analysis.',
-        requirementsAr: 'معرفة قوية بأمن المعلومات واختبار الاختراق الأخلاقي.',
-        prize: '$20,000 for top 3 defending teams',
-        prizeEn: '$20,000 for top 3 defending teams',
-        prizeAr: '75,000 ريال للفائزين بالمراكز الثلاثة الأولى',
-        coverName: null
-    },
-    'evt-7': {
-        id: 'evt-7',
-        title: 'Smart Cities Hackathon',
-        titleEn: 'Smart Cities Hackathon',
-        titleAr: 'هاكاثون المدن الذكية',
-        name: 'Smart Cities Hackathon',
-        nameAr: 'هاكاثون المدن الذكية',
-        category: 'Competition',
-        status: 'live', // مباشر
-        applicantsCount: 36,
-        participationType: 'Team Only',
-        minTeamSize: '2',
-        maxTeamSize: '5',
-        startDate: '2026-10-25',
-        endDate: '2026-11-20',
-        location: 'Amman - King Hussein Business Park',
-        locationEn: 'Amman - King Hussein Business Park',
-        locationAr: 'عمّان - مجمع الملك الحسين للأعمال',
-        description: 'A hands-on hackathon where teams build solutions for urban mobility, energy efficiency, and smarter public services.',
-        descriptionEn: 'A hands-on hackathon where teams build solutions for urban mobility, energy efficiency, and smarter public services.',
-        descriptionAr: 'هاكاثون تطبيقي تبني فيه الفرق حلولاً للتنقل الحضري وكفاءة الطاقة وتطوير الخدمات العامة الذكية.',
-        requirements: 'Basic programming skills and interest in IoT or data analysis.',
-        requirementsEn: 'Basic programming skills and interest in IoT or data analysis.',
-        requirementsAr: 'مهارات برمجية أساسية واهتمام بإنترنت الأشياء أو تحليل البيانات.',
-        prize: '$10,000 for the top 3 teams',
-        prizeEn: '$10,000 for the top 3 teams',
-        prizeAr: '7,000 دينار للفرق الثلاثة الأولى',
-        coverName: null
-    },
-    'evt-8': {
-        id: 'evt-8',
-        title: 'Mobile Apps Workshop',
-        titleEn: 'Mobile Apps Workshop',
-        titleAr: 'ورشة تطوير تطبيقات الجوال',
-        name: 'Mobile Apps Workshop',
-        nameAr: 'ورشة تطوير تطبيقات الجوال',
-        category: 'Workshop',
-        status: 'rejected', // مرفوض
-        rejectionReason: 'The workshop description is too brief and the requirements are too vague. Please add a detailed agenda and clear participant requirements.',
-        rejectionReasonAr: 'وصف الورشة مختصر جداً والمتطلبات غير واضحة. يرجى إضافة جدول تفصيلي للورشة ومتطلبات واضحة للمشاركين.',
-        applicantsCount: 0,
-        participationType: '',
-        minTeamSize: '',
-        maxTeamSize: '',
-        startDate: '2026-12-01',
-        endDate: '2026-12-03',
-        location: 'Online - Zoom',
-        locationEn: 'Online - Zoom',
-        locationAr: 'عبر الإنترنت - زووم',
-        description: 'Intro to building mobile apps with Flutter.',
-        descriptionEn: 'Intro to building mobile apps with Flutter.',
-        descriptionAr: 'مقدمة في بناء تطبيقات الجوال باستخدام فلاتر.',
-        requirements: 'A laptop.',
-        requirementsEn: 'A laptop.',
-        requirementsAr: 'جهاز لابتوب.',
-        prize: '',
-        prizeEn: '',
-        prizeAr: '',
-        coverName: null
-    }
-}
-
 // قاموس العبارات والترجمات المتبادلة لضمان عدم تسرب أي لغة للأخرى
 // (مبني فوق القاموس المشترك مع صفحتي الفرص والمتقدمين، حتى تتطابق الترجمة بين كل الصفحات)
 const KNOWN_PHRASES_AR_TO_EN = {
+    // Titles already live in the shared dictionary (org-opportunities-data.js) — not
+    // repeated here, so there's one place to update them instead of two risking drift.
     ...SHARED_ARABIC_TO_ENGLISH_TERMS,
-    // Titles
-    'دورة ديف أوبس الاحترافية': 'DevOps Masterclass',
-    'تحدي الابتكار العالمي للذكاء الاصطناعي': 'Global AI Innovation Challenge',
-    'معالجو الواجهة الأمامية': 'Frontend Wizards',
-    'تحدي الشركات الناشئة': 'Startup Challenge',
-    'معسكر التقنيات السحابية': 'Cloud Native Bootcamp',
-    'تحدي الدفاع السيبراني المتقدم': 'Cybersecurity Defense Challenge',
 
     // Locations
     'عبر الإنترنت (Zoom Live)': 'Online Live Stream (Zoom)',
@@ -356,6 +112,15 @@ function normalizeDigits(value) {
         .replace(/[^0-9]/g, '')
 }
 
+// آخر يوم مسموح لإغلاق التسجيل: اليوم السابق مباشرة لتاريخ بدء الفعالية
+function dayBeforeIso(isoDate) {
+    if (!isoDate) return undefined
+    const d = new Date(`${isoDate}T00:00:00`)
+    d.setDate(d.getDate() - 1)
+    const pad = n => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
 function getSafeTeamSize(val, fallback) {
     const cleaned = normalizeDigits(val)
     if (!cleaned) return fallback
@@ -368,58 +133,33 @@ function sanitizeOrEnrichOpportunity(item) {
 
     const rawTitle = (item.title || item.name || '').trim()
     const isGenericOrArabicTitle = rawTitle === 'مسابقة' || rawTitle === 'مسابقة جديدة' || rawTitle === 'Competition' || !rawTitle || isGibberish(rawTitle)
-    
-    const titleEn = isGenericOrArabicTitle 
-        ? 'Tech Innovation Challenge' 
-        : (item.titleEn || (!(/[\u0600-\u06FF]/.test(rawTitle)) ? rawTitle : (KNOWN_PHRASES_AR_TO_EN[rawTitle] || translateArabicStringToEnglish(rawTitle))))
-
-    const titleAr = isGenericOrArabicTitle
-        ? 'مسابقة الابتكار التقني'
-        : (item.titleAr || (/[\u0600-\u06FF]/.test(rawTitle) ? rawTitle : (KNOWN_PHRASES_EN_TO_AR[rawTitle] || translateEnglishStringToArabic(rawTitle))))
+    const { en: titleEn, ar: titleAr } = isGenericOrArabicTitle
+        ? { en: 'Tech Innovation Challenge', ar: 'مسابقة الابتكار التقني' }
+        : resolveLocalizedText(rawTitle, item.titleEn, item.titleAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR)
 
     const rawLoc = (item.location || item.locationEn || item.locationAr || '').trim()
     const isBadLoc = isGibberish(rawLoc)
-
-    const locationEn = isBadLoc 
-        ? ''
-        : (item.locationEn || (!(/[\u0600-\u06FF]/.test(rawLoc)) ? rawLoc : (KNOWN_PHRASES_AR_TO_EN[rawLoc] || translateArabicStringToEnglish(rawLoc))))
-
-    const locationAr = isBadLoc
-        ? ''
-        : (item.locationAr || (/[\u0600-\u06FF]/.test(rawLoc) ? rawLoc : (KNOWN_PHRASES_EN_TO_AR[rawLoc] || translateEnglishStringToArabic(rawLoc))))
+    const { en: locationEn, ar: locationAr } = isBadLoc
+        ? { en: '', ar: '' }
+        : resolveLocalizedText(rawLoc, item.locationEn, item.locationAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR)
 
     const rawDesc = (item.description || item.descriptionEn || item.descriptionAr || '').trim()
     const isBadDesc = isGibberish(rawDesc)
-
-    const descriptionEn = isBadDesc
-        ? ''
-        : (item.descriptionEn || (!(/[\u0600-\u06FF]/.test(rawDesc)) ? rawDesc : (KNOWN_PHRASES_AR_TO_EN[rawDesc] || rawDesc)))
-
-    const descriptionAr = isBadDesc
-        ? ''
-        : (item.descriptionAr || (/[\u0600-\u06FF]/.test(rawDesc) ? rawDesc : (KNOWN_PHRASES_EN_TO_AR[rawDesc] || rawDesc)))
+    const { en: descriptionEn, ar: descriptionAr } = isBadDesc
+        ? { en: '', ar: '' }
+        : resolveLocalizedText(rawDesc, item.descriptionEn, item.descriptionAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
 
     const rawReq = (item.requirements || item.requirementsEn || item.requirementsAr || '').trim()
     const isBadReq = isGibberish(rawReq)
-
-    const requirementsEn = isBadReq
-        ? ''
-        : (item.requirementsEn || (!(/[\u0600-\u06FF]/.test(rawReq)) ? rawReq : (KNOWN_PHRASES_AR_TO_EN[rawReq] || rawReq)))
-
-    const requirementsAr = isBadReq
-        ? ''
-        : (item.requirementsAr || (/[\u0600-\u06FF]/.test(rawReq) ? rawReq : (KNOWN_PHRASES_EN_TO_AR[rawReq] || rawReq)))
+    const { en: requirementsEn, ar: requirementsAr } = isBadReq
+        ? { en: '', ar: '' }
+        : resolveLocalizedText(rawReq, item.requirementsEn, item.requirementsAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
 
     // الجائزة اختيارية: لا نختلق جائزة إذا تركها المنظم فارغة
     const rawPrize = (item.prize || item.prizeEn || item.prizeAr || '').trim()
-
-    const prizeEn = !rawPrize
-        ? ''
-        : (item.prizeEn || (!(/[\u0600-\u06FF]/.test(rawPrize)) ? rawPrize : (KNOWN_PHRASES_AR_TO_EN[rawPrize] || rawPrize)))
-
-    const prizeAr = !rawPrize
-        ? ''
-        : (item.prizeAr || (/[\u0600-\u06FF]/.test(rawPrize) ? rawPrize : (KNOWN_PHRASES_EN_TO_AR[rawPrize] || rawPrize)))
+    const { en: prizeEn, ar: prizeAr } = !rawPrize
+        ? { en: '', ar: '' }
+        : resolveLocalizedText(rawPrize, item.prizeEn, item.prizeAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
 
     return {
         ...item,
@@ -461,14 +201,14 @@ function getStoredOpportunity(id) {
 
     try {
         // 1. فحص التعديلات المحفوظة في localStorage أولاً
-        const storedOpps = JSON.parse(localStorage.getItem(OPP_STORAGE_KEY) || '[]')
+        const storedOpps = readJSON(OPP_STORAGE_KEY, [])
         const oppIndex = storedOpps.findIndex(x => x.id === id)
         if (oppIndex >= 0) {
             return mergeOpportunityData(known, storedOpps[oppIndex])
         }
 
         // 2. فحص الفعاليات المنشورة في localStorage
-        const published = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || '[]')
+        const published = readJSON(PUBLISHED_KEY, [])
         const pubIndex = published.findIndex(x => x.id === id)
         if (pubIndex >= 0) {
             return mergeOpportunityData(known, published[pubIndex])
@@ -487,6 +227,8 @@ const INITIAL_EMPTY_FORM = {
     location: '',
     startDate: '',
     endDate: '',
+    registrationEndDate: '',
+    capacity: '',
     description: '',
     requirements: '',
     prize: '',
@@ -523,6 +265,8 @@ export default function OrgCreateEvent() {
     const isUpcoming = eventStatus === 'upcoming' // قادم: تعديل متاح بحرية
     const isPending = eventStatus === 'pending'   // معلق: تعديل متاح بحرية
     const isRejected = eventStatus === 'rejected' // مرفوض: تعديل متاح بحرية
+    // ضمن "قادم" فقط: هل انتهت فترة التسجيل فعلياً (بالتاريخ أو باكتمال الكابستي)؟
+    const isRegistrationClosed = isUpcoming && activeEditEvent && resolveRegistrationStatus(activeEditEvent) === 'closed'
 
     const applicantsCount = activeEditEvent ? (Number(activeEditEvent.applicantsCount ?? activeEditEvent.applicants) || 0) : 0
 
@@ -536,6 +280,11 @@ export default function OrgCreateEvent() {
         if (isEnded) return true // إذا كانت منتهية، جميع الحقول معطلة ومخصصة للقراءة والتقارير فقط
         if (!isEditMode) return false // وضع الإنشاء: جميع الحقول قابلة للإدخال
         if (isPending || isRejected) return false // معلق أو مرفوض: غير منشورة ولا متقدمين، فالتعديل حر
+
+        // الفعالية مباشرة: فترة التسجيل انتهت حكماً، فلا داعي لتعديل الكابستي أو تاريخ إغلاق التسجيل
+        if (isLive && (fieldName === 'capacity' || fieldName === 'registrationEndDate')) {
+            return true
+        }
 
         if (hasApplicantLocks) {
             // الحقول الأساسية المقفلة لكل فعالية منشورة عليها متقدمون (قادم أو مباشر):
@@ -652,6 +401,8 @@ export default function OrgCreateEvent() {
             location: resolvedLocation,
             startDate: enriched.startDate || '',
             endDate: enriched.endDate || '',
+            registrationEndDate: enriched.registrationEndDate || '',
+            capacity: enriched.capacity ? String(enriched.capacity) : '',
             description: resolvedDesc,
             requirements: resolvedReq,
             prize: resolvedPrize,
@@ -665,21 +416,14 @@ export default function OrgCreateEvent() {
         if (activeEditEvent) {
             return getLocalizedEvent(activeEditEvent, isAr)
         }
-        try {
-            const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
-            if (draft) return { ...INITIAL_EMPTY_FORM, ...pickTextFields(draft), category: draft.category || INITIAL_EMPTY_FORM.category, startDate: draft.startDate || '', endDate: draft.endDate || '', participationType: draft.participationType || INITIAL_EMPTY_FORM.participationType, minTeamSize: draft.minTeamSize ? String(draft.minTeamSize) : '', maxTeamSize: draft.maxTeamSize ? String(draft.maxTeamSize) : '' }
-        } catch {}
+        const draft = readJSON(DRAFT_KEY, null)
+        if (draft) return { ...INITIAL_EMPTY_FORM, ...pickTextFields(draft), category: draft.category || INITIAL_EMPTY_FORM.category, startDate: draft.startDate || '', endDate: draft.endDate || '', registrationEndDate: draft.registrationEndDate || '', capacity: draft.capacity ? String(draft.capacity) : '', participationType: draft.participationType || INITIAL_EMPTY_FORM.participationType, minTeamSize: draft.minTeamSize ? String(draft.minTeamSize) : '', maxTeamSize: draft.maxTeamSize ? String(draft.maxTeamSize) : '' }
         return INITIAL_EMPTY_FORM
     })
 
     const [coverName, setCoverName] = useState(() => {
         if (activeEditEvent) return activeEditEvent.coverName || null
-        try {
-            const draft = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null')
-            return draft?.coverName || null
-        } catch {
-            return null
-        }
+        return readJSON(DRAFT_KEY, null)?.coverName || null
     })
 
     // تعديلات النصوص غير المحفوظة لكل لغة، حتى لا تضيع عند تبديل اللغة أثناء التعديل
@@ -693,7 +437,7 @@ export default function OrgCreateEvent() {
     function scheduleDraftSave(nextFormData) {
         clearTimeout(draftSaveTimerRef.current)
         draftSaveTimerRef.current = setTimeout(() => {
-            try { localStorage.setItem(DRAFT_KEY, JSON.stringify(getPreparedPayload(nextFormData))) } catch (e) { console.error('Failed to save draft:', e) }
+            writeJSON(DRAFT_KEY, getPreparedPayload(nextFormData))
         }, 400)
     }
 
@@ -736,9 +480,7 @@ export default function OrgCreateEvent() {
             setFormData(INITIAL_EMPTY_FORM)
             setCoverName(null)
             setEndDateError('')
-            try {
-                localStorage.removeItem(DRAFT_KEY)
-            } catch {}
+            removeKeys(DRAFT_KEY)
         }
         setStep(1)
     }, [editId, isAr])
@@ -773,11 +515,13 @@ export default function OrgCreateEvent() {
         const hasTeam = comp && (selectedType === 'Team Only' || selectedType === 'Both / Solo & Team')
         const safeMin = hasTeam && currentData.minTeamSize ? (parseInt(normalizeDigits(currentData.minTeamSize), 10) || null) : null
         const safeMax = hasTeam && currentData.maxTeamSize ? (parseInt(normalizeDigits(currentData.maxTeamSize), 10) || null) : null
+        const safeCapacity = currentData.capacity ? (parseInt(normalizeDigits(currentData.capacity), 10) || null) : null
 
         return {
             ...currentData,
             category: currentData.category,
             coverName,
+            capacity: safeCapacity,
             participationType: selectedType,
             participationTypeCode: code,
             allowsSolo: comp ? selectedType !== 'Team Only' : true,
@@ -793,12 +537,7 @@ export default function OrgCreateEvent() {
 
     function saveDraft() {
         if (isEditMode) return
-        try {
-            const payload = getPreparedPayload()
-            localStorage.setItem(DRAFT_KEY, JSON.stringify(payload))
-        } catch (e) {
-            console.error('Failed to save draft:', e)
-        }
+        writeJSON(DRAFT_KEY, getPreparedPayload())
     }
 
     const handleInputChange = (field, value) => {
@@ -895,6 +634,37 @@ export default function OrgCreateEvent() {
             )
             document.getElementById('ev-end')?.focus()
             return false
+        }
+
+        if (formData.registrationEndDate && formData.registrationEndDate >= formData.startDate) {
+            toast(
+                isAr
+                    ? 'تاريخ إغلاق التسجيل يجب أن يكون قبل تاريخ بدء الفعالية'
+                    : 'Registration closing date must be before the event start date',
+                'error'
+            )
+            document.getElementById('ev-registration-end')?.focus()
+            return false
+        }
+
+        // لا نُجبر الكابستي إذا كان الحقل مقفولاً (فعالية مباشرة، أو فعالية قديمة سابقة لوجود هذا الحقل)
+        if (!isFieldLocked('capacity')) {
+            const capacityNum = Number(normalizeDigits(formData.capacity))
+            if (!formData.capacity || isNaN(capacityNum) || capacityNum < 1) {
+                toast(isAr ? 'يرجى تحديد عدد المقاعد (الكابستي) للفعالية' : 'Please set the event capacity (number of seats)', 'error')
+                document.getElementById('ev-capacity')?.focus()
+                return false
+            }
+            if (hasApplicantLocks && capacityNum < applicantsCount) {
+                toast(
+                    isAr
+                        ? `لا يمكن أن تكون الكابستي أقل من عدد المتقدمين المسجلين حالياً (${applicantsCount}).`
+                        : `Capacity cannot be lower than the current number of registered applicants (${applicantsCount}).`,
+                    'error'
+                )
+                document.getElementById('ev-capacity')?.focus()
+                return false
+            }
         }
 
         if (!formData.description.trim()) {
@@ -1014,21 +784,21 @@ export default function OrgCreateEvent() {
                 }
 
                 // حفظ في قائمة الفرص المخزنة محلياً
-                const opps = JSON.parse(localStorage.getItem(OPP_STORAGE_KEY) || '[]')
+                const opps = readJSON(OPP_STORAGE_KEY, [])
                 const oppIndex = opps.findIndex(o => o.id === editId)
                 if (oppIndex >= 0) {
                     opps[oppIndex] = updatedItem
                 } else {
                     opps.unshift(updatedItem)
                 }
-                localStorage.setItem(OPP_STORAGE_KEY, JSON.stringify(opps))
+                if (!writeJSON(OPP_STORAGE_KEY, opps)) throw new Error('Failed to persist OPP_STORAGE_KEY')
 
                 // تحديث قائمة الفعاليات المنشورة
-                const published = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || '[]')
+                const published = readJSON(PUBLISHED_KEY, [])
                 const pubIndex = published.findIndex(p => p.id === editId)
                 if (pubIndex >= 0) {
                     published[pubIndex] = updatedItem
-                    localStorage.setItem(PUBLISHED_KEY, JSON.stringify(published))
+                    if (!writeJSON(PUBLISHED_KEY, published)) throw new Error('Failed to persist PUBLISHED_KEY')
                 }
 
                 if (KNOWN_OPPORTUNITIES[editId]) {
@@ -1064,7 +834,7 @@ export default function OrgCreateEvent() {
 
         // إنشاء فعالية جديدة لأول مرة
         try {
-            const existing = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || '[]')
+            const existing = readJSON(PUBLISHED_KEY, [])
             const finalEvent = {
                 id: 'evt-' + Date.now(),
                 ...getPreparedPayload(),
@@ -1072,7 +842,7 @@ export default function OrgCreateEvent() {
                 createdAt: new Date().toISOString(),
             }
             existing.unshift(finalEvent)
-            localStorage.setItem(PUBLISHED_KEY, JSON.stringify(existing))
+            if (!writeJSON(PUBLISHED_KEY, existing)) throw new Error('Failed to persist PUBLISHED_KEY')
         } catch (e) {
             console.error('Failed to append to published events:', e)
             toast(isAr ? 'تعذر إرسال الفعالية، حاول مرة أخرى' : 'Could not submit the event, please try again', 'error')
@@ -1083,7 +853,7 @@ export default function OrgCreateEvent() {
         // الفعالية انتشرت فعلياً، فما عاد فيه مسودة غير مكتملة تستاهل تتعرض.
         // لازم نلغي أي حفظ تلقائي مجدول كمان، وإلا ممكن يكتب المسودة من جديد بعد الحذف.
         clearTimeout(draftSaveTimerRef.current)
-        try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
+        removeKeys(DRAFT_KEY)
 
         toast(isAr ? 'تم إرسال الفعالية للمراجعة والاعتماد بنجاح' : 'Event submitted for approval', 'success')
         setTimeout(() => navigate('/org/opportunities'), 1400)
@@ -1203,6 +973,13 @@ export default function OrgCreateEvent() {
                                      isEnded ? (isAr ? 'منتهي ومؤرشف' : 'Ended') :
                                      isRejected ? (isAr ? 'مرفوض' : 'Rejected') :
                                      (isAr ? 'معلق' : 'Pending')}
+                                </span>
+                            )}
+
+                            {/* شارة فرعية: انتهت فترة التسجيل ضمن حالة "قادم" */}
+                            {isRegistrationClosed && (
+                                <span className="text-xs px-2.5 py-0.5 rounded-full font-bold ms-2 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
+                                    {isAr ? 'انتهت فترة التسجيل' : 'Registration Closed'}
                                 </span>
                             )}
                         </div>
@@ -1332,27 +1109,6 @@ export default function OrgCreateEvent() {
                                     </div>
                                 )}
 
-                                {/* 3. كرت توضيحي لحالة "قادم" أو "معلق" (Upcoming / Pending) */}
-                                {(isUpcoming || isPending) && (
-                                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 dark:bg-emerald-500/[0.06] p-3.5 flex items-center gap-3 animate-[fadeIn_0.25s_ease-out]">
-                                        <span className="material-symbols-outlined text-emerald-600 dark:text-emerald-400 text-[20px] flex-shrink-0">
-                                            edit_note
-                                        </span>
-                                        <div className="text-xs text-on-surface-variant flex-1 min-w-0">
-                                            <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                                                {isUpcoming
-                                                    ? (isAr ? 'فعالية في مرحلة "قادم" — التعديل متاح بحرية كاملة' : 'Upcoming Event — Fully Editable')
-                                                    : (isAr ? 'فعالية في مرحلة "معلق" — التعديل متاح بحرية كاملة' : 'Pending Event — Fully Editable')}
-                                            </span>
-                                            <p className="text-[11px] mt-0.5">
-                                                {isAr
-                                                    ? 'يمكنك تعديل جميع بيانات الفعالية (العنوان، التواريخ، نوع المشاركة، وحجم الفريق) بحرية وبدون قيود قبل انطلاق الفعالية.'
-                                                    : 'All fields (title, dates, participation type, and team boundaries) are fully editable before the event goes live.'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-
                                 {/* 4. كرت تنبيه للفعاليات المرفوضة من الأدمن (Rejected with Reason) */}
                                 {isRejected && (
                                     <div className="rounded-2xl border-2 border-red-500/40 bg-red-500/10 dark:bg-red-500/[0.08] p-4 md:p-5 flex items-start gap-3.5 shadow-sm animate-[fadeIn_0.25s_ease-out]">
@@ -1436,7 +1192,7 @@ export default function OrgCreateEvent() {
                                 </div>
 
                                 {/* Category & Location & Capacity */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     {/* Category Selector */}
                                     <div className="form-group">
                                         <div className="flex items-center justify-between mb-1">
@@ -1537,10 +1293,53 @@ export default function OrgCreateEvent() {
                                             placeholder={isAr ? 'مثال: عن بعد / الرياض، المملكة العربية السعودية' : 'e.g. Remote, Riyadh, SA or Online'}
                                         />
                                     </div>
+
+                                    {/* الكابستي (عدد المقاعد) */}
+                                    <div className="form-group">
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="form-label mb-0" htmlFor="ev-capacity">
+                                                {isAr ? 'الكابستي (عدد المقاعد)' : 'Capacity (Seats)'} <span className="text-[#FF4D2E]">*</span>
+                                            </label>
+                                            {isFieldLocked('capacity') && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                    <span className="material-symbols-outlined text-[12px]">lock</span>
+                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <div className="relative">
+                                            <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none left-3 rtl:left-auto rtl:right-3">
+                                                {isFieldLocked('capacity') ? 'lock' : 'event_seat'}
+                                            </span>
+                                            <input
+                                                className={`form-input !pl-11 rtl:!pr-11 rtl:!pl-4 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
+                                                    isFieldLocked('capacity') ? '!bg-surface-container/60 cursor-not-allowed opacity-80' : ''
+                                                }`}
+                                                id="ev-capacity"
+                                                name="capacity"
+                                                type="text"
+                                                inputMode="numeric"
+                                                disabled={isFieldLocked('capacity')}
+                                                readOnly={isFieldLocked('capacity')}
+                                                value={formData.capacity}
+                                                onChange={e => handleInputChange('capacity', normalizeDigits(e.target.value))}
+                                                placeholder={isAr ? 'مثال: 100' : 'e.g. 100'}
+                                                required
+                                            />
+                                        </div>
+                                        {hasApplicantLocks && !isFieldLocked('capacity') && (
+                                            <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
+                                                <span className="material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400">info</span>
+                                                {isAr
+                                                    ? `لا يمكن أن تقل الكابستي عن عدد المتقدمين المسجلين حالياً (${applicantsCount}).`
+                                                    : `Capacity cannot be lower than the current registered applicants (${applicantsCount}).`}
+                                            </p>
+                                        )}
+                                    </div>
                                 </div>
 
                                 {/* Dates */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     {/* تاريخ البدء */}
                                     <div className="form-group">
                                         <div className="flex items-center justify-between mb-1">
@@ -1636,6 +1435,40 @@ export default function OrgCreateEvent() {
                                                     : `Original date: ${originalEndDate} — You can extend the deadline, shortening is not allowed.`}
                                             </p>
                                         ) : null}
+                                    </div>
+
+                                    {/* تاريخ إغلاق التسجيل */}
+                                    <div className="form-group">
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="form-label mb-0" htmlFor="ev-registration-end">
+                                                {isAr ? 'تاريخ إغلاق التسجيل' : 'Registration Closing Date'}
+                                            </label>
+                                            {isFieldLocked('registrationEndDate') && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                    <span className="material-symbols-outlined text-[12px]">lock</span>
+                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <input
+                                            className={`form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
+                                                isFieldLocked('registrationEndDate') ? '!bg-surface-container/60 cursor-not-allowed opacity-80' : ''
+                                            }`}
+                                            id="ev-registration-end"
+                                            name="registrationEndDate"
+                                            type="date"
+                                            disabled={isFieldLocked('registrationEndDate')}
+                                            readOnly={isFieldLocked('registrationEndDate')}
+                                            max={dayBeforeIso(formData.startDate)}
+                                            value={formData.registrationEndDate}
+                                            onChange={e => handleInputChange('registrationEndDate', e.target.value)}
+                                        />
+                                        <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
+                                            <span className="material-symbols-outlined text-[14px]">info</span>
+                                            {isAr
+                                                ? 'اختياري — يجب أن يكون قبل تاريخ بدء الفعالية، وإن لم تُحدَّد يُقفل التسجيل تلقائياً مع بداية الفعالية.'
+                                                : 'Optional — must be before the event start date; closes automatically at event start if left empty.'}
+                                        </p>
                                     </div>
                                 </div>
 
@@ -2065,10 +1898,18 @@ export default function OrgCreateEvent() {
                                     </div>
 
                                     {/* Schedule */}
-                                    <div className="review-card col-span-1 md:col-span-2">
+                                    <div className="review-card">
                                         <dt className="review-label">{isAr ? 'الفترة الزمنية' : 'Schedule'}</dt>
                                         <dd className="review-value font-mono text-xs">
                                             {reviewData.startDate} → {reviewData.endDate}
+                                        </dd>
+                                    </div>
+
+                                    {/* Capacity */}
+                                    <div className="review-card">
+                                        <dt className="review-label">{isAr ? 'الكابستي (عدد المقاعد)' : 'Capacity (Seats)'}</dt>
+                                        <dd className="review-value font-bold">
+                                            {reviewData.capacity || (isAr ? 'غير محدد' : 'Not provided')}
                                         </dd>
                                     </div>
 

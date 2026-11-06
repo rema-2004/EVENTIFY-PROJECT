@@ -6,6 +6,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { loadSavedIds, persistSavedIds } from './savedItems.js'
 import { readSessionJSON } from '../../utils/storage'
+import { resolveRegistrationStatus } from '../../utils/opportunityStatus'
 
 const OPPORTUNITY_DETAILS = {
     'global-ai-innovation-challenge': {
@@ -190,76 +191,70 @@ const OPPORTUNITY_DETAILS = {
     },
 }
 
-// Fallback generator based on category
-const getCategoryFallbackDetails = (cat, title) => {
-    if (cat === 'course') {
-        return {
-            about: {
-                ar: `برنامج تعليمي متكامل في "${title}" صُمم لتمكينك من إتقان المفاهيم الأساسية والتطبيقات العملية عبر وحدات تعليمية تفاعلية واختبارات قياس مستوى.`,
-                en: `A structured training course in "${title}" designed to equip you with fundamental concepts and practical skills through interactive modules and exercises.`,
-            },
-            requirements: [
-                { en: 'Curiosity and commitment to complete the modules', ar: 'الرغبة والشغف بإكمال الوحدات التعليمية' },
-                { en: 'Laptop or tablet with internet access', ar: 'جهاز حاسوب أو لوحي مع اتصال إنترنت مستقر' },
-                { en: 'Completion of self-paced assignments', ar: 'تسليم التطبيقات والتمارين الذاتية المقررة' },
-            ],
-            skills: [
-                { label: 'Self Learning', matched: true },
-                { label: 'Practical Labs', matched: true },
-                { label: 'Domain Foundations', matched: true },
-            ],
-            dates: { ar: 'دراسة ذاتية (متاحة فوراً)', en: 'Self-Paced (Instant Access)' },
-            location: { ar: 'المنصة التعليمية أونلاين', en: 'Online Learning Platform' },
-            reward: { ar: 'شهادة إتمام معتمدة قابلة للمشاركة', en: 'Verified Completion Certificate' },
-        }
-    }
-    if (cat === 'workshop') {
-        return {
-            about: {
-                ar: `ورشة عمل تفاعلية وتطبيقية تركز على التطبيق المباشر وبناء نماذج حقيقية في "${title}" بمساعدة وتوجيه مدربين متخصصين.`,
-                en: `A hands-on practical workshop focusing on live experimentation and real-world implementation in "${title}" with expert guidance.`,
-            },
-            requirements: [
-                { en: 'Familiarity with foundational principles', ar: 'معرفة أولية بالمبادئ العامة للمجال' },
-                { en: 'Pre-installed required development tools', ar: 'تجهيز بيئة وأدوات العمل الموصى بها قبل بدء الجلسة' },
-                { en: 'Active participation during live labs', ar: 'المشاركة الفعالة والتطبيق المباشر أثناء الورشة' },
-            ],
-            skills: [
-                { label: 'Hands-on Labs', matched: true },
-                { label: 'Interactive Building', matched: true },
-                { label: 'Problem Solving', matched: true },
-            ],
-            dates: { ar: 'ورشة مكثفة (نهاية الأسبوع)', en: 'Intensive Weekend Workshop' },
-            location: { ar: 'قاعة افتراضية تفاعلية', en: 'Interactive Virtual Room' },
-            reward: { ar: 'شهادة حضور ومشاريع تطبيقية', en: 'Attendance Certificate & Project Code' },
-        }
-    }
-    if (cat === 'event') {
-        return {
-            about: {
-                ar: `لقاء وفعالية مميزة تجمع المهتمين والخبراء لمناقشة أحدث المستجدات والفرص في "${title}" مع فقرات حوارية وفرص تواصل مهني.`,
-                en: `An engaging event connecting community members and experts to discuss key insights and upcoming trends in "${title}".`,
-            },
-            requirements: [
-                { en: 'Confirmed online registration ticket', ar: 'تأكيد التسجيل الإلكتروني المسبق' },
-                { en: 'Timely attendance to scheduled sessions', ar: 'الحضور في الوقت المحدد لبدء الجلسات' },
-                { en: 'Active engagement in Q&A segments', ar: 'التفاعل الإيجابي في فقرات الأسئلة والنقاش' },
-            ],
-            skills: [
-                { label: 'Networking', matched: true },
-                { label: 'Industry Insights', matched: true },
-                { label: 'Community Exchange', matched: true },
-            ],
-            dates: { ar: 'جلسة مسائية (مباشرة)', en: 'Evening Live Session' },
-            location: { ar: 'بث حي عالي الدقة وتجمع افتراضي', en: 'HD Livestream & Virtual Lounge' },
-            reward: { ar: 'تذكرة حضور مجانية بالكامل', en: 'Free Digital Pass' },
-        }
-    }
-    // Default competition
-    return {
+// Fallback detail content by category — about/requirements text is a function of
+// (cat, title); everything else is a static template keyed by category.
+const FALLBACK_DETAILS_BY_CATEGORY = {
+    course: {
         about: {
-            ar: `تحدٍّ تنافسي ملهم في "${title}" يهدف إلى تحفيز الابتكار وتطوير حلول برمجية وتقنية ذات أثر حقيقي للمراكز الفائزة.`,
-            en: `An exciting competitive challenge in "${title}" driving tech innovation and prototype creation for awards and recognition.`,
+            ar: (title) => `برنامج تعليمي متكامل في "${title}" صُمم لتمكينك من إتقان المفاهيم الأساسية والتطبيقات العملية عبر وحدات تعليمية تفاعلية واختبارات قياس مستوى.`,
+            en: (title) => `A structured training course in "${title}" designed to equip you with fundamental concepts and practical skills through interactive modules and exercises.`,
+        },
+        requirements: [
+            { en: 'Curiosity and commitment to complete the modules', ar: 'الرغبة والشغف بإكمال الوحدات التعليمية' },
+            { en: 'Laptop or tablet with internet access', ar: 'جهاز حاسوب أو لوحي مع اتصال إنترنت مستقر' },
+            { en: 'Completion of self-paced assignments', ar: 'تسليم التطبيقات والتمارين الذاتية المقررة' },
+        ],
+        skills: [
+            { label: 'Self Learning', matched: true },
+            { label: 'Practical Labs', matched: true },
+            { label: 'Domain Foundations', matched: true },
+        ],
+        dates: { ar: 'دراسة ذاتية (متاحة فوراً)', en: 'Self-Paced (Instant Access)' },
+        location: { ar: 'المنصة التعليمية أونلاين', en: 'Online Learning Platform' },
+        reward: { ar: 'شهادة إتمام معتمدة قابلة للمشاركة', en: 'Verified Completion Certificate' },
+    },
+    workshop: {
+        about: {
+            ar: (title) => `ورشة عمل تفاعلية وتطبيقية تركز على التطبيق المباشر وبناء نماذج حقيقية في "${title}" بمساعدة وتوجيه مدربين متخصصين.`,
+            en: (title) => `A hands-on practical workshop focusing on live experimentation and real-world implementation in "${title}" with expert guidance.`,
+        },
+        requirements: [
+            { en: 'Familiarity with foundational principles', ar: 'معرفة أولية بالمبادئ العامة للمجال' },
+            { en: 'Pre-installed required development tools', ar: 'تجهيز بيئة وأدوات العمل الموصى بها قبل بدء الجلسة' },
+            { en: 'Active participation during live labs', ar: 'المشاركة الفعالة والتطبيق المباشر أثناء الورشة' },
+        ],
+        skills: [
+            { label: 'Hands-on Labs', matched: true },
+            { label: 'Interactive Building', matched: true },
+            { label: 'Problem Solving', matched: true },
+        ],
+        dates: { ar: 'ورشة مكثفة (نهاية الأسبوع)', en: 'Intensive Weekend Workshop' },
+        location: { ar: 'قاعة افتراضية تفاعلية', en: 'Interactive Virtual Room' },
+        reward: { ar: 'شهادة حضور ومشاريع تطبيقية', en: 'Attendance Certificate & Project Code' },
+    },
+    event: {
+        about: {
+            ar: (title) => `لقاء وفعالية مميزة تجمع المهتمين والخبراء لمناقشة أحدث المستجدات والفرص في "${title}" مع فقرات حوارية وفرص تواصل مهني.`,
+            en: (title) => `An engaging event connecting community members and experts to discuss key insights and upcoming trends in "${title}".`,
+        },
+        requirements: [
+            { en: 'Confirmed online registration ticket', ar: 'تأكيد التسجيل الإلكتروني المسبق' },
+            { en: 'Timely attendance to scheduled sessions', ar: 'الحضور في الوقت المحدد لبدء الجلسات' },
+            { en: 'Active engagement in Q&A segments', ar: 'التفاعل الإيجابي في فقرات الأسئلة والنقاش' },
+        ],
+        skills: [
+            { label: 'Networking', matched: true },
+            { label: 'Industry Insights', matched: true },
+            { label: 'Community Exchange', matched: true },
+        ],
+        dates: { ar: 'جلسة مسائية (مباشرة)', en: 'Evening Live Session' },
+        location: { ar: 'بث حي عالي الدقة وتجمع افتراضي', en: 'HD Livestream & Virtual Lounge' },
+        reward: { ar: 'تذكرة حضور مجانية بالكامل', en: 'Free Digital Pass' },
+    },
+    competition: {
+        about: {
+            ar: (title) => `تحدٍّ تنافسي ملهم في "${title}" يهدف إلى تحفيز الابتكار وتطوير حلول برمجية وتقنية ذات أثر حقيقي للمراكز الفائزة.`,
+            en: (title) => `An exciting competitive challenge in "${title}" driving tech innovation and prototype creation for awards and recognition.`,
         },
         requirements: [
             { en: 'Relevant technical and analytical problem solving skills', ar: 'مهارات تقنية وتحليلية مناسبة لحل التحدي' },
@@ -274,7 +269,51 @@ const getCategoryFallbackDetails = (cat, title) => {
         dates: { ar: 'تحدي لمدة 48 ساعة', en: '48-Hour Sprint Challenge' },
         location: { ar: 'عن بُعد (Remote)', en: 'Remote' },
         reward: { ar: 'جوائز نقدية وشهادات تقديرية', en: 'Cash Prizes & Certificates' },
+    },
+}
+
+const getCategoryFallbackDetails = (cat, title) => {
+    const template = FALLBACK_DETAILS_BY_CATEGORY[cat] || FALLBACK_DETAILS_BY_CATEGORY.competition
+    return {
+        ...template,
+        about: { ar: template.about.ar(title), en: template.about.en(title) },
     }
+}
+
+// Category-dependent copy/icons repeated across the page's badges, headings and CTA button.
+// Competition (the default) has no entry here because its participation label/icon
+// depend on comp.participationType, not just comp.cat — handled where it's read.
+const CATEGORY_LABELS = {
+    course: {
+        participationIcon: 'person',
+        participationLabel: { ar: 'تعلّم فردي ذاتي', en: 'Self-Paced' },
+        rewardIcon: 'workspace_premium',
+        aboutTitle: { ar: 'عن هذه الدورة التدريبية', en: 'About this course' },
+        requirementsTitle: { ar: 'متطلبات ومحتوى الدورة', en: 'Course Requirements' },
+        applyLabel: { ar: 'التسجيل في الدورة', en: 'Enroll in Course' },
+    },
+    workshop: {
+        participationIcon: 'person',
+        participationLabel: { ar: 'مقاعد فردية محدودة', en: 'Limited Seats' },
+        rewardIcon: 'code',
+        aboutTitle: { ar: 'عن ورشة العمل التفاعلية', en: 'About this workshop' },
+        requirementsTitle: { ar: 'متطلبات الورشة والتجهيزات', en: 'Workshop Requirements' },
+        applyLabel: { ar: 'حجز مقعد في الورشة', en: 'Book a Seat' },
+    },
+    event: {
+        participationIcon: 'groups',
+        participationLabel: { ar: 'حضور مفتوح', en: 'Open Attendance' },
+        rewardIcon: 'confirmation_number',
+        aboutTitle: { ar: 'عن هذه الفعالية واللقاء', en: 'About this event' },
+        requirementsTitle: { ar: 'شروط وتفاصيل الحضور', en: 'Event Guidelines' },
+        applyLabel: { ar: 'تأكيد الحضور مجاناً', en: 'Register for Event' },
+    },
+}
+const DEFAULT_CATEGORY_LABELS = {
+    rewardIcon: 'military_tech',
+    aboutTitle: { ar: 'عن هذا التحدي والمسابقة', en: 'About this challenge' },
+    requirementsTitle: { ar: 'متطلبات التقديم والتأهيل', en: 'Challenge Requirements' },
+    applyLabel: { ar: 'تقدّم الآن', en: 'Apply Now' },
 }
 
 const SIMILAR = [
@@ -301,6 +340,25 @@ export default function Opportunity() {
     }
 
     const info = OPPORTUNITY_DETAILS[comp.id] || getCategoryFallbackDetails(comp.cat, comp.title)
+    const catLabels = CATEGORY_LABELS[comp.cat] || DEFAULT_CATEGORY_LABELS
+    // Competition is the only category where participation icon/label vary by team vs solo.
+    const participationIcon = catLabels.participationIcon
+        || (comp.participationType === 'solo' ? 'person' : 'groups')
+    const participationLabel = catLabels.participationLabel || (
+        comp.participationType === 'solo'
+            ? { ar: 'فردي', en: 'Solo' }
+            : comp.participationType === 'team'
+            ? { ar: 'فرق من 2–4', en: 'Teams of 2–4' }
+            : { ar: 'فردي أو فرق 2–4', en: 'Solo or Teams of 2–4' }
+    )
+
+    // التسجيل يُحسب فقط للفرص الحقيقية (المعتمدة من الأدمن ومرتبطة بتاريخ/كابستي فعليين)
+    const registrationStatus = comp?.status ? resolveRegistrationStatus(comp) : 'open'
+    const isRegistrationClosed = registrationStatus === 'closed'
+    const capacityNum = Number(comp?.capacity) || 0
+    const applicantsNum = Number(comp?.applicantsCount ?? comp?.applicants) || 0
+    const seatsLeft = capacityNum > 0 ? Math.max(capacityNum - applicantsNum, 0) : null
+    const isFullyBooked = capacityNum > 0 && applicantsNum >= capacityNum
 
     useEffect(() => {
         if (comp) {
@@ -443,25 +501,13 @@ export default function Opportunity() {
                                 </span>
                                 <span className="flex items-center gap-1">
                                     <span className="material-symbols-outlined text-[18px]">
-                                        {(!comp.cat || comp.cat === 'competition')
-                                            ? (comp.participationType === 'solo' ? 'person' : 'groups')
-                                            : comp.cat === 'event' ? 'groups' : 'person'}
+                                        {participationIcon}
                                     </span>
-                                    {comp.cat === 'course'
-                                        ? (ar ? 'تعلّم فردي ذاتي' : 'Self-Paced')
-                                        : comp.cat === 'workshop'
-                                        ? (ar ? 'مقاعد فردية محدودة' : 'Limited Seats')
-                                        : comp.cat === 'event'
-                                        ? (ar ? 'حضور مفتوح' : 'Open Attendance')
-                                        : comp.participationType === 'solo'
-                                        ? (ar ? 'فردي' : 'Solo')
-                                        : comp.participationType === 'team'
-                                        ? (ar ? 'فرق من 2–4' : 'Teams of 2–4')
-                                        : (ar ? 'فردي أو فرق 2–4' : 'Solo or Teams of 2–4')}
+                                    {ar ? participationLabel.ar : participationLabel.en}
                                 </span>
                                 <span className="flex items-center gap-1 text-tertiary font-bold">
                                     <span className="material-symbols-outlined text-[18px]">
-                                        {comp.cat === 'course' ? 'workspace_premium' : comp.cat === 'workshop' ? 'code' : comp.cat === 'event' ? 'confirmation_number' : 'military_tech'}
+                                        {catLabels.rewardIcon}
                                     </span>
                                     {ar ? info.reward.ar : info.reward.en}
                                 </span>
@@ -471,13 +517,7 @@ export default function Opportunity() {
                         {/* About */}
                         <div className="border-t border-outline-variant/30 pt-6 space-y-3">
                             <h2 className="font-headline-md text-headline-md">
-                                {comp.cat === 'course'
-                                    ? (ar ? 'عن هذه الدورة التدريبية' : 'About this course')
-                                    : comp.cat === 'workshop'
-                                    ? (ar ? 'عن ورشة العمل التفاعلية' : 'About this workshop')
-                                    : comp.cat === 'event'
-                                    ? (ar ? 'عن هذه الفعالية واللقاء' : 'About this event')
-                                    : (ar ? 'عن هذا التحدي والمسابقة' : 'About this challenge')}
+                                {ar ? catLabels.aboutTitle.ar : catLabels.aboutTitle.en}
                             </h2>
                             <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed">
                                 {ar ? info.about.ar : info.about.en}
@@ -487,13 +527,7 @@ export default function Opportunity() {
                         {/* Requirements */}
                         <div className="space-y-3">
                             <h2 className="font-headline-md text-headline-md">
-                                {comp.cat === 'course'
-                                    ? (ar ? 'متطلبات ومحتوى الدورة' : 'Course Requirements')
-                                    : comp.cat === 'workshop'
-                                    ? (ar ? 'متطلبات الورشة والتجهيزات' : 'Workshop Requirements')
-                                    : comp.cat === 'event'
-                                    ? (ar ? 'شروط وتفاصيل الحضور' : 'Event Guidelines')
-                                    : (ar ? 'متطلبات التقديم والتأهيل' : 'Challenge Requirements')}
+                                {ar ? catLabels.requirementsTitle.ar : catLabels.requirementsTitle.en}
                             </h2>
                             <ul className="space-y-2 font-body-md text-body-md text-on-surface-variant">
                                 {info.requirements.map((req, i) => (
@@ -536,17 +570,27 @@ export default function Opportunity() {
                         <div className="ev-card spotlight bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-4 sticky top-24">
                             <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
                                 <span className="font-label-sm text-label-sm text-on-surface-variant">
-                                    {ar ? 'آخر موعد للتقديم' : 'Application deadline'}
+                                    {seatsLeft !== null
+                                        ? (ar ? 'المقاعد المتبقية' : 'Seats remaining')
+                                        : (ar ? 'آخر موعد للتقديم' : 'Application deadline')}
                                 </span>
-                                <span className="font-label-md text-label-md text-error font-bold">
-                                    {ar ? 'باقي 3 أيام' : '3 days left'}
+                                <span className={`font-label-md text-label-md font-bold ${isRegistrationClosed ? 'text-on-surface-variant' : 'text-error'}`}>
+                                    {isRegistrationClosed
+                                        ? (isFullyBooked ? (ar ? 'اكتملت المقاعد' : 'Fully booked') : (ar ? 'التسجيل مغلق' : 'Registration closed'))
+                                        : seatsLeft !== null
+                                        ? seatsLeft
+                                        : (ar ? 'باقي 3 أيام' : '3 days left')}
                                 </span>
                             </div>
                             <button
                                 type="button"
-                                className="block w-full text-center py-3.5 rounded-full font-label-lg shadow-md active:scale-95 transition-all font-bold text-white cursor-pointer"
+                                disabled={isRegistrationClosed}
+                                className={`block w-full text-center py-3.5 rounded-full font-label-lg shadow-md active:scale-95 transition-all font-bold text-white ${
+                                    isRegistrationClosed ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                                }`}
                                 style={{ backgroundColor: '#FF4D2E' }}
                                 onClick={() => {
+                                    if (isRegistrationClosed) return
                                     try {
                                         sessionStorage.setItem('eventify_selected_competition', JSON.stringify(comp))
                                     } catch {}
@@ -558,13 +602,9 @@ export default function Opportunity() {
                                     }
                                 }}
                             >
-                                {comp.cat === 'course'
-                                    ? (ar ? 'التسجيل في الدورة' : 'Enroll in Course')
-                                    : comp.cat === 'workshop'
-                                    ? (ar ? 'حجز مقعد في الورشة' : 'Book a Seat')
-                                    : comp.cat === 'event'
-                                    ? (ar ? 'تأكيد الحضور مجاناً' : 'Register for Event')
-                                    : (ar ? 'تقدّم الآن' : 'Apply Now')}
+                                {isRegistrationClosed
+                                    ? (ar ? 'التسجيل مغلق' : 'Registration Closed')
+                                    : (ar ? catLabels.applyLabel.ar : catLabels.applyLabel.en)}
                             </button>
                             <button
                                 className={`w-full py-3 font-label-md flex items-center justify-center gap-2 border rounded-lg transition-colors ${saved
