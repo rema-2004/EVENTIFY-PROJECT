@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { toast } from '../../utils/toast.js'
+import { loadTeamRoster, saveTeamRoster } from './teamRoster.js'
 
 const STORAGE_KEY = 'eventify_my_applications'
 
@@ -176,13 +177,10 @@ export default function MyApplications() {
 
         // If user is Leader and there are other members in the team (> 1), open in-modal leadership transfer
         if (app.isCompetition && isLeader && membersCount > 1) {
-            let teamMembers = team.members || []
-            try {
-                const storedTeam = localStorage.getItem('eventify_team_members')
-                if (storedTeam) {
-                    teamMembers = JSON.parse(storedTeam)
-                }
-            } catch {}
+            // app.id doubles as the competition id team-dashboard.jsx keys its roster by
+            // (see teamRoster.js) — read the live roster so a leadership change made there
+            // shows up here too, instead of this page's own frozen seed data.
+            const teamMembers = loadTeamRoster(app.id, team.members || [])
 
             const candidates = teamMembers.filter(m => m.id !== 1)
             const initialCandidateId = candidates[0]?.id || ''
@@ -243,6 +241,15 @@ export default function MyApplications() {
                 localStorage.setItem('eventify_withdrawn_competitions', JSON.stringify(withdrawn))
                 localStorage.setItem('eventify_team_withdrawn', 'true')
             } catch {}
+
+            // 2b. Persist the new leader to the same roster store team-dashboard.jsx
+            // reads from, and drop the departing leader from it — otherwise the
+            // transfer picked here would be invisible anywhere else in the app.
+            const remainingRoster = leaderTransferModal.members.map(m => ({
+                ...m,
+                isLeader: String(m.id) === String(leaderTransferModal.selectedLeaderId),
+            }))
+            saveTeamRoster(app.id, remainingRoster)
 
             // 3. Close modal & reset loading
             setLeaderTransferModal({

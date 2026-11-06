@@ -8,6 +8,7 @@ import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import RecruitMemberModal from '../../components/app/RecruitMemberModal'
 import TeamSettingsModal from '../../components/app/TeamSettingsModal'
 import { readJSON, writeJSON } from '../../utils/storage'
+import { loadTeamRoster, saveTeamRoster } from './teamRoster.js'
 
 // Pre-configured competitions with distinct team dashboards
 const COMPETITIONS_MAP = {
@@ -93,10 +94,10 @@ export default function TeamDashboard() {
     const activeCompId = Number(searchParams.get('id') || searchParams.get('competitionId') || location.state?.competitionId || 1)
     const currentComp = COMPETITIONS_MAP[activeCompId] || COMPETITIONS_MAP[1]
 
-    const [members, setMembers] = useState(() => currentComp.members)
+    const [members, setMembers] = useState(() => loadTeamRoster(activeCompId, currentComp.members))
 
     useEffect(() => {
-        setMembers(currentComp.members)
+        setMembers(loadTeamRoster(activeCompId, currentComp.members))
     }, [activeCompId, currentComp.members])
 
     // Check withdrawal specifically for THIS competition
@@ -179,6 +180,7 @@ export default function TeamDashboard() {
         })
 
         setMembers(updated)
+        saveTeamRoster(activeCompId, updated)
         const newLeaderName = newLeader ? (ar ? newLeader.name.ar : newLeader.name.en) : ''
         setTeamSettingsOpen(false)
         triggerNotice(
@@ -193,6 +195,7 @@ export default function TeamDashboard() {
     const handleConfirmMemberLeave = () => {
         const updated = members.filter((m) => m.id !== currentUserId)
         setMembers(updated)
+        saveTeamRoster(activeCompId, updated)
         try {
             const list = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
             if (!list.includes(activeCompId)) list.push(activeCompId)
@@ -208,6 +211,7 @@ export default function TeamDashboard() {
     // Handle Unregister / Leave Team
     const handleUnregisterTeam = () => {
         setMembers([])
+        saveTeamRoster(activeCompId, [])
         try {
             const list = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
             if (!list.includes(activeCompId)) list.push(activeCompId)
