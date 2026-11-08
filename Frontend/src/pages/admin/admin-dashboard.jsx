@@ -53,15 +53,6 @@ export default function AdminDashboard() {
                                 </span>{" "}
                                 Refresh
                             </button>
-                            <button className="btn-primary" type="button" id="btn-dash-export">
-                                <span
-                                    className="material-symbols-outlined"
-                                    style={{ fontSize: 18 }}
-                                >
-                                    download
-                                </span>{" "}
-                                Export
-                            </button>
                         </div>
                     </div>
                     <div className="state-error" id="dash-error" hidden="">
@@ -83,6 +74,24 @@ export default function AdminDashboard() {
                             Try again
                         </button>
                     </div>
+                    <div
+                        className="seg"
+                        id="dashboard-tabs"
+                        role="tablist"
+                        aria-label="Dashboard sections"
+                        style={{ marginBottom: 20 }}
+                    >
+                        <button type="button" role="tab" data-tab="overview" aria-pressed="true">
+                            Overview
+                        </button>
+                        <button type="button" role="tab" data-tab="analytics" aria-pressed="false">
+                            Analytics
+                        </button>
+                        <button type="button" role="tab" data-tab="management" aria-pressed="false">
+                            Daily Management
+                        </button>
+                    </div>
+                    <div data-tab-panel="overview">
                     {/* 0. PENDING ACTIONS */}
                     <section
                         className="dash-section adm-enter"
@@ -139,6 +148,8 @@ export default function AdminDashboard() {
                             </div>
                         </article>
                     </section>
+                    </div>
+                    <div data-tab-panel="analytics" hidden="">
                     {/* 3. CORE ANALYTICS */}
                     <section className="dash-section">
                         <div className="chart-grid chart-grid--split">
@@ -322,6 +333,8 @@ export default function AdminDashboard() {
                             </article>
                         </div>
                     </section>
+                    </div>
+                    <div data-tab-panel="management" hidden="">
                     <section className="dash-section">
                         <div className="dash-section__head">
                             <div>
@@ -438,10 +451,17 @@ export default function AdminDashboard() {
                                         Registrations
                                     </Link>
                                 </div>
-                                <div id="status-overview" style={{ marginTop: 20 }} />
+                                <p
+                                    className="rank-row__meta"
+                                    style={{ marginTop: 20, marginBottom: 4 }}
+                                >
+                                    Competitions status
+                                </p>
+                                <div id="status-overview" />
                             </article>
                         </div>
                     </section>
+                    </div>
                     <dialog
                         className="confirm-dialog"
                         id="confirm-dialog"

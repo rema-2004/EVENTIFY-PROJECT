@@ -356,7 +356,8 @@ import { toast as showToast } from '../../utils/toast'
         const rows = [
             { label: 'Total Users', value: kpisUsers[0].value, tone: 'active' },
             { label: 'New Users', value: kpisUsers[1].value, tone: 'upcoming' },
-            { label: 'Active Users', value: kpisUsers[2].value, tone: 'completed' }
+            { label: 'Active Users', value: kpisUsers[2].value, tone: 'completed' },
+            { label: 'Idle Users', value: kpisUsers[3].value, tone: 'cancelled' }
         ];
         renderStatusOverviewInto('#users-overview', rows);
 
@@ -614,7 +615,7 @@ import { toast as showToast } from '../../utils/toast'
             if (!ok) return;
             row.style.opacity = '.4';
             try {
-                await api.deleteRegistration(id);
+                await (getApi() || window.EventifyAdminAPI).deleteRegistration(id);
                 row.remove();
                 toast(`${id} deleted`, 'error');
                 if (!$('#registrations-body').children.length) renderRegistrations([]);
@@ -714,7 +715,23 @@ import { toast as showToast } from '../../utils/toast'
 
         $('#dash-retry')?.addEventListener('click', load, { signal });
         $('#btn-dash-refresh')?.addEventListener('click', load, { signal });
-        $('#btn-dash-export')?.addEventListener('click', () => toast('Dashboard export prepared for download', 'success'), { signal });
+
+        // dashboard tabs: Overview / Analytics / Daily Management
+        const tabGroup = $('#dashboard-tabs');
+        if (tabGroup) {
+            tabGroup.addEventListener('click', event => {
+                const button = event.target.closest('button[data-tab]');
+                if (!button) return;
+                const tab = button.dataset.tab;
+                Array.from(tabGroup.querySelectorAll('button')).forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+                document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+                    panel.hidden = panel.dataset.tabPanel !== tab;
+                });
+                // Charts in the panel being revealed were sized while hidden
+                // (0 width); resize them now that their container is visible.
+                requestAnimationFrame(() => Object.values(charts).forEach(c => c?.resize()));
+            }, { signal });
+        }
 
         const growthGroup = $('#platform-growth-range');
         if (growthGroup) {

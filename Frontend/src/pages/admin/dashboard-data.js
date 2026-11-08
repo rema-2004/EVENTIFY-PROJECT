@@ -76,50 +76,81 @@
     /* --- scale: a wider range means bigger totals ----------------------- */
     const SCALE = { today: 0.02, week: 0.14, month: 0.5, quarter: 0.78, year: 1, custom: 0.5 };
 
+    // A shorter range swings more (one good/bad day moves the % a lot); a longer
+    // range smooths out, so the same base change% is scaled per range instead of
+    // staying fixed no matter which filter is selected.
+    const CHANGE_SCALE = { today: 2.4, week: 1.6, month: 1, quarter: 0.7, year: 0.45, custom: 1 };
+
+    // Single source of truth for competition status counts: used by the
+    // competitions KPIs, the "By category" chart total and the competitions
+    // status widget, so the three can never disagree with each other.
+    function competitionStatusBreakdown(range) {
+        const s = SCALE[range] ?? 0.5;
+        const active = Math.round(97 * s + 14);
+        const upcoming = Math.round(58 * s + 9);
+        const completed = Math.round(214 * s + 27);
+        const pendingReview = Math.round(34 * s + 5);
+        const cancelled = Math.round(11 * s + 2);
+        return { active, upcoming, completed, pendingReview, cancelled, total: active + upcoming + completed + pendingReview + cancelled };
+    }
+
+    // Same idea for events: the "Total Events" KPI is derived from this
+    // breakdown instead of its own separate formula, so it always equals
+    // approved + pending + rejected exactly.
+    function eventsBreakdown(range) {
+        const s = SCALE[range] ?? 0.5;
+        const active = Math.round(41 * s + 6);
+        const completed = Math.round(447 * s + 51);
+        const approved = Math.round(560 * s + 68);
+        const pending = Math.round(38 * s + 6);
+        const rejected = Math.round(14 * s + 2);
+        return { active, completed, approved, pending, rejected, total: approved + pending + rejected };
+    }
+
     function kpis(range) {
         const s = SCALE[range] ?? 0.5;
+        const cs = CHANGE_SCALE[range] ?? 1;
         const round = n => Math.round(n);
+        const chg = base => Math.round(base * cs * 10) / 10;
+        const comp = competitionStatusBreakdown(range);
+        const ev = eventsBreakdown(range);
 
         return {
             competitions: [
-                { key: 'comp-total', label: 'Total Competitions', value: round(486 * s + 62), hint: 'Published on EVENTIFY', change: +12.4, icon: 'trophy' },
-                { key: 'comp-active', label: 'Active Competitions', value: round(97 * s + 14), hint: 'Accepting submissions', change: +6.1, icon: 'bolt' },
-                { key: 'comp-upcoming', label: 'Upcoming Competitions', value: round(58 * s + 9), hint: 'Scheduled to open', change: +3.8, icon: 'event_upcoming' },
-                { key: 'comp-done', label: 'Completed Competitions', value: round(214 * s + 27), hint: 'Results published', change: -2.3, icon: 'task_alt' }
+                { key: 'comp-total', label: 'Total Competitions', value: comp.total, hint: 'Published on EVENTIFY', change: chg(+12.4), icon: 'trophy' },
+                { key: 'comp-active', label: 'Active Competitions', value: comp.active, hint: 'Accepting submissions', change: chg(+6.1), icon: 'bolt' },
+                { key: 'comp-upcoming', label: 'Upcoming Competitions', value: comp.upcoming, hint: 'Scheduled to open', change: chg(+3.8), icon: 'event_upcoming' },
+                { key: 'comp-done', label: 'Completed Competitions', value: comp.completed, hint: 'Results published', change: chg(-2.3), icon: 'task_alt' }
             ],
             events: [
-                { key: 'ev-total', label: 'Total Events', value: round(612 * s + 74), hint: 'All time on the platform', change: +9.7, icon: 'calendar_month' },
-                { key: 'ev-upcoming', label: 'Upcoming Events', value: round(83 * s + 11), hint: 'Next 30 days', change: +14.2, icon: 'schedule' },
-                { key: 'ev-active', label: 'Active Events', value: round(41 * s + 6), hint: 'Running right now', change: +1.9, icon: 'play_circle' },
-                { key: 'ev-done', label: 'Completed Events', value: round(447 * s + 51), hint: 'Closed and archived', change: -4.6, icon: 'inventory_2' }
-            ],
-            participants: [
-                { key: 'pt-total', label: 'Total Participants', value: round(18740 * s + 2180), hint: 'Verified student accounts', change: +8.3, icon: 'group' },
-                { key: 'pt-new', label: 'New Participants', value: round(1264 * s + 96), hint: 'Joined in this period', change: +21.5, icon: 'person_add' },
-                { key: 'pt-active', label: 'Active Participants', value: round(9420 * s + 1130), hint: 'Applied or submitted', change: +5.4, icon: 'trending_up' }
+                { key: 'ev-total', label: 'Total Events', value: ev.total, hint: 'All time on the platform', change: chg(+9.7), icon: 'calendar_month' },
+                { key: 'ev-upcoming', label: 'Upcoming Events', value: round(83 * s + 11), hint: 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
+                { key: 'ev-active', label: 'Active Events', value: ev.active, hint: 'Running right now', change: chg(+1.9), icon: 'play_circle' },
+                { key: 'ev-done', label: 'Completed Events', value: ev.completed, hint: 'Closed and archived', change: chg(-4.6), icon: 'inventory_2' }
             ],
             registrations: [
-                { key: 'rg-total', label: 'Total Registrations', value: round(24310 * s + 2640), hint: 'Across competitions and events', change: +11.2, icon: 'how_to_reg' },
-                { key: 'rg-pending', label: 'Pending Registrations', value: round(892 * s + 74), hint: 'Waiting on organizer review', change: -7.8, icon: 'hourglass_top' },
-                { key: 'rg-approved', label: 'Approved Registrations', value: round(21460 * s + 2310), hint: 'Confirmed seats', change: +13.6, icon: 'verified' }
+                { key: 'rg-total', label: 'Total Registrations', value: round(24310 * s + 2640), hint: 'Across competitions and events', change: chg(+11.2), icon: 'how_to_reg' },
+                { key: 'rg-pending', label: 'Pending Registrations', value: round(892 * s + 74), hint: 'Waiting on organizer review', change: chg(-7.8), icon: 'hourglass_top' },
+                { key: 'rg-approved', label: 'Approved Registrations', value: round(21460 * s + 2310), hint: 'Confirmed seats', change: chg(+13.6), icon: 'verified' }
             ],
             organizations: [
-                { key: 'org-total', label: 'Total Organizations', value: round(420 * s + 58), hint: 'Registered on the platform', change: +7.4, icon: 'apartment' },
-                { key: 'org-active', label: 'Active Organizations', value: round(286 * s + 40), hint: 'Published something this period', change: +5.1, icon: 'domain_verification' },
-                { key: 'org-pending', label: 'Pending Verification', value: round(24 * s + 4), hint: 'Awaiting document review', change: -3.2, icon: 'pending_actions' },
-                { key: 'org-suspended', label: 'Suspended Organizations', value: round(6 * s + 1), hint: 'Access restricted', change: -1.0, icon: 'block' }
+                { key: 'org-total', label: 'Total Organizations', value: round(420 * s + 58), hint: 'Registered on the platform', change: chg(+7.4), icon: 'apartment' },
+                { key: 'org-active', label: 'Active Organizations', value: round(286 * s + 40), hint: 'Published something this period', change: chg(+5.1), icon: 'domain_verification' },
+                { key: 'org-pending', label: 'Pending Verification', value: round(24 * s + 4), hint: 'Awaiting document review', change: chg(-3.2), icon: 'pending_actions' },
+                { key: 'org-suspended', label: 'Suspended Organizations', value: round(6 * s + 1), hint: 'Access restricted', change: chg(-1.0), icon: 'block' }
             ],
             users: [
-                { key: 'usr-total', label: 'Total Users', value: round(19840 * s + 2260), hint: 'Participants, organizations and admins', change: +9.1, icon: 'groups' },
-                { key: 'usr-new', label: 'New Users', value: round(1340 * s + 102), hint: 'Joined in this period', change: +18.7, icon: 'person_add' },
-                { key: 'usr-active', label: 'Active Users', value: round(10120 * s + 1180), hint: 'Signed in this period', change: +4.6, icon: 'trending_up' }
+                { key: 'usr-total', label: 'Total Users', value: round(19840 * s + 2260), hint: 'Participants, organizations and admins', change: chg(+9.1), icon: 'groups' },
+                { key: 'usr-new', label: 'New Users', value: round(1340 * s + 102), hint: 'Joined in this period', change: chg(+18.7), icon: 'person_add' },
+                { key: 'usr-active', label: 'Active Users', value: round(10120 * s + 1180), hint: 'Registered for an event or competition this period', change: chg(+4.6), icon: 'trending_up' },
+                { key: 'usr-idle', label: 'Idle Users', value: round(2680 * s + 310), hint: 'Account created, never participated', change: chg(-2.1), icon: 'person_off' }
             ],
             participationRate: {
                 key: 'part-rate',
                 label: 'Participation Rate',
                 value: Math.round(((round(21460 * s + 2310) / round(24310 * s + 2640)) * 100) * 10) / 10,
                 hint: 'Accepted vs. total registrations',
-                change: +2.4,
+                change: chg(+2.4),
                 icon: 'percent'
             }
         };
@@ -169,13 +200,8 @@
     }
 
     function eventsOverview(range) {
-        const s = SCALE[range] ?? 0.5;
-        const active = Math.round(41 * s + 6);
-        const completed = Math.round(447 * s + 51);
-        const approved = Math.round(560 * s + 68);
-        const pending = Math.round(38 * s + 6);
-        const rejected = Math.round(14 * s + 2);
-        return { total: approved + pending + rejected, approved, pending, rejected, active, completed };
+        const ev = eventsBreakdown(range);
+        return { total: ev.total, approved: ev.approved, pending: ev.pending, rejected: ev.rejected, active: ev.active, completed: ev.completed };
     }
 
     function registrationOverview(range) {
@@ -198,11 +224,15 @@
         ];
     }
 
-    function roleDistribution() {
+    // Participants is derived so the breakdown always sums to the Total Users KPI,
+    // instead of a fixed number that could exceed the total at smaller ranges.
+    function roleDistribution(totalUsers, totalOrganizations) {
+        const PLATFORM_ADMINS = 1;
+        const participants = Math.max(0, totalUsers - totalOrganizations - PLATFORM_ADMINS);
         return [
-            { label: 'Participants', value: 18740, tone: 'active' },
-            { label: 'Organizations', value: 420, tone: 'upcoming' },
-            { label: 'Platform Admins', value: 9, tone: 'completed' }
+            { label: 'Participants', value: participants, tone: 'active' },
+            { label: 'Organizations', value: totalOrganizations, tone: 'upcoming' },
+            { label: 'Platform Admins', value: PLATFORM_ADMINS, tone: 'completed' }
         ];
     }
 
@@ -265,14 +295,25 @@
         };
     }
 
-    function categories() {
-        // Must match the categories listed on /admin/categories exactly
-        return [
-            { label: 'Event', value: 112 },
-            { label: 'Workshop', value: 96 },
-            { label: 'Competition', value: 84 },
-            { label: 'Course', value: 56 }
+    // Splits the Total Competitions KPI across categories using fixed shares,
+    // so the "By category" doughnut always adds up to the same number shown
+    // as "Total Competitions" elsewhere on the page, at every range filter.
+    function categories(totalCompetitions) {
+        // Must match the categories listed on /admin/categories; shares below
+        // come from the original 112/96/84/56 (out of 348) split.
+        const shares = [
+            { label: 'Event', share: 112 / 348 },
+            { label: 'Workshop', share: 96 / 348 },
+            { label: 'Competition', share: 84 / 348 },
+            { label: 'Course', share: 56 / 348 }
         ];
+        let allocated = 0;
+        return shares.map((item, i) => {
+            if (i === shares.length - 1) return { label: item.label, value: Math.max(0, totalCompetitions - allocated) };
+            const value = Math.round(item.share * totalCompetitions);
+            allocated += value;
+            return { label: item.label, value };
+        });
     }
 
     function registrationStats(range, from, to) {
@@ -286,14 +327,17 @@
         };
     }
 
+    // The small "Competitions status" widget next to Quick actions — reuses
+    // the exact same breakdown as the Competitions KPIs, so its numbers
+    // (and their sum) always agree with "Total Competitions".
     function statusOverview(range) {
-        const s = SCALE[range] ?? 0.5;
+        const comp = competitionStatusBreakdown(range);
         return [
-            { label: 'Active', value: Math.round(97 * s + 14), tone: 'active' },
-            { label: 'Upcoming', value: Math.round(58 * s + 9), tone: 'upcoming' },
-            { label: 'Completed', value: Math.round(214 * s + 27), tone: 'completed' },
-            { label: 'Pending review', value: Math.round(34 * s + 5), tone: 'pending' },
-            { label: 'Cancelled', value: Math.round(11 * s + 2), tone: 'cancelled' }
+            { label: 'Active', value: comp.active, tone: 'active' },
+            { label: 'Upcoming', value: comp.upcoming, tone: 'upcoming' },
+            { label: 'Completed', value: comp.completed, tone: 'completed' },
+            { label: 'Pending review', value: comp.pendingReview, tone: 'pending' },
+            { label: 'Cancelled', value: comp.cancelled, tone: 'cancelled' }
         ];
     }
 
@@ -308,34 +352,44 @@
         ];
     }
 
+    // Dates below are offsets from "now" (not fixed calendar dates), so an
+    // "upcoming" event never silently drifts into the past as real time passes.
     function upcomingEvents() {
+        const DAY = 86400000;
+        const inDays = days => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
         return [
-            { name: 'EVENTIFY Demo Day — Spring Cohort', date: '2026-09-11', time: '10:00', location: 'Zain Innovation Campus, Amman', registered: 318, capacity: 400, status: 'upcoming' },
-            { name: 'AI Innovation Challenge — Kickoff', date: '2026-09-14', time: '18:30', location: 'Online', registered: 1240, capacity: 1400, status: 'upcoming' },
-            { name: 'Design Systems Workshop', date: '2026-09-19', time: '13:00', location: 'DesignHub, Amman', registered: 86, capacity: 120, status: 'upcoming' },
-            { name: 'Programming Challenge — Finals', date: '2026-09-26', time: '09:00', location: 'University of Jordan', registered: 214, capacity: 240, status: 'pending' }
+            { name: 'EVENTIFY Demo Day — Spring Cohort', date: inDays(2), time: '10:00', location: 'Zain Innovation Campus, Amman', registered: 318, capacity: 400, status: 'upcoming' },
+            { name: 'AI Innovation Challenge — Kickoff', date: inDays(5), time: '18:30', location: 'Online', registered: 1240, capacity: 1400, status: 'upcoming' },
+            { name: 'Design Systems Workshop', date: inDays(10), time: '13:00', location: 'DesignHub, Amman', registered: 86, capacity: 120, status: 'upcoming' },
+            { name: 'Programming Challenge — Finals', date: inDays(17), time: '09:00', location: 'University of Jordan', registered: 214, capacity: 240, status: 'pending' }
         ];
     }
 
     function recentRegistrations() {
+        const MIN = 60000;
+        const anchor = Date.now() - 15 * MIN;
+        const ago = minutes => new Date(anchor - minutes * MIN).toISOString();
         return [
-            { id: 'REG-40912', participant: 'Alex Rivera', email: 'alex.rivera@example.com', target: 'AI Innovation Challenge', type: 'Competition', date: '2026-09-04T09:12:00', status: 'pending' },
-            { id: 'REG-40911', participant: 'Nadia Farouk', email: 'nadia.f@example.com', target: 'EVENTIFY Demo Day', type: 'Event', date: '2026-09-04T08:41:00', status: 'approved' },
-            { id: 'REG-40908', participant: 'Marcus Lee', email: 'marcus.lee@example.com', target: 'Product Design Sprint', type: 'Competition', date: '2026-09-03T19:05:00', status: 'approved' },
-            { id: 'REG-40903', participant: 'Elena Rodriguez', email: 'elena.r@example.com', target: 'Design Systems Workshop', type: 'Event', date: '2026-09-03T16:22:00', status: 'pending' },
-            { id: 'REG-40897', participant: 'Kevin Park', email: 'kevin.park@example.com', target: 'Cyber Sentinel CTF', type: 'Competition', date: '2026-09-03T11:58:00', status: 'rejected' },
-            { id: 'REG-40894', participant: 'Rana Hijazi', email: 'rana.h@example.com', target: 'Startup Founders Competition', type: 'Competition', date: '2026-09-02T20:14:00', status: 'approved' }
+            { id: 'REG-40912', participant: 'Alex Rivera', email: 'alex.rivera@example.com', target: 'AI Innovation Challenge', type: 'Competition', date: ago(0), status: 'pending' },
+            { id: 'REG-40911', participant: 'Nadia Farouk', email: 'nadia.f@example.com', target: 'EVENTIFY Demo Day', type: 'Event', date: ago(31), status: 'approved' },
+            { id: 'REG-40908', participant: 'Marcus Lee', email: 'marcus.lee@example.com', target: 'Product Design Sprint', type: 'Competition', date: ago(847), status: 'approved' },
+            { id: 'REG-40903', participant: 'Elena Rodriguez', email: 'elena.r@example.com', target: 'Design Systems Workshop', type: 'Event', date: ago(1010), status: 'pending' },
+            { id: 'REG-40897', participant: 'Kevin Park', email: 'kevin.park@example.com', target: 'Cyber Sentinel CTF', type: 'Competition', date: ago(1274), status: 'rejected' },
+            { id: 'REG-40894', participant: 'Rana Hijazi', email: 'rana.h@example.com', target: 'Startup Founders Competition', type: 'Competition', date: ago(2218), status: 'approved' }
         ];
     }
 
     function recentActivity() {
+        const MIN = 60000;
+        const anchor = Date.now() - 10 * MIN;
+        const ago = minutes => new Date(anchor - minutes * MIN).toISOString();
         return [
-            { actor: 'Platform Admin', action: 'created a new competition', target: 'Regional Programming Challenge', at: '2026-09-04T09:31:00', tone: 'create' },
-            { actor: 'Admin Reviewer', action: 'published an event', target: 'EVENTIFY Demo Day — Spring Cohort', at: '2026-09-04T08:57:00', tone: 'publish' },
-            { actor: 'Alex Rivera', action: 'registered for', target: 'AI Innovation Challenge', at: '2026-09-04T08:12:00', tone: 'register' },
-            { actor: 'Platform Admin', action: 'updated competition details', target: 'Cyber Sentinel CTF', at: '2026-09-03T18:40:00', tone: 'update' },
-            { actor: 'Admin Reviewer', action: 'published results for', target: 'Product Design Sprint', at: '2026-09-03T15:02:00', tone: 'results' },
-            { actor: 'Platform Admin', action: 'cancelled an event', target: 'Hardware Hack Night', at: '2026-09-02T12:26:00', tone: 'cancel' }
+            { actor: 'Platform Admin', action: 'created a new competition', target: 'Regional Programming Challenge', at: ago(0), tone: 'create' },
+            { actor: 'Admin Reviewer', action: 'published an event', target: 'EVENTIFY Demo Day — Spring Cohort', at: ago(34), tone: 'publish' },
+            { actor: 'Alex Rivera', action: 'registered for', target: 'AI Innovation Challenge', at: ago(79), tone: 'register' },
+            { actor: 'Platform Admin', action: 'updated competition details', target: 'Cyber Sentinel CTF', at: ago(891), tone: 'update' },
+            { actor: 'Admin Reviewer', action: 'published results for', target: 'Product Design Sprint', at: ago(1109), tone: 'results' },
+            { actor: 'Platform Admin', action: 'cancelled an event', target: 'Hardware Hack Night', at: ago(2705), tone: 'cancel' }
         ];
     }
 
@@ -354,7 +408,7 @@
             kpis: kpis(range),
             competitions: competitionSeries(range, from, to),
             participants: participantSeries(range, from, to),
-            categories: categories(),
+            categories: categories(competitionStatusBreakdown(range).total),
             events: eventsOverview(range),
             registrationsChart: registrationStats(range, from, to),
             registrationOverview: registrationOverview(range),
@@ -365,10 +419,10 @@
             recentActivity: recentActivity(),
             pendingActions: pendingActions(),
             funnel: conversionFunnel(range),
-            roleDistribution: roleDistribution(),
             topOrganizations: topOrganizations(),
             aiMatching: aiMatching(range)
         };
+        overview.roleDistribution = roleDistribution(overview.kpis.users[0].value, overview.kpis.organizations[0].value);
         overview.insights = buildInsights(overview);
         return overview;
     }
