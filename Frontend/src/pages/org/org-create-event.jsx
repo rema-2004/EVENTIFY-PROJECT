@@ -14,6 +14,63 @@ import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-create-event.css'
 
+/* ---------- LockedInput component (re‑usable) ---------- */
+const LockedInput = ({
+  id,
+  labelAr,
+  labelEn,
+  value,
+  onChange,
+  placeholderAr,
+  placeholderEn,
+  required = false,
+  locked,
+  ended = false,
+}) => {
+  const { language, isRtl } = useLanguage();
+  const isAr = Boolean(isRtl || language?.startsWith('ar'));
+
+  const wrapperCls = `relative flex flex-col space-y-1`;
+  const inputCls = `form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 transition-all ${locked ? 'bg-gray-100 text-gray-500 cursor-not-allowed pointer-events-none pr-10' : ''}`;
+
+  const lockIcon = (
+    <span
+      className={`material-symbols-outlined text-[18px] text-gray-500 absolute inset-y-0 ${isAr ? 'right-2' : 'left-2'} flex items-center pointer-events-none`}
+    >
+      lock
+    </span>
+  );
+
+  return (
+    <div className={wrapperCls}>
+      <label className="form-label mb-0 flex items-center gap-1.5" htmlFor={id}>
+        <span>{isAr ? labelAr : labelEn}</span>
+        <span className="text-[#FF4D2E]">*</span>
+        {locked && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30">
+            <span className="material-symbols-outlined text-[14px]">lock</span>
+            {isAr ? 'مقفل' : 'Locked'}
+          </span>
+        )}
+      </label>
+      <input
+        id={id}
+        name={id}
+        type="text"
+        className={inputCls}
+        value={value}
+        onChange={onChange}
+        placeholder={isAr ? placeholderAr : placeholderEn}
+        disabled={locked}
+        readOnly={locked}
+        required={required}
+      />
+      {locked && lockIcon}
+    </div>
+  );
+};
+
+
 // قاموس العبارات والترجمات المتبادلة لضمان عدم تسرب أي لغة للأخرى
 // (مبني فوق القاموس المشترك مع صفحتي الفرص والمتقدمين، حتى تتطابق الترجمة بين كل الصفحات)
 const KNOWN_PHRASES_AR_TO_EN = {
@@ -623,6 +680,13 @@ export default function OrgCreateEvent() {
             return false
         }
 
+        // موعد بدء التسجيل إجباري
+        if (!isFieldLocked('registrationStartDate') && !formData.registrationStartDate) {
+            toast(isAr ? 'يرجى تحديد موعد بدء التسجيل للفعالية' : 'Please select a registration opening date', 'error')
+            document.getElementById('ev-registration-start')?.focus()
+            return false
+        }
+
         // التحقق من شرط تمديد تاريخ الانتهاء لفعالية مباشرة (تمديد فقط وليس تقصير)
         if (hasApplicantLocks && originalEndDate && formData.endDate < originalEndDate) {
             toast(
@@ -1014,15 +1078,15 @@ export default function OrgCreateEvent() {
 
                         <p className="profile-page-desc">
                             {isEnded ? (
-                                isAr ? 'هذه الفعالية منتهية — الحقول للعرض فقط وغير قابلة للتعديل.' : 'This event has concluded. Fields are read-only.'
+                                isAr ? 'هذه الفعالية منتهية.' : 'This event has concluded.'
                             ) : isLiveWithApplicants ? (
                                 isAr
-                                    ? `فعالية مباشرة تضم (${applicantsCount}) متقدم — الحقول الجوهرية مقفلة، مع إمكانية تعديل الشروط والجوائز والوصف وتمديد تاريخ الانتهاء بحرية.`
-                                    : `Active live event with (${applicantsCount}) applicants — Core fields locked; description, prize, deadline extension allowed.`
+                                    ? `فعالية مباشرة تضم (${applicantsCount}) متقدم.`
+                                    : `Live event with (${applicantsCount}) applicants.`
                             ) : hasApplicantLocks ? (
                                 isAr
-                                    ? `فعالية قادمة تضم (${applicantsCount}) متقدم — الحقول الجوهرية مقفلة، ويمكنك تعديل تاريخ البدء والوصف والشروط والجوائز وتمديد تاريخ الانتهاء.`
-                                    : `Upcoming event with (${applicantsCount}) applicants — Core fields locked; start date, description, prize and deadline extension allowed.`
+                                    ? `فعالية قادمة تضم (${applicantsCount}) متقدم.`
+                                    : `Upcoming event with (${applicantsCount}) applicants.`
                             ) : isUpcoming ? (
                                 isAr
                                     ? 'فعالية في مرحلة "قادم" — جميع الحقول متاحة للتعديل بحرية دون أي قيود قبل انطلاق الفعالية.'
@@ -1074,7 +1138,7 @@ export default function OrgCreateEvent() {
 
                         {/* Wizard Form */}
                         <form
-                            className="wizard-form-card border border-outline-variant/30 bg-surface dark:bg-[#16181c] rounded-2xl p-6 md:p-8 shadow-sm space-y-6"
+                            className="wizard-form-card border border-outline-variant/30 bg-[var(--surface)] rounded-2xl p-6 md:p-8 shadow-sm space-y-6"
                             id="event-wizard"
                             noValidate
                             onSubmit={e => e.preventDefault()}
@@ -1082,76 +1146,16 @@ export default function OrgCreateEvent() {
                             {/* STEP 1: Event Details */}
                             <section className={step === 1 ? 'flex flex-col gap-6 fade-in' : 'hidden'}>
                                 
-                                {/* 1. كرت توضيحي للفعاليات المنتهية (Ended) */}
-                                {isEnded && (
-                                    <div className="rounded-2xl border-2 border-slate-500/30 bg-slate-500/10 dark:bg-slate-500/[0.08] p-4 md:p-5 flex items-start gap-3.5 shadow-sm animate-[fadeIn_0.25s_ease-out]">
-                                        <div className="w-10 h-10 rounded-xl bg-slate-500/20 text-slate-600 dark:text-slate-400 flex items-center justify-center flex-shrink-0">
-                                            <span className="material-symbols-outlined text-[22px]">event_available</span>
-                                        </div>
-                                        <div className="space-y-1 flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h3 className="font-bold text-on-surface text-sm md:text-base">
-                                                    {isAr ? 'فعالية منتهية — الحقول للعرض فقط' : 'Ended Event — Read Only'}
-                                                </h3>
-                                                <span className="px-2.5 py-0.5 rounded-full bg-slate-500/20 text-on-surface-variant font-bold text-xs">
-                                                    {isAr ? `${applicantsCount} مشارك سابق` : `${applicantsCount} Past Participants`}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-on-surface-variant leading-relaxed">
-                                                {isAr
-                                                    ? 'هذه الفعالية انتهت رسمياً. جميع الحقول مقفلة ومخصصة للمراجعة والتقارير وإصدار الشهادات فقط ولا يمكن إجراء أي تعديل عليها.'
-                                                    : 'This event has concluded. All fields are locked for reporting, certificates, and viewing purposes.'}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* 2. كرت الحماية للفعاليات المباشرة التي بها متقدمون (Live with Applicants) */}
-                                {hasApplicantLocks && (
-                                    <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 dark:bg-amber-500/[0.08] p-4 md:p-5 flex items-start gap-3.5 shadow-sm animate-[fadeIn_0.25s_ease-out]">
-                                        <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center flex-shrink-0">
-                                            <span className="material-symbols-outlined text-[22px]">lock</span>
-                                        </div>
-                                        <div className="space-y-1.5 flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h3 className="font-bold text-amber-800 dark:text-amber-300 text-sm md:text-base">
-                                                    {isLive
-                                                        ? (isAr ? 'فعالية مباشرة نشطة — نظام حماية وتأمين البيانات مفعل' : 'Active Live Event — Data Protection Active')
-                                                        : (isAr ? 'فعالية قادمة عليها متقدمون — نظام حماية البيانات مفعل' : 'Upcoming Event with Applicants — Data Protection Active')}
-                                                </h3>
-                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-800 dark:text-amber-300 font-bold text-xs">
-                                                    <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-                                                    {isAr ? `${applicantsCount} متقدم مسجل حالياً` : `${applicantsCount} Registered Applicants`}
-                                                </span>
-                                            </div>
-                                            <p className="text-xs text-on-surface-variant leading-relaxed">
-                                                {isLive
-                                                    ? (isAr
-                                                        ? 'لحماية سجلات المتسابقين، تم قفل حقول (اسم الفرصة، التصنيف، نوع المشاركة، حجم الفريق، وتاريخ البدء). ويُسمح فقط بتمديد تاريخ الانتهاء (وليس تقصيره) وتعديل الوصف والشروط والجوائز بحرية لضمان حقوق المشاركين.'
-                                                        : 'To safeguard applicant records, core fields (Title, Category, Participation Type, Team Boundaries, and Start Date) are locked. End date can only be extended (not shortened) to ensure participants rights.')
-                                                    : (isAr
-                                                        ? 'لحماية من سجّلوا مسبقاً، تم قفل حقول (اسم الفرصة، التصنيف، نوع المشاركة، وحجم الفريق). يمكنك تعديل تاريخ البدء لأن الفعالية لم تبدأ بعد، ويُسمح فقط بتمديد تاريخ الانتهاء.'
-                                                        : 'To protect those who already registered, core fields (Title, Category, Participation Type, Team Boundaries) are locked. The start date stays editable since the event has not started; the end date can only be extended.')}
-                                            </p>
-                                        </div>
-                                    </div>
-                                )}
-
-                                {/* 4. كرت تنبيه للفعاليات المرفوضة من الأدمن (Rejected with Reason) */}
+                                {/* كرت تنبيه للفعاليات المرفوضة من الأدمن (Rejected with Reason) */}
                                 {isRejected && (
                                     <div className="rounded-2xl border-2 border-red-500/40 bg-red-500/10 dark:bg-red-500/[0.08] p-4 md:p-5 flex items-start gap-3.5 shadow-sm animate-[fadeIn_0.25s_ease-out]">
                                         <div className="w-10 h-10 rounded-xl bg-red-500/20 text-red-600 dark:text-red-400 flex items-center justify-center flex-shrink-0">
                                             <span className="material-symbols-outlined text-[22px]">cancel</span>
                                         </div>
                                         <div className="space-y-1.5 flex-1 min-w-0">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                                <h3 className="font-bold text-red-800 dark:text-red-300 text-sm md:text-base">
-                                                    {isAr ? 'تم رفض اعتماد الفعالية من إدارة المنصة' : 'Event Submission Rejected by Admins'}
-                                                </h3>
-                                                <span className="px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-800 dark:text-red-300 font-bold text-xs">
-                                                    {isAr ? 'مرفوض' : 'Rejected'}
-                                                </span>
-                                            </div>
+                                            <h3 className="font-bold text-red-800 dark:text-red-300 text-sm md:text-base">
+                                                {isAr ? 'تم رفض اعتماد الفعالية من إدارة المنصة' : 'Event Submission Rejected by Admins'}
+                                            </h3>
                                             <p className="text-xs text-red-700 dark:text-red-300 leading-relaxed font-semibold">
                                                 <span className="font-bold">{isAr ? 'سبب الرفض: ' : 'Reason for rejection: '}</span>
                                                 {isAr 
@@ -1169,18 +1173,16 @@ export default function OrgCreateEvent() {
 
                                 {/* Event Title */}
                                 <div className="form-group">
-                                    <div className="flex items-center justify-between mb-1">
+                                    <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                         <label className="form-label mb-0 flex items-center gap-1.5" htmlFor="ev-title">
                                             <span>{isAr ? 'عنوان الفعالية / الفرصة' : 'Opportunity Title'}</span>
                                             <span className="text-[#FF4D2E]">*</span>
                                         </label>
 
                                         {isFieldLocked('title') && (
-                                            <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
-                                                isEnded ? 'bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/30' : 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                                            }`}>
-                                                <span className="material-symbols-outlined text-[14px]">lock</span>
-                                                {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل لوجود متقدمين' : 'Locked (has applicants)')}
+                                            <span className="lock-badge">
+                                                <span className="material-symbols-outlined">lock</span>
+                                                {isAr ? 'مقفل' : 'Locked'}
                                             </span>
                                         )}
                                     </div>
@@ -1189,7 +1191,7 @@ export default function OrgCreateEvent() {
                                         <input
                                             className={`form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 transition-all ${
                                                 isFieldLocked('title')
-                                                    ? '!bg-surface-container/60 !border-dashed !border-outline-variant/80 cursor-not-allowed opacity-80 !text-on-surface-variant select-none !px-10'
+                                                    ? 'select-none'
                                                     : ''
                                             }`}
                                             id="ev-title"
@@ -1202,35 +1204,21 @@ export default function OrgCreateEvent() {
                                             placeholder={isAr ? 'مثال: هاكاثون الابتكار العالمي للذكاء الاصطناعي' : 'e.g. Global AI Innovation Challenge'}
                                             required
                                         />
-                                        {isFieldLocked('title') && (
-                                            <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-amber-600 dark:text-amber-400 text-[18px] pointer-events-none end-3">
-                                                lock
-                                            </span>
-                                        )}
                                     </div>
-
-                                    {hasApplicantLocks && (
-                                        <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1 mt-1 font-medium">
-                                            <span className="material-symbols-outlined text-[14px]">info</span>
-                                            {isAr
-                                                ? `لا يمكن تعديل اسم الفرصة لوجود متقدمين مسجلين بالفعل (${applicantsCount} متقدم).`
-                                                : `Opportunity title cannot be modified because applicants have already registered (${applicantsCount} applicants).`}
-                                        </p>
-                                    )}
                                 </div>
 
                                 {/* Category & Location & Capacity */}
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                                     {/* Category Selector */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-type">
                                                 {isAr ? 'تصنيف الفعالية' : 'Category'} <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                             {isFieldLocked('category') && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقيد' : 'Locked')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </div>
@@ -1261,14 +1249,16 @@ export default function OrgCreateEvent() {
                                                         {isAr ? currentCatMeta.labelAr : currentCatMeta.labelEn}
                                                     </span>
                                                 </div>
-                                                <span className={`material-symbols-outlined chevron-icon transition-transform duration-200 ${catOpen ? 'rotate-180' : ''}`}>
-                                                    {isFieldLocked('category') ? 'lock' : 'expand_more'}
-                                                </span>
+                                                {!isFieldLocked('category') && (
+                                                    <span className={`material-symbols-outlined chevron-icon transition-transform duration-200 ${catOpen ? 'rotate-180' : ''}`}>
+                                                        expand_more
+                                                    </span>
+                                                )}
                                             </button>
 
                                             {!isFieldLocked('category') && (
                                                 <div
-                                                    className="org-cat-panel bg-surface dark:bg-[#16181c] border border-outline-variant/60 shadow-xl rounded-xl p-1 z-50"
+                                                    className="org-cat-panel bg-[var(--surface)] border border-outline-variant/60 shadow-xl rounded-xl p-1 z-50"
                                                     id="org-category-panel"
                                                     hidden={!catOpen}
                                                     role="listbox"
@@ -1306,11 +1296,13 @@ export default function OrgCreateEvent() {
 
                                     {/* Location */}
                                     <div className="form-group">
-                                        <label className="form-label" htmlFor="ev-location">
-                                            {isAr ? 'الموقع أو رابط المنصة' : 'Location / Virtual URL'}
-                                        </label>
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
+                                            <label className="form-label mb-0" htmlFor="ev-location">
+                                                {isAr ? 'الموقع أو رابط المنصة' : 'Location / Virtual URL'}
+                                            </label>
+                                        </div>
                                         <input
-                                            className="form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20"
+                                            className="form-input h-12 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20"
                                             id="ev-location"
                                             name="location"
                                             type="text"
@@ -1324,23 +1316,23 @@ export default function OrgCreateEvent() {
 
                                     {/* الكابستي (عدد المقاعد) */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-capacity">
                                                 {isAr ? 'الكابستي (عدد المقاعد)' : 'Capacity (Seats)'} <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                             {isFieldLocked('capacity') && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </div>
                                         <div className="relative">
                                             <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none left-3 rtl:left-auto rtl:right-3">
-                                                {isFieldLocked('capacity') ? 'lock' : 'event_seat'}
+                                                event_seat
                                             </span>
                                             <input
-                                                className={`form-input !pl-11 rtl:!pr-11 rtl:!pl-4 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
+                                                className={`form-input h-12 !pl-11 rtl:!pr-11 rtl:!pl-4 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
                                                     isFieldLocked('capacity') ? '!bg-surface-container/60 cursor-not-allowed opacity-80' : ''
                                                 }`}
                                                 id="ev-capacity"
@@ -1356,7 +1348,7 @@ export default function OrgCreateEvent() {
                                             />
                                         </div>
                                         {hasApplicantLocks && !isFieldLocked('capacity') && (
-                                            <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
+                                            <p className="field-hint">
                                                 <span className="material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400">info</span>
                                                 {isAr
                                                     ? `لا يمكن أن تقل الكابستي عن عدد المتقدمين المسجلين حالياً (${applicantsCount}).`
@@ -1367,18 +1359,27 @@ export default function OrgCreateEvent() {
                                 </div>
 
                                 {/* Dates */}
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                                <div className="flex flex-col gap-5">
+                                <div className="date-group">
+                                    <div className="date-group__head">
+                                        <span className="material-symbols-outlined date-group__icon">event</span>
+                                        <div>
+                                            <p className="date-group__title">{isAr ? 'مواعيد الفعالية' : 'Event Schedule'}</p>
+                                            <p className="date-group__desc">{isAr ? 'متى تبدأ الفعالية ومتى تنتهي' : 'When the event starts and ends'}</p>
+                                        </div>
+                                    </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {/* تاريخ البدء */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0 flex items-center gap-1.5" htmlFor="ev-start">
                                                 <span>{isAr ? 'تاريخ البدء' : 'Start Date'}</span>
                                                 <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                             {isFieldLocked('startDate') && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </div>
@@ -1387,7 +1388,7 @@ export default function OrgCreateEvent() {
                                             <input
                                                 className={`form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
                                                     isFieldLocked('startDate')
-                                                        ? '!bg-surface-container/60 !border-dashed cursor-not-allowed opacity-80 select-none !px-10'
+                                                        ? 'select-none'
                                                         : ''
                                                 }`}
                                                 id="ev-start"
@@ -1399,37 +1400,24 @@ export default function OrgCreateEvent() {
                                                 onChange={e => handleInputChange('startDate', e.target.value)}
                                                 required
                                             />
-                                            {isFieldLocked('startDate') && (
-                                                <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-amber-600 dark:text-amber-400 text-[18px] pointer-events-none end-3">
-                                                    lock
-                                                </span>
-                                            )}
                                         </div>
-
-                                        {isLiveWithApplicants && (
-                                            <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1 mt-1 font-medium">
-                                                <span className="material-symbols-outlined text-[14px]">lock</span>
-                                                {isAr
-                                                    ? 'لا يمكن تعديل تاريخ البدء لأن الفعالية انطلقت ومباشرة بالفعل ويوجد متقدمون مسجلون.'
-                                                    : 'Start date is locked because the live event has already started.'}
-                                            </p>
-                                        )}
                                     </div>
 
                                     {/* تاريخ الانتهاء */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0 flex items-center gap-1.5" htmlFor="ev-end">
                                                 <span>{isAr ? 'تاريخ الانتهاء' : 'End Date'}</span>
                                                 <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                             {isEnded ? (
-                                                <span className="text-xs text-slate-500 font-semibold bg-slate-500/10 px-2 py-0.5 rounded">
-                                                    {isAr ? 'للقراءة فقط' : 'Read Only'}
+                                                <span className="lock-badge">
+                                                    <span className="material-symbols-outlined text-[12px]">lock</span>
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             ) : hasApplicantLocks ? (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                                                    <span className="material-symbols-outlined text-[12px]">update</span>
+                                                <span className="lock-badge is-extend">
+                                                    <span className="material-symbols-outlined">update</span>
                                                     {isAr ? 'مسموح بالتمديد فقط' : 'Extending only'}
                                                 </span>
                                             ) : null}
@@ -1456,7 +1444,7 @@ export default function OrgCreateEvent() {
                                                 {endDateError}
                                             </p>
                                         ) : hasApplicantLocks && originalEndDate ? (
-                                            <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
+                                            <p className="field-hint">
                                                 <span className="material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400">info</span>
                                                 {isAr
                                                     ? `الموعد الأصلي: ${originalEndDate} — يمكنك تمديد الموعد النهائي لمنح المتسابقين وقتاً إضافياً، ويُمنع تقصيره.`
@@ -1464,17 +1452,28 @@ export default function OrgCreateEvent() {
                                             </p>
                                         ) : null}
                                     </div>
+                                </div>
+                                </div>
 
+                                <div className="date-group">
+                                    <div className="date-group__head">
+                                        <span className="material-symbols-outlined date-group__icon">how_to_reg</span>
+                                        <div>
+                                            <p className="date-group__title">{isAr ? 'فترة التسجيل' : 'Registration Window'}</p>
+                                            <p className="date-group__desc">{isAr ? 'متى يُفتح باب التسجيل للمشاركين ومتى يُغلق' : 'When participants can start and stop registering'}</p>
+                                        </div>
+                                    </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     {/* موعد بدء التسجيل */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-registration-start">
-                                                {isAr ? 'موعد بدء التسجيل' : 'Registration Opening Date'}
+                                                {isAr ? 'موعد بدء التسجيل' : 'Registration Opening Date'} <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                             {isFieldLocked('registrationStartDate') && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </div>
@@ -1491,24 +1490,26 @@ export default function OrgCreateEvent() {
                                             value={formData.registrationStartDate}
                                             onChange={e => handleInputChange('registrationStartDate', e.target.value)}
                                         />
-                                        <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
-                                            <span className="material-symbols-outlined text-[14px]">info</span>
-                                            {isAr
-                                                ? 'اختياري — الفعالية تظهر وتُعلن فور الموافقة، لكن زر التسجيل يبقى مقفلاً حتى هذا التاريخ.'
-                                                : 'Optional — the event shows up and is announced as soon as it\'s approved, but registration stays locked until this date.'}
-                                        </p>
+                                        {!isFieldLocked('registrationStartDate') && (
+                                            <p className="field-hint">
+                                                <span className="material-symbols-outlined text-[14px]">info</span>
+                                                {isAr
+                                                    ? 'إجباري — يحدد متى يفتح زر التسجيل رسمياً للطلاب قبل انطلاق الفعالية.'
+                                                    : 'Required — Specifies the official date when registrations open for participants.'}
+                                            </p>
+                                        )}
                                     </div>
 
                                     {/* تاريخ إغلاق التسجيل */}
                                     <div className="form-group">
-                                        <div className="flex items-center justify-between mb-1">
+                                        <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-registration-end">
                                                 {isAr ? 'تاريخ إغلاق التسجيل' : 'Registration Closing Date'}
                                             </label>
                                             {isFieldLocked('registrationEndDate') && (
-                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </div>
@@ -1526,13 +1527,17 @@ export default function OrgCreateEvent() {
                                             value={formData.registrationEndDate}
                                             onChange={e => handleInputChange('registrationEndDate', e.target.value)}
                                         />
-                                        <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
-                                            <span className="material-symbols-outlined text-[14px]">info</span>
-                                            {isAr
-                                                ? 'اختياري — يجب أن يكون قبل تاريخ بدء الفعالية، وإن لم تُحدَّد يُقفل التسجيل تلقائياً مع بداية الفعالية.'
-                                                : 'Optional — must be before the event start date; closes automatically at event start if left empty.'}
-                                        </p>
+                                        {!isFieldLocked('registrationEndDate') && (
+                                            <p className="field-hint">
+                                                <span className="material-symbols-outlined text-[14px]">info</span>
+                                                {isAr
+                                                    ? 'اختياري — يجب أن يكون قبل تاريخ بدء الفعالية، وإن لم تُحدَّد يُقفل التسجيل تلقائياً مع بداية الفعالية.'
+                                                    : 'Optional — must be before the event start date; closes automatically at event start if left empty.'}
+                                            </p>
+                                        )}
                                     </div>
+                                </div>
+                                </div>
                                 </div>
 
                                 {/* Description */}
@@ -1583,14 +1588,8 @@ export default function OrgCreateEvent() {
                                     <div className="flex flex-col gap-6">
                                         {/* حقل الجائزة */}
                                         <div className="form-group">
-                                            <label className="form-label flex items-center justify-between" htmlFor="ev-prize">
-                                                <span className="flex items-center gap-1.5 font-semibold text-sm">
-                                                    <span className="material-symbols-outlined text-[#FF4D2E] text-[18px]">military_tech</span>
-                                                    {isAr ? 'الجوائز والمكافآت' : 'Prize / Scholarship'}
-                                                </span>
-                                                <span className="text-xs text-on-surface-variant font-normal bg-surface-container px-2 py-0.5 rounded-full border border-outline-variant/40">
-                                                    {isAr ? 'اختياري' : 'Optional'}
-                                                </span>
+                                            <label className="form-label" htmlFor="ev-prize">
+                                                {isAr ? 'الجوائز والمكافآت' : 'Prize / Scholarship'}
                                             </label>
                                             <input
                                                 className={`form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
@@ -1608,54 +1607,28 @@ export default function OrgCreateEvent() {
                                         </div>
 
                                         {/* كرت إعدادات نوع المشاركة */}
-                                        <div className="rounded-2xl border-2 border-[#FF4D2E]/30 bg-[#FF4D2E]/[0.03] dark:bg-[#FF4D2E]/[0.05] p-5 md:p-6 space-y-6 transition-all duration-300">
-                                            <div className="flex items-center justify-between pb-3 border-b border-[#FF4D2E]/20">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-8 h-8 rounded-lg bg-[#FF4D2E]/10 text-[#FF4D2E] flex items-center justify-center">
-                                                        <span className="material-symbols-outlined text-[20px]">how_to_reg</span>
-                                                    </div>
+                                        <div className="form-panel p-5 md:p-6 space-y-6 transition-all duration-300">
+                                            <div className="date-group__head justify-between">
+                                                <div className="flex items-center gap-[10px]">
+                                                    <span className="material-symbols-outlined date-group__icon">how_to_reg</span>
                                                     <div>
-                                                        <h3 className="font-bold text-sm text-on-surface">
-                                                            {isAr ? 'إعدادات نوع المشاركة' : 'Participation Settings'}
-                                                        </h3>
-                                                        <p className="text-[11px] text-on-surface-variant">
-                                                            {isAr ? 'حدد كيفية تسجيل المتنافسين (فردي / فريق / كلاهما)' : 'Configure how competitors register for this challenge'}
-                                                        </p>
+                                                        <p className="date-group__title">{isAr ? 'إعدادات المشاركة' : 'Participation Settings'}</p>
+                                                        <p className="date-group__desc">{isAr ? 'حدد كيفية تسجيل المتنافسين (فردي / فريق / كلاهما)' : 'Configure how competitors register for this challenge'}</p>
                                                     </div>
                                                 </div>
-
-                                                <div className="flex items-center gap-2">
-                                                    {isFieldLocked('participationType') && (
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                                                            <span className="material-symbols-outlined text-[13px]">lock</span>
-                                                            {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل لوجود متقدمين' : 'Locked (has applicants)')}
-                                                        </span>
-                                                    )}
-                                                    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FF4D2E] text-white uppercase tracking-wider">
-                                                        {isAr ? 'مسابقات فقط' : 'Competition'}
+                                                {isFieldLocked('participationType') && (
+                                                    <span className="lock-badge">
+                                                        <span className="material-symbols-outlined">lock</span>
+                                                        {isAr ? 'مقفل' : 'Locked'}
                                                     </span>
-                                                </div>
+                                                )}
                                             </div>
 
                                             {/* اختيار نوع المشاركة */}
                                             <div className="form-group space-y-2">
-                                                <div className="flex items-center justify-between">
-                                                    <label className="form-label flex items-center gap-1.5 font-semibold text-sm">
-                                                        <span className="material-symbols-outlined text-[#FF4D2E] text-[18px]">how_to_reg</span>
-                                                        {isAr ? 'نوع المشاركة' : 'Participation Type'} <span className="text-[#FF4D2E]">*</span>
-                                                    </label>
-                                                    <span className="text-xs font-mono font-bold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded">
-                                                        {isAr 
-                                                            ? (formData.participationType === 'Solo Only' ? 'مشاركة فردية' : formData.participationType === 'Team Only' ? 'مشاركة فرق' : 'فردي وفريق')
-                                                            : formData.participationType}
-                                                    </span>
-                                                </div>
-
-                                                <p className="text-xs text-on-surface-variant leading-relaxed">
-                                                    {isAr
-                                                        ? 'طريقة انضمام المتنافسين إلى المسابقة (فردياً فقط، كفريق فقط، أو السماح بكلا الخيارين).'
-                                                        : 'Determine whether participants must compete individually, in teams, or if both options are welcome.'}
-                                                </p>
+                                                <label className="form-label">
+                                                    {isAr ? 'نوع المشاركة' : 'Participation Type'} <span className="text-[#FF4D2E]">*</span>
+                                                </label>
 
                                                 {/* بطاقات الخيارات الثلاثة */}
                                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
@@ -1676,7 +1649,7 @@ export default function OrgCreateEvent() {
                                                                             : 'border-outline-variant/40 bg-surface-container/40 opacity-40 cursor-not-allowed'
                                                                         : isSelected
                                                                         ? 'border-[#FF4D2E] bg-[#FF4D2E]/10 dark:bg-[#FF4D2E]/15 shadow-sm ring-2 ring-[#FF4D2E]/30 cursor-pointer'
-                                                                        : 'border-outline-variant/60 bg-surface dark:bg-[#16181c] hover:border-[#FF4D2E]/50 hover:bg-surface-container cursor-pointer'
+                                                                        : 'border-outline-variant/60 bg-[var(--surface)] hover:border-[#FF4D2E]/50 hover:bg-surface-container cursor-pointer'
                                                                 }`}
                                                             >
                                                                 <div className="flex items-center justify-between w-full mb-2">
@@ -1710,39 +1683,25 @@ export default function OrgCreateEvent() {
                                                         )
                                                     })}
                                                 </div>
-
-                                                {hasApplicantLocks && isComp && (
-                                                    <p className="text-[11px] text-amber-700 dark:text-amber-400 flex items-center gap-1 mt-2 font-medium">
-                                                        <span className="material-symbols-outlined text-[14px]">lock</span>
-                                                        {isAr
-                                                            ? `لا يمكن تغيير نوع المشاركة لوجود فرق ومتسابقين مسجلين بالفعل (${applicantsCount} متقدم).`
-                                                            : `Participation type is locked because contenders have already registered (${applicantsCount} applicants).`}
-                                                    </p>
-                                                )}
                                             </div>
 
                                             {/* حقول حجم الفريق */}
                                             {(formData.participationType === 'Team Only' || formData.participationType === 'Both / Solo & Team') && (
-                                                <div className="rounded-xl border border-outline-variant/50 bg-surface dark:bg-[#16181c] p-4 md:p-5 space-y-4 animate-[fadeIn_0.25s_ease-out]">
+                                                <div className="rounded-xl border border-outline-variant/50 bg-[var(--surface)] p-4 md:p-5 space-y-4 animate-[fadeIn_0.25s_ease-out]">
                                                     <div className="flex items-center justify-between">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="material-symbols-outlined text-[#FF4D2E] text-[20px]">group</span>
-                                                            <div>
-                                                                <h4 className="font-bold text-xs uppercase tracking-wider text-on-surface">
-                                                                    {isAr ? 'تحديد سعة وحجم الفريق' : 'Team Size Boundaries'}
-                                                                </h4>
-                                                                <p className="text-[11px] text-on-surface-variant">
-                                                                    {isAr
-                                                                        ? 'الحد الأدنى والأقصى المسموح به لأعضاء كل فريق مسجل'
-                                                                        : 'Define the allowed participant count range per registered team'}
-                                                                </p>
-                                                            </div>
+                                                        <div>
+                                                            <p className="date-group__title">{isAr ? 'حجم الفريق' : 'Team Size'}</p>
+                                                            <p className="date-group__desc">
+                                                                {isAr
+                                                                    ? 'الحد الأدنى والأقصى لأعضاء كل فريق مسجل'
+                                                                    : 'Minimum and maximum members per registered team'}
+                                                            </p>
                                                         </div>
 
                                                         {isFieldLocked('minTeamSize') && (
-                                                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
-                                                                <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                                {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقيد' : 'Locked')}
+                                                            <span className="lock-badge">
+                                                                <span className="material-symbols-outlined">lock</span>
+                                                                {isAr ? 'مقفل' : 'Locked'}
                                                             </span>
                                                         )}
                                                     </div>
@@ -1750,17 +1709,17 @@ export default function OrgCreateEvent() {
                                                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                                         {/* الحد الأدنى لأعضاء الفريق */}
                                                         <div className="form-group">
-                                                            <label className="form-label text-xs" htmlFor="ev-minTeamSize">
+                                                            <label className="form-label" htmlFor="ev-minTeamSize">
                                                                 {isAr ? 'الحد الأدنى لأعضاء الفريق' : 'Minimum Team Members'} <span className="text-[#FF4D2E]">*</span>
                                                             </label>
                                                             <div className="relative">
                                                                 <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none left-3 rtl:left-auto rtl:right-3">
-                                                                    {isFieldLocked('minTeamSize') ? 'lock' : 'group'}
+                                                                    group
                                                                 </span>
                                                                 <input
                                                                     className={`form-input !pl-11 rtl:!pr-11 rtl:!pl-4 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
                                                                         isFieldLocked('minTeamSize')
-                                                                            ? '!bg-surface-container/60 !border-dashed cursor-not-allowed opacity-80 select-none !px-10'
+                                                                            ? 'select-none'
                                                                             : ''
                                                                     }`}
                                                                     id="ev-minTeamSize"
@@ -1782,17 +1741,17 @@ export default function OrgCreateEvent() {
 
                                                         {/* الحد الأقصى لأعضاء الفريق */}
                                                         <div className="form-group">
-                                                            <label className="form-label text-xs" htmlFor="ev-maxTeamSize">
+                                                            <label className="form-label" htmlFor="ev-maxTeamSize">
                                                                 {isAr ? 'الحد الأقصى لأعضاء الفريق' : 'Maximum Team Members'} <span className="text-[#FF4D2E]">*</span>
                                                             </label>
                                                             <div className="relative">
                                                                 <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 text-on-surface-variant text-[18px] pointer-events-none left-3 rtl:left-auto rtl:right-3">
-                                                                    {isFieldLocked('maxTeamSize') ? 'lock' : 'person_add'}
+                                                                    person_add
                                                                 </span>
                                                                 <input
                                                                     className={`form-input !pl-11 rtl:!pr-11 rtl:!pl-4 focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
                                                                         isFieldLocked('maxTeamSize')
-                                                                            ? '!bg-surface-container/60 !border-dashed cursor-not-allowed opacity-80 select-none !px-10'
+                                                                            ? 'select-none'
                                                                             : ''
                                                                     }`}
                                                                     id="ev-maxTeamSize"
@@ -1813,34 +1772,14 @@ export default function OrgCreateEvent() {
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-start gap-2 text-[11px] text-on-surface-variant bg-surface-container/60 p-2.5 rounded-lg border border-outline-variant/30">
-                                                        <span className="material-symbols-outlined text-[16px] text-[#FF4D2E] flex-shrink-0 mt-0.5">info</span>
-                                                        <div className="space-y-0.5">
-                                                            <span>
-                                                                {isAr
-                                                                    ? (formData.minTeamSize && formData.maxTeamSize
-                                                                        ? `سعة الفريق المسجل: من ${formData.minTeamSize} إلى ${formData.maxTeamSize} أعضاء.`
-                                                                        : 'حدد سعة الفريق المسموح بها لكل فريق مسجل.')
-                                                                    : (formData.minTeamSize && formData.maxTeamSize
-                                                                        ? `Registered team capacity: ${formData.minTeamSize} to ${formData.maxTeamSize} members.`
-                                                                        : 'Define the allowed participant count per registered team.')}
-                                                            </span>
-                                                            {hasApplicantLocks && (
-                                                                <p className="text-[10px] text-amber-700 dark:text-amber-400 font-bold">
-                                                                    {isAr
-                                                                        ? '🔒 حدود حجم الفريق معطلة ومحمية لمنع حدوث أي تعارض مع الفرق التي سجلت مسبقاً.'
-                                                                        : '🔒 Team boundaries are locked to prevent conflicts with teams already registered.'}
-                                                                </p>
-                                                            )}
-                                                            {formData.participationType === 'Both / Solo & Team' && !hasApplicantLocks && (
-                                                                <p className="text-[10px] text-on-surface-variant/80">
-                                                                    {isAr
-                                                                        ? '💡 التسجيل الفردي متاح تلقائياً، وهذا النطاق يحدد حجم الفرق المسجلة فقط.'
-                                                                        : '💡 Solo participation is allowed automatically; this range applies to teams only.'}
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    </div>
+                                                    {formData.participationType === 'Both / Solo & Team' && !hasApplicantLocks && (
+                                                        <p className="field-hint">
+                                                            <span className="material-symbols-outlined">info</span>
+                                                            {isAr
+                                                                ? 'التسجيل الفردي متاح تلقائياً، وهذا النطاق يحدد حجم الفرق فقط.'
+                                                                : 'Solo participation is allowed automatically; this range applies to teams only.'}
+                                                        </p>
+                                                    )}
                                                 </div>
                                             )}
 
@@ -1868,15 +1807,16 @@ export default function OrgCreateEvent() {
 
                                 {/* Cover Image Upload */}
                                 <div className="form-group">
-                                    <div className="flex items-center justify-between mb-1">
+                                    <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                         <label className="form-label mb-0" htmlFor="ev-cover">
                                             {isAr ? 'صورة الغلاف' : 'Cover Image'}
                                         </label>
-                                        <span className={`text-xs font-semibold px-2 py-0.5 rounded ${
-                                            isEnded ? 'text-slate-500 bg-slate-500/10' : 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10'
-                                        }`}>
-                                            {isEnded ? (isAr ? 'للعرض فقط' : 'Read Only') : (isAr ? 'مسموح بتعديله' : 'Freely editable')}
-                                        </span>
+                                        {isEnded ? (
+                                            <span className="lock-badge">
+                                                <span className="material-symbols-outlined text-[12px]">lock</span>
+                                                {isAr ? 'مقفل' : 'Locked'}
+                                            </span>
+                                        ) : null}
                                     </div>
                                     <label className={`upload-dropzone ${isEnded ? 'cursor-not-allowed opacity-80' : 'hover:border-[#FF4D2E]'}`} htmlFor="ev-cover">
                                         <span className="upload-dropzone__icon !text-[#FF4D2E] !bg-[#FF4D2E]/10">
@@ -1930,9 +1870,9 @@ export default function OrgCreateEvent() {
                                         <dt className="review-label flex items-center justify-between">
                                             <span>{isAr ? 'عنوان الفعالية' : 'Event Title'}</span>
                                             {isFieldLocked('title') && (
-                                                <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
+                                                <span className="lock-badge">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
+                                                    {isAr ? 'مقفل' : 'Locked'}
                                                 </span>
                                             )}
                                         </dt>
@@ -1962,9 +1902,24 @@ export default function OrgCreateEvent() {
 
                                     {/* Schedule */}
                                     <div className="review-card">
-                                        <dt className="review-label">{isAr ? 'الفترة الزمنية' : 'Schedule'}</dt>
-                                        <dd className="review-value font-mono text-xs">
-                                            {reviewData.startDate} → {reviewData.endDate}
+                                        <dt className="review-label">{isAr ? 'مواعيد الفعالية' : 'Event Schedule'}</dt>
+                                        <dd className="review-value">
+                                            <span dir="ltr">{reviewData.startDate} → {reviewData.endDate}</span>
+                                        </dd>
+                                    </div>
+
+                                    {/* Registration window */}
+                                    <div className="review-card">
+                                        <dt className="review-label">{isAr ? 'فترة التسجيل' : 'Registration Window'}</dt>
+                                        <dd className="review-value">
+                                            {reviewData.registrationEndDate ? (
+                                                <span dir="ltr">{reviewData.registrationStartDate || '—'} → {reviewData.registrationEndDate}</span>
+                                            ) : (
+                                                <>
+                                                    <span dir="ltr">{reviewData.registrationStartDate || '—'}</span>
+                                                    {isAr ? ' ← حتى بدء الفعالية' : ' → until event start'}
+                                                </>
+                                            )}
                                         </dd>
                                     </div>
 
@@ -1979,13 +1934,13 @@ export default function OrgCreateEvent() {
                                     {/* Competition-specific details in Review */}
                                     {isComp && (
                                         <>
-                                            <div className="review-card border-[#FF4D2E]/30 bg-[#FF4D2E]/[0.02]">
-                                                <dt className="review-label text-[#FF4D2E] flex items-center justify-between">
+                                            <div className="review-card">
+                                                <dt className="review-label flex items-center justify-between">
                                                     <span>{isAr ? 'نوع المشاركة' : 'Participation Type'}</span>
                                                     {isFieldLocked('participationType') && (
-                                                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
+                                                        <span className="lock-badge">
                                                             <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                            {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
+                                                            {isAr ? 'مقفل' : 'Locked'}
                                                         </span>
                                                     )}
                                                 </dt>
@@ -2002,13 +1957,13 @@ export default function OrgCreateEvent() {
                                             </div>
 
                                             {reviewData.participationType !== 'Solo Only' ? (
-                                                <div className="review-card border-[#FF4D2E]/30 bg-[#FF4D2E]/[0.02]">
-                                                    <dt className="review-label text-[#FF4D2E] flex items-center justify-between">
+                                                <div className="review-card">
+                                                    <dt className="review-label flex items-center justify-between">
                                                         <span>{isAr ? 'سعة الفريق' : 'Team Size Boundaries'}</span>
                                                         {isFieldLocked('minTeamSize') && (
-                                                            <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
+                                                            <span className="lock-badge">
                                                                 <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                                {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
+                                                                {isAr ? 'مقفل' : 'Locked'}
                                                             </span>
                                                         )}
                                                     </dt>
@@ -2024,9 +1979,9 @@ export default function OrgCreateEvent() {
                                                     </dd>
                                                 </div>
                                             ) : (
-                                                <div className="review-card border-amber-500/30 bg-amber-500/5">
-                                                    <dt className="review-label text-amber-600 dark:text-amber-400">{isAr ? 'حجم الفريق' : 'Team Size'}</dt>
-                                                    <dd className="review-value text-xs text-on-surface-variant font-medium">
+                                                <div className="review-card">
+                                                    <dt className="review-label">{isAr ? 'حجم الفريق' : 'Team Size'}</dt>
+                                                    <dd className="review-value">
                                                         {isAr ? 'مشاركة فردية (بدون فرق)' : 'Individual only (No teams)'}
                                                     </dd>
                                                 </div>
@@ -2034,7 +1989,7 @@ export default function OrgCreateEvent() {
 
                                             <div className="review-card col-span-1 md:col-span-2">
                                                 <dt className="review-label">{isAr ? 'الجوائز والمكافآت' : 'Prize / Scholarship'}</dt>
-                                                <dd className="review-value font-medium text-emerald-600 dark:text-emerald-400">
+                                                <dd className="review-value">
                                                     {reviewData.prize || (isAr ? 'لا توجد جوائز محددة' : 'Not specified')}
                                                 </dd>
                                             </div>

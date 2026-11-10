@@ -2,6 +2,8 @@
    Built strictly using EVENTIFY theme tokens (DESIGN.md). */
 
 /* ===== Layout & Containers ===== */
+/* Single column on purpose: the form's direct children are the step sections
+   and the action bar, so a multi-column grid would split them side by side. */
 .wizard-form-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -11,6 +13,135 @@
     display: flex;
     flex-direction: column;
     gap: 24px;
+}
+
+/* The visitor stylesheet re-tints --surface navy in dark mode but leaves
+   --surface-2 charcoal, so panels derive their tint from --surface instead. */
+html.dark .wizard-form-card {
+    --panel-bg: color-mix(in srgb, var(--surface) 94%, #ffffff);
+}
+
+/* visitor.css draws a divider on every `section + section`; the wizard steps
+   are sibling sections, so that rule leaks a stray line above steps 2 and 3. */
+.wizard-form-card > section {
+    border-top: 0;
+}
+
+/* ===== Locked fields: one badge, one field style ===== */
+.lock-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(217, 119, 6, 0.3);
+    background: rgba(245, 158, 11, 0.1);
+    color: #b45309;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+html.dark .lock-badge {
+    color: #fbbf24;
+    border-color: rgba(251, 191, 36, 0.3);
+    background: rgba(251, 191, 36, 0.1);
+}
+
+.lock-badge.is-extend {
+    color: #047857;
+    border-color: rgba(5, 150, 105, 0.3);
+    background: rgba(16, 185, 129, 0.1);
+}
+
+html.dark .lock-badge.is-extend {
+    color: #34d399;
+    border-color: rgba(52, 211, 153, 0.3);
+    background: rgba(52, 211, 153, 0.1);
+}
+
+.lock-badge .material-symbols-outlined {
+    font-size: 13px;
+    line-height: 1;
+}
+
+/* Unlayered + !important so it beats the per-field Tailwind utilities. */
+.wizard-form-card .form-input:disabled,
+.wizard-form-card .form-textarea:disabled,
+.wizard-form-card .org-cat-btn:disabled {
+    border-style: dashed !important;
+    background-color: color-mix(in srgb, var(--text) 4%, var(--surface)) !important;
+    color: var(--text-muted) !important;
+    cursor: not-allowed;
+    opacity: 1;
+}
+
+/* ===== Grouped panels (dates, participation settings) ===== */
+.date-group,
+.form-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--panel-bg, var(--surface-2));
+}
+
+.date-group {
+    padding: 18px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.date-group__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.date-group__icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+html.dark .date-group__icon {
+    background: rgba(255, 77, 46, 0.16);
+}
+
+.date-group__title {
+    font-family: var(--font-body);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.3;
+}
+
+.date-group__desc {
+    font-size: 12px;
+    color: var(--text-muted);
+    line-height: 1.4;
+}
+
+.field-hint {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+    margin-top: 4px;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+}
+
+.field-hint .material-symbols-outlined {
+    font-size: 14px;
+    line-height: 1.5;
+    flex-shrink: 0;
 }
 
 @media (max-width: 640px) {
@@ -296,7 +427,7 @@
     padding: 32px 24px;
     border: 2px dashed var(--border-strong);
     border-radius: var(--radius-lg);
-    background: var(--surface-2);
+    background: var(--panel-bg, var(--surface-2));
     cursor: pointer;
     text-align: center;
     transition: border-color var(--transition), background-color var(--transition);
@@ -304,7 +435,7 @@
 
 .upload-dropzone:hover {
     border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 3%, var(--surface-2));
+    background: color-mix(in srgb, var(--accent) 3%, var(--panel-bg, var(--surface-2)));
 }
 
 .upload-dropzone__icon {
@@ -364,7 +495,20 @@ html.dark .upload-dropzone__icon {
     line-height: 1.4;
 }
 
-/* ===== Step 3 Publish State ===== */
+
+/* ---- Badge for Locked Fields ---- */
+.locked-badge {
+    background: var(--surface-2);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 2px 6px;
+    border-radius: var(--radius-sm);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
 .publish-success-card {
     display: flex;
     flex-direction: column;
