@@ -126,7 +126,7 @@
                 { key: 'ev-total', label: 'Total Events', value: ev.total, hint: 'All time on the platform', change: chg(+9.7), icon: 'calendar_month' },
                 { key: 'ev-upcoming', label: 'Upcoming Events', value: round(83 * s + 11), hint: 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
                 { key: 'ev-active', label: 'Active Events', value: ev.active, hint: 'Running right now', change: chg(+1.9), icon: 'play_circle' },
-                { key: 'ev-done', label: 'Completed Events', value: ev.completed, hint: 'Closed and archived', change: chg(-4.6), icon: 'inventory_2' }
+                { key: 'ev-done', label: 'Completed Events', value: ev.completed, hint: 'Ended events', change: chg(-4.6), icon: 'task_alt' }
             ],
             registrations: [
                 { key: 'rg-total', label: 'Total Registrations', value: round(24310 * s + 2640), hint: 'Across competitions and events', change: chg(+11.2), icon: 'how_to_reg' },

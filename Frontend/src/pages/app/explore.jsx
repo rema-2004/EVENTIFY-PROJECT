@@ -6,6 +6,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { loadSavedIds, persistSavedIds } from './savedItems.js'
 import { loadAllOpportunities, getDisplayName, getDisplayMeta } from '../org/org-opportunities-data.js'
+import { resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus'
 
 // أيقونة وخلفية افتراضية للفرص الحقيقية (بدون صورة غلاف فعلية مرفوعة على خادم)
 const CATEGORY_CARD_META = {
@@ -51,6 +52,7 @@ function orgOpportunityToCard(opp, ar) {
         status: opp.status,
         startDate: opp.startDate,
         endDate: opp.endDate,
+        registrationStartDate: opp.registrationStartDate,
         registrationEndDate: opp.registrationEndDate,
         capacity: opp.capacity,
         applicantsCount: opp.applicantsCount ?? opp.applicants,
@@ -518,6 +520,39 @@ export default function Explore() {
                                     <p className="font-body-sm text-body-sm text-on-surface-variant">
                                         {card.sub}
                                     </p>
+
+                                    {/* Registration Status Indicator if closed */}
+                                    {card.status && resolveRegistrationStatus(card) === 'closed' && (() => {
+                                        const reason = resolveRegistrationClosedReason(card)
+                                        return (
+                                            <div className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
+                                                reason === 'not_open_yet'
+                                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
+                                                    : reason === 'full'
+                                                    ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20'
+                                                    : 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border border-slate-500/20'
+                                            }`}>
+                                                <span className="material-symbols-outlined text-[13px]">
+                                                    {reason === 'not_open_yet'
+                                                        ? 'hourglass_top'
+                                                        : reason === 'full'
+                                                        ? 'group_off'
+                                                        : 'event_busy'}
+                                                </span>
+                                                <span>
+                                                    {reason === 'not_open_yet'
+                                                        ? (ar ? 'لم يبدأ التسجيل بعد' : 'Not open yet')
+                                                        : reason === 'full'
+                                                        ? (ar ? 'اكتملت المقاعد' : 'Fully booked')
+                                                        : reason === 'event_started'
+                                                        ? (ar ? 'الفعالية بدأت' : 'In progress')
+                                                        : reason === 'event_ended'
+                                                        ? (ar ? 'فعالية منتهية' : 'Ended')
+                                                        : (ar ? 'انتهى موعد التسجيل' : 'Deadline passed')}
+                                                </span>
+                                            </div>
+                                        )
+                                    })()}
                                 </div>
                             </div>
                         </div>

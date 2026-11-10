@@ -351,6 +351,7 @@ export default function OrgOpportunities() {
                                             const rejectionText = isRtl && opp.rejectionReasonAr ? opp.rejectionReasonAr : opp.rejectionReason
                                             const isPulsing = pulseId === opp.id
                                             const isRegistrationClosed = opp.status === 'upcoming' && opp.registrationStatus === 'closed'
+                                            const isRegistrationNotOpenYet = isRegistrationClosed && opp.registrationClosedReason === 'not_open_yet'
 
                                             return (
                                                 <tr
@@ -394,10 +395,14 @@ export default function OrgOpportunities() {
                                                             {isRegistrationClosed && (
                                                                 <span
                                                                     className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full border border-amber-500/30"
-                                                                    title={isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                                                                    title={isRegistrationNotOpenYet
+                                                                        ? (isRtl ? `التسجيل يبدأ ${opp.registrationStartDate}` : `Registration opens ${opp.registrationStartDate}`)
+                                                                        : (isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed')}
                                                                 >
                                                                     <span className="material-symbols-outlined text-[12px]">event_busy</span>
-                                                                    {isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                                                                    {isRegistrationNotOpenYet
+                                                                        ? (isRtl ? `التسجيل يبدأ ${opp.registrationStartDate}` : `Registration opens ${opp.registrationStartDate}`)
+                                                                        : (isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed')}
                                                                 </span>
                                                             )}
                                                         </div>

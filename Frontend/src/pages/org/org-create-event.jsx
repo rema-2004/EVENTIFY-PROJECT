@@ -5,7 +5,7 @@ import { useOrgPageControls } from './useOrgPageControls.js'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast.js'
 import { readJSON, writeJSON, removeKeys } from '../../utils/storage'
-import { resolveOpportunityStatus, resolveRegistrationStatus } from '../../utils/opportunityStatus.js'
+import { resolveOpportunityStatus, resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus.js'
 import { ARABIC_TO_ENGLISH_TERMS as SHARED_ARABIC_TO_ENGLISH_TERMS, isGibberish, OPP_STORAGE_KEY, PUBLISHED_KEY, DRAFT_KEY, KNOWN_OPPORTUNITIES, resolveLocalizedText } from './org-opportunities-data.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
@@ -227,6 +227,7 @@ const INITIAL_EMPTY_FORM = {
     location: '',
     startDate: '',
     endDate: '',
+    registrationStartDate: '',
     registrationEndDate: '',
     capacity: '',
     description: '',
@@ -267,6 +268,8 @@ export default function OrgCreateEvent() {
     const isRejected = eventStatus === 'rejected' // مرفوض: تعديل متاح بحرية
     // ضمن "قادم" فقط: هل انتهت فترة التسجيل فعلياً (بالتاريخ أو باكتمال الكابستي)؟
     const isRegistrationClosed = isUpcoming && activeEditEvent && resolveRegistrationStatus(activeEditEvent) === 'closed'
+    // ليش بالضبط مقفول: لسا ما بلش (حسب موعد بدء التسجيل)، أو خلص (موعد إغلاق/كابستي) — نصوص مختلفة لكل سبب
+    const isRegistrationNotOpenYet = isRegistrationClosed && resolveRegistrationClosedReason(activeEditEvent) === 'not_open_yet'
 
     const applicantsCount = activeEditEvent ? (Number(activeEditEvent.applicantsCount ?? activeEditEvent.applicants) || 0) : 0
 
@@ -281,8 +284,8 @@ export default function OrgCreateEvent() {
         if (!isEditMode) return false // وضع الإنشاء: جميع الحقول قابلة للإدخال
         if (isPending || isRejected) return false // معلق أو مرفوض: غير منشورة ولا متقدمين، فالتعديل حر
 
-        // الفعالية مباشرة: فترة التسجيل انتهت حكماً، فلا داعي لتعديل الكابستي أو تاريخ إغلاق التسجيل
-        if (isLive && (fieldName === 'capacity' || fieldName === 'registrationEndDate')) {
+        // الفعالية مباشرة: فترة التسجيل انتهت حكماً، فلا داعي لتعديل الكابستي أو تواريخ فتح/إغلاق التسجيل
+        if (isLive && (fieldName === 'capacity' || fieldName === 'registrationStartDate' || fieldName === 'registrationEndDate')) {
             return true
         }
 
@@ -401,6 +404,7 @@ export default function OrgCreateEvent() {
             location: resolvedLocation,
             startDate: enriched.startDate || '',
             endDate: enriched.endDate || '',
+            registrationStartDate: enriched.registrationStartDate || '',
             registrationEndDate: enriched.registrationEndDate || '',
             capacity: enriched.capacity ? String(enriched.capacity) : '',
             description: resolvedDesc,
@@ -417,7 +421,7 @@ export default function OrgCreateEvent() {
             return getLocalizedEvent(activeEditEvent, isAr)
         }
         const draft = readJSON(DRAFT_KEY, null)
-        if (draft) return { ...INITIAL_EMPTY_FORM, ...pickTextFields(draft), category: draft.category || INITIAL_EMPTY_FORM.category, startDate: draft.startDate || '', endDate: draft.endDate || '', registrationEndDate: draft.registrationEndDate || '', capacity: draft.capacity ? String(draft.capacity) : '', participationType: draft.participationType || INITIAL_EMPTY_FORM.participationType, minTeamSize: draft.minTeamSize ? String(draft.minTeamSize) : '', maxTeamSize: draft.maxTeamSize ? String(draft.maxTeamSize) : '' }
+        if (draft) return { ...INITIAL_EMPTY_FORM, ...pickTextFields(draft), category: draft.category || INITIAL_EMPTY_FORM.category, startDate: draft.startDate || '', endDate: draft.endDate || '', registrationStartDate: draft.registrationStartDate || '', registrationEndDate: draft.registrationEndDate || '', capacity: draft.capacity ? String(draft.capacity) : '', participationType: draft.participationType || INITIAL_EMPTY_FORM.participationType, minTeamSize: draft.minTeamSize ? String(draft.minTeamSize) : '', maxTeamSize: draft.maxTeamSize ? String(draft.maxTeamSize) : '' }
         return INITIAL_EMPTY_FORM
     })
 
@@ -647,6 +651,28 @@ export default function OrgCreateEvent() {
             return false
         }
 
+        if (formData.registrationStartDate && formData.registrationEndDate && formData.registrationStartDate >= formData.registrationEndDate) {
+            toast(
+                isAr
+                    ? 'موعد بدء التسجيل يجب أن يكون قبل تاريخ إغلاق التسجيل'
+                    : 'Registration opening date must be before the registration closing date',
+                'error'
+            )
+            document.getElementById('ev-registration-start')?.focus()
+            return false
+        }
+
+        if (formData.registrationStartDate && formData.registrationStartDate >= formData.startDate) {
+            toast(
+                isAr
+                    ? 'موعد بدء التسجيل يجب أن يكون قبل تاريخ بدء الفعالية'
+                    : 'Registration opening date must be before the event start date',
+                'error'
+            )
+            document.getElementById('ev-registration-start')?.focus()
+            return false
+        }
+
         // لا نُجبر الكابستي إذا كان الحقل مقفولاً (فعالية مباشرة، أو فعالية قديمة سابقة لوجود هذا الحقل)
         if (!isFieldLocked('capacity')) {
             const capacityNum = Number(normalizeDigits(formData.capacity))
@@ -721,7 +747,7 @@ export default function OrgCreateEvent() {
 
     function handlePublish() {
         if (isEnded) {
-            toast(isAr ? 'الفعالية منتهية ومؤرشفة ولا يمكن حفظ تعديلات عليها' : 'Ended events cannot be modified', 'error')
+            toast(isAr ? 'الفعالية منتهية ولا يمكن حفظ تعديلات عليها' : 'Ended events cannot be modified', 'error')
             return
         }
 
@@ -970,23 +996,25 @@ export default function OrgCreateEvent() {
                                 }`}>
                                     {isLive ? (isAr ? 'مباشر' : 'Live') :
                                      isUpcoming ? (isAr ? 'قادم' : 'Upcoming') :
-                                     isEnded ? (isAr ? 'منتهي ومؤرشف' : 'Ended') :
+                                     isEnded ? (isAr ? 'منتهي' : 'Ended') :
                                      isRejected ? (isAr ? 'مرفوض' : 'Rejected') :
                                      (isAr ? 'معلق' : 'Pending')}
                                 </span>
                             )}
 
-                            {/* شارة فرعية: انتهت فترة التسجيل ضمن حالة "قادم" */}
+                            {/* شارة فرعية ضمن حالة "قادم": التسجيل مقفول — إما لسا ما بلش أو خلص */}
                             {isRegistrationClosed && (
                                 <span className="text-xs px-2.5 py-0.5 rounded-full font-bold ms-2 bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
-                                    {isAr ? 'انتهت فترة التسجيل' : 'Registration Closed'}
+                                    {isRegistrationNotOpenYet
+                                        ? (isAr ? `التسجيل يبدأ ${activeEditEvent?.registrationStartDate}` : `Registration opens ${activeEditEvent?.registrationStartDate}`)
+                                        : (isAr ? 'انتهت فترة التسجيل' : 'Registration Closed')}
                                 </span>
                             )}
                         </div>
 
                         <p className="profile-page-desc">
                             {isEnded ? (
-                                isAr ? 'هذه الفعالية منتهية ومؤرشفة — الحقول للعرض فقط وغير قابلة للتعديل.' : 'This event has concluded and is archived. Fields are read-only.'
+                                isAr ? 'هذه الفعالية منتهية — الحقول للعرض فقط وغير قابلة للتعديل.' : 'This event has concluded. Fields are read-only.'
                             ) : isLiveWithApplicants ? (
                                 isAr
                                     ? `فعالية مباشرة تضم (${applicantsCount}) متقدم — الحقول الجوهرية مقفلة، مع إمكانية تعديل الشروط والجوائز والوصف وتمديد تاريخ الانتهاء بحرية.`
@@ -1058,12 +1086,12 @@ export default function OrgCreateEvent() {
                                 {isEnded && (
                                     <div className="rounded-2xl border-2 border-slate-500/30 bg-slate-500/10 dark:bg-slate-500/[0.08] p-4 md:p-5 flex items-start gap-3.5 shadow-sm animate-[fadeIn_0.25s_ease-out]">
                                         <div className="w-10 h-10 rounded-xl bg-slate-500/20 text-slate-600 dark:text-slate-400 flex items-center justify-center flex-shrink-0">
-                                            <span className="material-symbols-outlined text-[22px]">archive</span>
+                                            <span className="material-symbols-outlined text-[22px]">event_available</span>
                                         </div>
                                         <div className="space-y-1 flex-1 min-w-0">
                                             <div className="flex items-center gap-2 flex-wrap">
                                                 <h3 className="font-bold text-on-surface text-sm md:text-base">
-                                                    {isAr ? 'فعالية منتهية ومؤرشفة — الحقول للعرض فقط' : 'Ended & Archived Event — Read Only'}
+                                                    {isAr ? 'فعالية منتهية — الحقول للعرض فقط' : 'Ended Event — Read Only'}
                                                 </h3>
                                                 <span className="px-2.5 py-0.5 rounded-full bg-slate-500/20 text-on-surface-variant font-bold text-xs">
                                                     {isAr ? `${applicantsCount} مشارك سابق` : `${applicantsCount} Past Participants`}
@@ -1071,8 +1099,8 @@ export default function OrgCreateEvent() {
                                             </div>
                                             <p className="text-xs text-on-surface-variant leading-relaxed">
                                                 {isAr
-                                                    ? 'هذه الفعالية انتهت رسمياً وتمت أرشفتها. جميع الحقول مقفلة ومخصصة للمراجعة والتقارير فقط ولا يمكن إجراء أي تعديل عليها.'
-                                                    : 'This event has concluded. All fields are locked for reporting and viewing purposes.'}
+                                                    ? 'هذه الفعالية انتهت رسمياً. جميع الحقول مقفلة ومخصصة للمراجعة والتقارير وإصدار الشهادات فقط ولا يمكن إجراء أي تعديل عليها.'
+                                                    : 'This event has concluded. All fields are locked for reporting, certificates, and viewing purposes.'}
                                             </p>
                                         </div>
                                     </div>
@@ -1437,6 +1465,40 @@ export default function OrgCreateEvent() {
                                         ) : null}
                                     </div>
 
+                                    {/* موعد بدء التسجيل */}
+                                    <div className="form-group">
+                                        <div className="flex items-center justify-between mb-1">
+                                            <label className="form-label mb-0" htmlFor="ev-registration-start">
+                                                {isAr ? 'موعد بدء التسجيل' : 'Registration Opening Date'}
+                                            </label>
+                                            {isFieldLocked('registrationStartDate') && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
+                                                    <span className="material-symbols-outlined text-[12px]">lock</span>
+                                                    {isEnded ? (isAr ? 'للقراءة فقط' : 'Read Only') : (isAr ? 'مقفل (الحدث مباشر)' : 'Locked (Live)')}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <input
+                                            className={`form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 ${
+                                                isFieldLocked('registrationStartDate') ? '!bg-surface-container/60 cursor-not-allowed opacity-80' : ''
+                                            }`}
+                                            id="ev-registration-start"
+                                            name="registrationStartDate"
+                                            type="date"
+                                            disabled={isFieldLocked('registrationStartDate')}
+                                            readOnly={isFieldLocked('registrationStartDate')}
+                                            max={dayBeforeIso(formData.registrationEndDate) || dayBeforeIso(formData.startDate)}
+                                            value={formData.registrationStartDate}
+                                            onChange={e => handleInputChange('registrationStartDate', e.target.value)}
+                                        />
+                                        <p className="text-[11px] text-on-surface-variant flex items-center gap-1 mt-1">
+                                            <span className="material-symbols-outlined text-[14px]">info</span>
+                                            {isAr
+                                                ? 'اختياري — الفعالية تظهر وتُعلن فور الموافقة، لكن زر التسجيل يبقى مقفلاً حتى هذا التاريخ.'
+                                                : 'Optional — the event shows up and is announced as soon as it\'s approved, but registration stays locked until this date.'}
+                                        </p>
+                                    </div>
+
                                     {/* تاريخ إغلاق التسجيل */}
                                     <div className="form-group">
                                         <div className="flex items-center justify-between mb-1">
@@ -1459,6 +1521,7 @@ export default function OrgCreateEvent() {
                                             type="date"
                                             disabled={isFieldLocked('registrationEndDate')}
                                             readOnly={isFieldLocked('registrationEndDate')}
+                                            min={formData.registrationStartDate || undefined}
                                             max={dayBeforeIso(formData.startDate)}
                                             value={formData.registrationEndDate}
                                             onChange={e => handleInputChange('registrationEndDate', e.target.value)}
@@ -1849,14 +1912,14 @@ export default function OrgCreateEvent() {
                                 <div>
                                     <h3 className="font-headline-lg text-title-lg text-on-surface mb-1">
                                         {isEnded
-                                            ? (isAr ? 'ملخص ومراجعة بيانات الفعالية المؤرشفة' : 'Archived Event Summary')
+                                            ? (isAr ? 'ملخص ومراجعة بيانات الفعالية المنتهية' : 'Ended Event Summary')
                                             : isEditMode
                                             ? (isAr ? 'مراجعة التعديلات قبل الحفظ النهائي' : 'Review changes before saving')
                                             : (isAr ? 'مراجعة وتأكيد بيانات الفعالية' : 'Review your event details')}
                                     </h3>
                                     <p className="text-sm text-on-surface-variant">
                                         {isEnded
-                                            ? (isAr ? 'عرض تفاصيل الفعالية المسجلة والمؤرشفة في النظام.' : 'Viewing event record details for reporting.')
+                                            ? (isAr ? 'عرض تفاصيل الفعالية المسجلة في النظام.' : 'Viewing event record details for reporting.')
                                             : (isAr ? 'تأكد من صحة التعديلات قبل اعتماد التحديثات رسمياً.' : 'Check the details below before saving.')}
                                     </p>
                                 </div>
@@ -1869,7 +1932,7 @@ export default function OrgCreateEvent() {
                                             {isFieldLocked('title') && (
                                                 <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
                                                     <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                    {isEnded ? (isAr ? 'مؤرشف' : 'Archived') : (isAr ? 'مقيد' : 'Locked')}
+                                                    {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
                                                 </span>
                                             )}
                                         </dt>
@@ -1922,7 +1985,7 @@ export default function OrgCreateEvent() {
                                                     {isFieldLocked('participationType') && (
                                                         <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
                                                             <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                            {isEnded ? (isAr ? 'مؤرشف' : 'Archived') : (isAr ? 'مقيد' : 'Locked')}
+                                                            {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
                                                         </span>
                                                     )}
                                                 </dt>
@@ -1945,7 +2008,7 @@ export default function OrgCreateEvent() {
                                                         {isFieldLocked('minTeamSize') && (
                                                             <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-0.5">
                                                                 <span className="material-symbols-outlined text-[12px]">lock</span>
-                                                                {isEnded ? (isAr ? 'مؤرشف' : 'Archived') : (isAr ? 'مقيد' : 'Locked')}
+                                                                {isEnded ? (isAr ? 'منتهي' : 'Ended') : (isAr ? 'مقيد' : 'Locked')}
                                                             </span>
                                                         )}
                                                     </dt>
@@ -2003,12 +2066,12 @@ export default function OrgCreateEvent() {
                                 <div className="publish-success-card">
                                     <div className="publish-icon animate-[bounce_0.6s_ease-out]">
                                         <span className="material-symbols-outlined text-[36px]">
-                                            {isEnded ? 'archive' : isEditMode ? 'published_with_changes' : 'task_alt'}
+                                            {isEnded ? 'task_alt' : isEditMode ? 'published_with_changes' : 'task_alt'}
                                         </span>
                                     </div>
                                     <h3 className="font-headline-lg text-title-lg text-on-surface">
                                         {isEnded
-                                            ? (isAr ? 'الفعالية منتهية ومؤرشفة' : 'Event Concluded & Archived')
+                                            ? (isAr ? 'الفعالية منتهية' : 'Event Concluded')
                                             : isRejected
                                             ? (isAr ? 'جاهز لإعادة الإرسال للمراجعة' : 'Ready to Resubmit for Review')
                                             : isEditMode
@@ -2018,8 +2081,8 @@ export default function OrgCreateEvent() {
                                     <p className="text-sm text-on-surface-variant max-w-md mx-auto leading-relaxed">
                                         {isEnded
                                             ? (isAr
-                                                ? 'هذه الفعالية مكتملة في سجلات النظام. يمكنك الرجوع لمركز التقارير للاطلاع على الإحصائيات الشاملة.'
-                                                : 'This event has concluded. Head to Report Center for complete participant metrics.')
+                                                ? 'هذه الفعالية مكتملة في سجلات النظام، ويمكنك إصدار الشهادات والاطلاع على الإحصائيات الشاملة.'
+                                                : 'This event has concluded. You can issue certificates and view participant metrics.')
                                             : isRejected
                                             ? (isAr
                                                 ? 'ستُحفظ التصحيحات وتعود الفعالية لفريق EVENTIFY لمراجعتها من جديد، وتصبح حالتها "معلق" حتى يصدر القرار.'

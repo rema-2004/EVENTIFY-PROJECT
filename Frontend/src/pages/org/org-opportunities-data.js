@@ -1,5 +1,5 @@
 // بيانات فرص المنظمة المشتركة بين صفحة الفرص وصفحة المتقدمين ومركز التقارير
-import { resolveOpportunityStatus, resolveRegistrationStatus } from '../../utils/opportunityStatus'
+import { resolveOpportunityStatus, resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus'
 import { readJSON, writeJSON } from '../../utils/storage'
 
 // الفرص المعرفة في النظام للتعديل السريع والاختبار — مصدر وحيد للبيانات الكاملة لكل فرصة بذرية
@@ -587,6 +587,9 @@ export function loadAllOpportunities() {
                     status: updated.status || 'pending',
                     startDate: updated.startDate,
                     endDate: updated.endDate,
+                    registrationStartDate: updated.registrationStartDate,
+                    registrationEndDate: updated.registrationEndDate,
+                    capacity: updated.capacity,
                     rejectionReason: updated.rejectionReason,
                     rejectionReasonAr: updated.rejectionReasonAr,
                     deadline: updated.endDate || 'Upcoming',
@@ -620,8 +623,11 @@ export function loadAllOpportunities() {
                     status: pub.status || 'pending',
                     startDate: pub.startDate,
                     endDate: pub.endDate,
+                    registrationStartDate: pub.registrationStartDate,
+                    registrationEndDate: pub.registrationEndDate,
+                    capacity: pub.capacity,
                     deadline: pub.endDate || 'TBD',
-                    applicants: 0,
+                    applicants: pub.applicantsCount || 0,
                     primaryAction: 'edit'
                 })
             }
@@ -633,10 +639,12 @@ export function loadAllOpportunities() {
     return list.filter(opp => !deletedIds.includes(opp.id)).map(opp => {
         const status = resolveOpportunityStatus(opp)
         const registrationStatus = resolveRegistrationStatus({ ...opp, status })
+        const registrationClosedReason = resolveRegistrationClosedReason({ ...opp, status })
         return {
             ...opp,
             status,
             registrationStatus,
+            registrationClosedReason,
             deadline: status === 'ended' ? 'Closed' : (opp.endDate ? formatIsoDate(opp.endDate) : opp.deadline),
         }
     })

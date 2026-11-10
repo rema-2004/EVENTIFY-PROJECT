@@ -6,7 +6,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { loadSavedIds, persistSavedIds } from './savedItems.js'
 import { readSessionJSON } from '../../utils/storage'
-import { resolveRegistrationStatus } from '../../utils/opportunityStatus'
+import { resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus'
 
 const OPPORTUNITY_DETAILS = {
     'global-ai-innovation-challenge': {
@@ -355,6 +355,8 @@ export default function Opportunity() {
     // التسجيل يُحسب فقط للفرص الحقيقية (المعتمدة من الأدمن ومرتبطة بتاريخ/كابستي فعليين)
     const registrationStatus = comp?.status ? resolveRegistrationStatus(comp) : 'open'
     const isRegistrationClosed = registrationStatus === 'closed'
+    const registrationClosedReason = comp?.status ? resolveRegistrationClosedReason(comp) : null
+    const isNotOpenYet = registrationClosedReason === 'not_open_yet'
     const capacityNum = Number(comp?.capacity) || 0
     const applicantsNum = Number(comp?.applicantsCount ?? comp?.applicants) || 0
     const seatsLeft = capacityNum > 0 ? Math.max(capacityNum - applicantsNum, 0) : null
@@ -568,15 +570,87 @@ export default function Opportunity() {
 
                         {/* Apply card */}
                         <div className="ev-card spotlight bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-4 sticky top-24">
+                            
+                            {/* Notice Banner when registration is closed with specific reason */}
+                            {isRegistrationClosed && (
+                                <div className={`p-4 rounded-xl border text-xs leading-relaxed space-y-1.5 animate-fadeIn ${
+                                    isNotOpenYet
+                                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200'
+                                        : isFullyBooked
+                                        ? 'bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-200'
+                                        : 'bg-slate-500/10 border-slate-500/30 text-slate-800 dark:text-slate-200'
+                                }`}>
+                                    <div className={`flex items-center gap-2 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                        <span className="material-symbols-outlined text-[20px]">
+                                            {isNotOpenYet
+                                                ? 'hourglass_top'
+                                                : isFullyBooked
+                                                ? 'group_off'
+                                                : registrationClosedReason === 'event_started'
+                                                ? 'play_circle'
+                                                : registrationClosedReason === 'event_ended'
+                                                ? 'history'
+                                                : 'event_busy'}
+                                        </span>
+                                        <span>
+                                            {isNotOpenYet
+                                                ? (ar ? 'لم يبدأ التسجيل بعد' : 'Registration Not Open Yet')
+                                                : isFullyBooked
+                                                ? (ar ? 'اكتملت المقاعد (السعة ممتلئة)' : 'Capacity Reached (Fully Booked)')
+                                                : registrationClosedReason === 'event_started'
+                                                ? (ar ? 'الفعالية بدأت بالفعل' : 'Event in Progress')
+                                                : registrationClosedReason === 'event_ended'
+                                                ? (ar ? 'الفعالية منتهية' : 'Event Concluded')
+                                                : (ar ? 'انتهى موعد التسجيل' : 'Registration Deadline Passed')}
+                                        </span>
+                                    </div>
+                                    <p className={`opacity-90 ${ar ? 'text-right' : ''}`}>
+                                        {isNotOpenYet
+                                            ? (ar
+                                                ? `يفتح باب التسجيل رسمياً بتاريخ ${comp.registrationStartDate}. يمكنك حفظ الفرصة لتصلك التنبيهات فور انطلاق التسجيل.`
+                                                : `Registration officially opens on ${comp.registrationStartDate}. Save this opportunity to stay updated.`)
+                                            : isFullyBooked
+                                            ? (ar
+                                                ? `نعتذر، تم الوصول للحد الأقصى من المقاعد المتاحة (${capacityNum > 0 ? `${capacityNum} مقعد` : 'السعة الاستيعابية كاملة'}). تم إيقاف استقبال طلبات جديدة.`
+                                                : `All available seats have been filled (${capacityNum > 0 ? `${capacityNum} seats` : 'full capacity'}). New applications cannot be accepted.`)
+                                            : registrationClosedReason === 'event_started'
+                                            ? (ar
+                                                ? 'انطلقت الفعالية بالفعل، وأُغلق باب التسجيل لضمان انتظام الجلسات والمشاركين المسجلين.'
+                                                : 'This event has officially started. Registrations are closed.')
+                                            : registrationClosedReason === 'event_ended'
+                                            ? (ar
+                                                ? 'هذه الفعالية انتهت رسمياً ولا تقبل طلبات جديدة.'
+                                                : 'This event has concluded and is archived.')
+                                            : (ar
+                                                ? 'انتهت فترة استقبال طلبات التقديم لهذه الفرصة نظراً لانقضاء الموعد النهائي المحدد.'
+                                                : 'The application period has ended as the registration deadline has passed.')}
+                                    </p>
+                                </div>
+                            )}
+
                             <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
                                 <span className="font-label-sm text-label-sm text-on-surface-variant">
-                                    {seatsLeft !== null
+                                    {isNotOpenYet
+                                        ? (ar ? 'موعد فتح التسجيل' : 'Registration starts')
+                                        : isFullyBooked
+                                        ? (ar ? 'حالة السعة الاستيعابية' : 'Capacity status')
+                                        : isRegistrationClosed
+                                        ? (ar ? 'حالة التسجيل' : 'Registration status')
+                                        : seatsLeft !== null
                                         ? (ar ? 'المقاعد المتبقية' : 'Seats remaining')
                                         : (ar ? 'آخر موعد للتقديم' : 'Application deadline')}
                                 </span>
                                 <span className={`font-label-md text-label-md font-bold ${isRegistrationClosed ? 'text-on-surface-variant' : 'text-error'}`}>
-                                    {isRegistrationClosed
-                                        ? (isFullyBooked ? (ar ? 'اكتملت المقاعد' : 'Fully booked') : (ar ? 'التسجيل مغلق' : 'Registration closed'))
+                                    {isNotOpenYet
+                                        ? (ar ? `يبدأ ${comp.registrationStartDate}` : `Opens ${comp.registrationStartDate}`)
+                                        : isFullyBooked
+                                        ? (ar ? 'اكتملت المقاعد' : 'Fully booked')
+                                        : registrationClosedReason === 'event_started'
+                                        ? (ar ? 'الفعالية انطلقت' : 'In progress')
+                                        : registrationClosedReason === 'event_ended'
+                                        ? (ar ? 'فعالية منتهية' : 'Ended')
+                                        : isRegistrationClosed
+                                        ? (ar ? 'انتهى الموعد المحدد' : 'Deadline passed')
                                         : seatsLeft !== null
                                         ? seatsLeft
                                         : (ar ? 'باقي 3 أيام' : '3 days left')}
@@ -585,10 +659,10 @@ export default function Opportunity() {
                             <button
                                 type="button"
                                 disabled={isRegistrationClosed}
-                                className={`block w-full text-center py-3.5 rounded-full font-label-lg shadow-md active:scale-95 transition-all font-bold text-white ${
-                                    isRegistrationClosed ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                                className={`block w-full text-center py-3.5 rounded-full font-label-lg shadow-md transition-all font-bold text-white ${
+                                    isRegistrationClosed ? 'opacity-55 cursor-not-allowed bg-slate-500' : 'cursor-pointer active:scale-95'
                                 }`}
-                                style={{ backgroundColor: '#FF4D2E' }}
+                                style={!isRegistrationClosed ? { backgroundColor: '#FF4D2E' } : {}}
                                 onClick={() => {
                                     if (isRegistrationClosed) return
                                     try {
@@ -602,8 +676,16 @@ export default function Opportunity() {
                                     }
                                 }}
                             >
-                                {isRegistrationClosed
-                                    ? (ar ? 'التسجيل مغلق' : 'Registration Closed')
+                                {isNotOpenYet
+                                    ? (ar ? `يبدأ التسجيل ${comp.registrationStartDate}` : `Opens ${comp.registrationStartDate}`)
+                                    : isFullyBooked
+                                    ? (ar ? 'اكتملت المقاعد (التسجيل مغلق)' : 'Fully Booked (Closed)')
+                                    : registrationClosedReason === 'event_started'
+                                    ? (ar ? 'الفعالية بدأت (التسجيل مغلق)' : 'Event In Progress (Closed)')
+                                    : registrationClosedReason === 'event_ended'
+                                    ? (ar ? 'الفعالية منتهية (التسجيل مغلق)' : 'Event Concluded (Closed)')
+                                    : isRegistrationClosed
+                                    ? (ar ? 'انتهى موعد التسجيل (مغلق)' : 'Registration Deadline Passed')
                                     : (ar ? catLabels.applyLabel.ar : catLabels.applyLabel.en)}
                             </button>
                             <button
