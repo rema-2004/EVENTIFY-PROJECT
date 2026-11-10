@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  # ─── 1. MySQL Database ──────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: eventify_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: eventify_db
+      MYSQL_USER: eventify_user
+      MYSQL_PASSWORD: eventify_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      timeout: 10s
+      retries: 5
+
+  # ─── 2. Python AI Service (LangChain, AI Hub, RAG & Voice) ──────
+  ai-service:
+    build:
+      context: ./eventify-backend/ai_service
+      dockerfile: Dockerfile
+    container_name: eventify_ai_service
+    restart: always
+    ports:
+      - "8001:8001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8001
+      - DEFAULT_PROVIDER=gemini
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+      - LARAVEL_API_URL=http://backend:8000/api/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./eventify-backend/ai_service/data:/app/data
+
+  # ─── 3. Laravel Backend ─────────────────────────────────────────
+  backend:
+    image: php:8.2-cli
+    container_name: eventify_backend
+    working_dir: /var/www/html
+    volumes:
+      - ./eventify-backend:/var/www/html
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_CONNECTION=mysql
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_DATABASE=eventify_db
+      - DB_USERNAME=eventify_user
+      - DB_PASSWORD=eventify_password
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: bash -c "php artisan migrate --force && php artisan serve --host=0.0.0.0 --port=8000"
+
+  # ─── 4. React Frontend ──────────────────────────────────────────
+  frontend:
+    image: node:20-alpine
+    container_name: eventify_frontend
+    working_dir: /app
+    volumes:
+      - ./Frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+      - VITE_AI_URL=http://localhost:8001/api
+    command: npm run dev -- --host 0.0.0.0
+
+volumes:
+  mysql_data:
+    driver: local
