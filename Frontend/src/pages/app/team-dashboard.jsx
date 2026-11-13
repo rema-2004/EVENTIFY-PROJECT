@@ -273,7 +273,7 @@ export default function TeamDashboard() {
                             to="/app/my-applications"
                             className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#FF4D2E] text-white font-bold text-xs hover:bg-[#e03d20] transition-all shadow-md active:scale-95 flex items-center justify-center gap-2"
                         >
-                            <span className="material-symbols-outlined text-base">arrow_back</span>
+                            <span className="material-symbols-outlined text-base" style={{ transform: ar ? 'scaleX(-1)' : 'none' }}>arrow_back</span>
                             <span>{ar ? 'العودة لصفحة طلباتي' : 'Return to My Applications'}</span>
                         </Link>
                         <Link
