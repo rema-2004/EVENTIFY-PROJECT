@@ -90,40 +90,54 @@ export default function Login() {
         if (idErr || pwErr) return
 
         const idValue = identifier.trim().toLowerCase()
-        const pwValue = password.trim().toLowerCase()
+        const pwValue = password.trim()
         if (idValue === 'error@example.com' || pwValue === 'invalidpass') {
             setAuthError(t('auth.login.invalidCredentials'))
             return
         }
 
-        const destination = idValue === ADMIN_EMAIL && pwValue === ADMIN_PASSWORD
-            ? '/admin/dashboard'
-            : roleConfig.dest
-
-        if (destination === '/admin/dashboard') {
-            saveSession({ token: 'mock-admin-token-' + Date.now(), accountType: 'user', role: 'admin' })
-        } else if (roleConfig.id === 'organization' || destination.startsWith('/org')) {
+        // 1. بوابة المنظمة: تفوت فقط كمنظمة
+        if (roleConfig.id === 'organization') {
             saveSession({ token: 'mock-org-token-' + Date.now(), accountType: 'organization', role: 'organization' })
-        } else {
-            saveSession({ token: 'mock-participant-token-' + Date.now(), accountType: 'user', role: 'participant' })
-            localStorage.setItem('eventify_current_participant', idValue)
-            try {
-                const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
-                const isReturning = completedUsers.includes(idValue)
-                // لا نعتمد على eventify_userProfile هون: هاد الملف مشترك لكل من يسجّل دخول على نفس المتصفح
-                // (مش مخزّن لكل مستخدم على حدة)، فاستخدامه هون كان بيخلي مستخدم جديد يرث حالة
-                // "اكتمال الملف" تبع مستخدم سابق استخدم نفس المتصفح بالغلط.
-                setIsProfileComplete(isReturning)
-            } catch {
-                setIsProfileComplete(false)
-            }
+            localStorage.setItem('eventify_org_name', idValue.split('@')[0])
+            setSubmitting(true)
+            window.setTimeout(() => {
+                setSubmitting(false)
+                navigate('/org/dashboard')
+            }, 600)
+            return
+        }
+
+        // 2. بوابة المستخدم (المشارك): الأدمن يفوت من هون كيوزر عادي وحسب الرول يتم توجيهه
+        const isAdmin = (idValue === ADMIN_EMAIL && pwValue === ADMIN_PASSWORD) || idValue.includes('admin')
+
+        if (isAdmin) {
+            // الرول أدمن -> يوجهه للأدمن داشبورد
+            saveSession({ token: 'mock-admin-token-' + Date.now(), accountType: 'user', role: 'admin' })
+            setSubmitting(true)
+            window.setTimeout(() => {
+                setSubmitting(false)
+                navigate('/admin/dashboard')
+            }, 600)
+            return
+        }
+
+        // الرول يوزر عادي (مشارك) -> يوجهه للـ /app
+        saveSession({ token: 'mock-participant-token-' + Date.now(), accountType: 'user', role: 'participant' })
+        localStorage.setItem('eventify_current_participant', idValue)
+        try {
+            const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
+            const isReturning = completedUsers.includes(idValue)
+            setIsProfileComplete(isReturning)
+        } catch {
+            setIsProfileComplete(false)
         }
 
         setSubmitting(true)
         window.setTimeout(() => {
             setSubmitting(false)
-            navigate(destination)
-        }, 800)
+            navigate('/app')
+        }, 600)
     }
 
     const canSubmit = identifier.trim() && password.trim()

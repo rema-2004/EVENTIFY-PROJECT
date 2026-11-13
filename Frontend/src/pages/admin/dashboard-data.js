@@ -104,7 +104,10 @@
         const approved = Math.round(560 * s + 68);
         const pending = Math.round(38 * s + 6);
         const rejected = Math.round(14 * s + 2);
-        return { active, completed, approved, pending, rejected, total: approved + pending + rejected };
+        // Approved events that are neither live nor ended yet: so
+        // live + upcoming + pending + ended + rejected adds up to total exactly.
+        const upcoming = approved - active - completed;
+        return { active, upcoming, completed, approved, pending, rejected, total: approved + pending + rejected };
     }
 
     function kpis(range) {
@@ -124,7 +127,7 @@
             ],
             events: [
                 { key: 'ev-total', label: 'Total Events', value: ev.total, hint: 'All time on the platform', change: chg(+9.7), icon: 'calendar_month' },
-                { key: 'ev-upcoming', label: 'Upcoming Events', value: round(83 * s + 11), hint: 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
+                { key: 'ev-upcoming', label: 'Upcoming Events', value: ev.upcoming, hint: 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
                 { key: 'ev-active', label: 'Active Events', value: ev.active, hint: 'Running right now', change: chg(+1.9), icon: 'play_circle' },
                 { key: 'ev-done', label: 'Completed Events', value: ev.completed, hint: 'Ended events', change: chg(-4.6), icon: 'task_alt' }
             ],
@@ -201,7 +204,7 @@
 
     function eventsOverview(range) {
         const ev = eventsBreakdown(range);
-        return { total: ev.total, approved: ev.approved, pending: ev.pending, rejected: ev.rejected, active: ev.active, completed: ev.completed };
+        return { total: ev.total, approved: ev.approved, pending: ev.pending, rejected: ev.rejected, active: ev.active, upcoming: ev.upcoming, completed: ev.completed };
     }
 
     function registrationOverview(range) {
@@ -281,17 +284,40 @@
         };
     }
 
-    function participantSeries(range, from, to) {
+    // Rescales a shape so its values add up to `target` exactly.
+    function scaleToSum(shape, target) {
+        const sum = shape.reduce((a, b) => a + b, 0) || 1;
+        const out = shape.map(v => Math.round((v * target) / sum));
+        out[out.length - 1] += target - out.reduce((a, b) => a + b, 0);
+        out[out.length - 1] = Math.max(0, out[out.length - 1]);
+        return out;
+    }
+
+    // Trend behind the "Users Overview" list, built from the same Users KPIs
+    // so the chart and the list above it always agree:
+    //   newUsers   -> users who joined in each bucket; adds up to "New Users"
+    //   totalUsers -> running total; its last point equals "Total Users"
+    //   idleUsers  -> running idle count; its last point equals "Idle Users"
+    function usersSeries(range, from, to, users) {
         const labels = labelsFor(range, from, to);
-        const n = labels.length;
-        const newP = seriesFor(41, n, 120, 4, 60);
-        let running = 12480;
-        const total = newP.map(v => (running += v));
+        const [totalKpi, newKpi, activeKpi, idleKpi] = users.map(u => u.value);
+
+        const newUsers = scaleToSum(seriesFor(41, labels.length, 120, 4, 60), newKpi);
+        // About a fifth of new sign-ups never register for anything.
+        const newIdle = newUsers.map(v => Math.round(v * 0.22));
+
+        // Active users: users who registered for an event/competition in each bucket.
+        // Scaled so the last cumulative point is close to the activeKpi total.
+        const activeUsers = scaleToSum(seriesFor(57, labels.length, 80, 3, 45), activeKpi);
+
+        let total = totalKpi - newKpi;
+        let idle = Math.max(0, idleKpi - newIdle.reduce((a, b) => a + b, 0));
         return {
             labels,
-            newParticipants: newP,
-            totalParticipants: total,
-            registrations: newP.map((v, i) => Math.round(v * 1.6 + (i % 4) * 12))
+            newUsers,
+            activeUsers,
+            totalUsers: newUsers.map(v => (total += v)),
+            idleUsers: newIdle.map(v => (idle += v))
         };
     }
 
@@ -323,7 +349,8 @@
             labels,
             approved: seriesFor(53, n, 320, 6, 90),
             pending: seriesFor(61, n, 74, 1.2, 34),
-            rejected: seriesFor(71, n, 26, 0.4, 14)
+            rejected: seriesFor(71, n, 26, 0.4, 14),
+            cancelled: seriesFor(81, n, 7, 0.2, 5)
         };
     }
 
@@ -332,23 +359,24 @@
     // (and their sum) always agree with "Total Competitions".
     function statusOverview(range) {
         const comp = competitionStatusBreakdown(range);
+        // Status keys are the organization dashboard's (live/upcoming/pending/ended/cancelled).
         return [
-            { label: 'Active', value: comp.active, tone: 'active' },
-            { label: 'Upcoming', value: comp.upcoming, tone: 'upcoming' },
-            { label: 'Completed', value: comp.completed, tone: 'completed' },
-            { label: 'Pending review', value: comp.pendingReview, tone: 'pending' },
-            { label: 'Cancelled', value: comp.cancelled, tone: 'cancelled' }
+            { status: 'live', value: comp.active },
+            { status: 'upcoming', value: comp.upcoming },
+            { status: 'ended', value: comp.completed },
+            { status: 'pending', value: comp.pendingReview },
+            { status: 'cancelled', value: comp.cancelled }
         ];
     }
 
     function topCompetitions() {
         // Categories aligned with /admin/categories
         return [
-            { name: 'AI Innovation Challenge', category: 'Hackathon', participants: 1240, capacity: 1400, status: 'active' },
-            { name: 'Regional Programming Challenge', category: 'Competition', participants: 980, capacity: 1200, status: 'active' },
+            { name: 'AI Innovation Challenge', category: 'Hackathon', participants: 1240, capacity: 1400, status: 'live' },
+            { name: 'Regional Programming Challenge', category: 'Competition', participants: 980, capacity: 1200, status: 'live' },
             { name: 'Startup Founders Bootcamp', category: 'Workshop', participants: 760, capacity: 900, status: 'upcoming' },
-            { name: 'Cyber Sentinel CTF', category: 'Hackathon', participants: 612, capacity: 800, status: 'active' },
-            { name: 'Product Design Sprint', category: 'Competition', participants: 438, capacity: 500, status: 'completed' }
+            { name: 'Cyber Sentinel CTF', category: 'Hackathon', participants: 612, capacity: 800, status: 'live' },
+            { name: 'Product Design Sprint', category: 'Competition', participants: 438, capacity: 500, status: 'ended' }
         ];
     }
 
@@ -407,7 +435,6 @@
             range,
             kpis: kpis(range),
             competitions: competitionSeries(range, from, to),
-            participants: participantSeries(range, from, to),
             categories: categories(competitionStatusBreakdown(range).total),
             events: eventsOverview(range),
             registrationsChart: registrationStats(range, from, to),
@@ -422,6 +449,7 @@
             topOrganizations: topOrganizations(),
             aiMatching: aiMatching(range)
         };
+        overview.participants = usersSeries(range, from, to, overview.kpis.users);
         overview.roleDistribution = roleDistribution(overview.kpis.users[0].value, overview.kpis.organizations[0].value);
         overview.insights = buildInsights(overview);
         return overview;

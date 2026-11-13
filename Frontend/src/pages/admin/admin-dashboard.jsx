@@ -157,7 +157,7 @@ export default function AdminDashboard() {
                                 <div className="panel__head">
                                     <div>
                                         <h3>Competitions over time</h3>
-                                        <p>Created, active and completed</p>
+                                        <p>Created, live and ended</p>
                                     </div>
                                 </div>
                                 <div className="chart-shell">
@@ -191,7 +191,7 @@ export default function AdminDashboard() {
                                 <div className="panel__head">
                                     <div>
                                         <h3>Events Overview</h3>
-                                        <p>Approved, pending, rejected, active and completed</p>
+                                        <p>Live, upcoming, pending approval, ended and rejected</p>
                                     </div>
                                 </div>
                                 <div id="events-overview" style={{ marginBottom: 14 }} />
