@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Auth\ForgotPasswordRequest;
+use App\Http\Requests\Auth\UserForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
@@ -56,7 +56,7 @@ class AuthController extends Controller
         $token = $user->createToken('eventify-token')->plainTextToken;
 
         return $this->success([
-            'user' => new UserResource($user),
+            'user' => new UserResource($user->loadProfile()),
             'token' => $token,
         ], 'Registered successfully', 201);
     }
@@ -113,7 +113,7 @@ class AuthController extends Controller
         );
 
         return $this->success([
-            'user' => new UserResource($user),
+            'user' => new UserResource($user->loadProfile()),
             'token' => $token,
         ], 'Logged in successfully');
     }
@@ -146,26 +146,28 @@ class AuthController extends Controller
     /**
      * POST /api/v1/forgot-password
      *
+     * Accepts an email OR a phone number ("login"); the reset link is
+     * always delivered to the account's own email.
+     *
      * Always returns a generic success message, whether or not the
-     * email exists — prevents attackers from using this endpoint to
+     * account exists — prevents attackers from using this endpoint to
      * discover which emails are registered (account enumeration).
      */
-    public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
+    public function forgotPassword(UserForgotPasswordRequest $request): JsonResponse
     {
-        $email = $request->validated('email');
-        $user = User::where('email', $email)->first();
+        $user = User::findByLogin($request->identifier());
 
         if ($user) {
             $this->createAndDeliverResetToken(
                 'password_reset_tokens',
-                $email,
+                $user->email,
                 config('app.frontend_reset_url')
             );
         }
 
         return $this->success(
             null,
-            'If an account with that email exists, a password reset link has been sent.'
+            'If an account with that email or phone exists, a password reset link has been sent.'
         );
     }
 
