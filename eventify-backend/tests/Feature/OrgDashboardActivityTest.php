@@ -9,6 +9,7 @@ use App\Models\Organization;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -382,6 +383,7 @@ class OrgDashboardActivityTest extends TestCase
         return $this->makeEvent($org, array_merge([
             'start_date' => now()->subDay(),
             'end_date' => now()->addDay(),
+            'registration_deadline' => now()->addDay(),
         ], $overrides));
     }
 
@@ -411,7 +413,7 @@ class OrgDashboardActivityTest extends TestCase
      * One application, made at the given time (by a new student unless
      * one is given).
      */
-    private function addRegistration(Event $event, string $status, Carbon $at, ?User $student = null): void
+    private function addRegistration(Event $event, string $status, CarbonInterface $at, ?User $student = null): void
     {
         EventRegistration::create([
             'event_id' => $event->id,
@@ -440,7 +442,7 @@ class OrgDashboardActivityTest extends TestCase
         string $action,
         ?Model $actor,
         Model $target,
-        Carbon $at,
+        CarbonInterface $at,
         string $status = AuditLog::STATUS_SUCCESS
     ): void {
         $log = AuditLog::record(

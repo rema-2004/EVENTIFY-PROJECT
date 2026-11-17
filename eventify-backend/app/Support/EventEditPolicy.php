@@ -30,7 +30,7 @@ final class EventEditPolicy
      * The description sent to the frontend, so it can show the same locks
      * without working them out again.
      *
-     * @return array{can_edit: bool, reason: ?string, resubmits_for_review: bool, has_registrations: bool, min_capacity: int, locked_fields: list<string>, extend_only_fields: list<string>}
+     * @return array{can_edit: bool, reason: ?string, resubmits_for_review: bool, has_registrations: bool, min_capacity: int, locked_fields: list<string>, extend_only_fields: list<string>, no_delay_fields: list<string>}
      */
     public static function describe(Event $event): array
     {
@@ -45,12 +45,14 @@ final class EventEditPolicy
                 'min_capacity' => 0,
                 'locked_fields' => [],
                 'extend_only_fields' => [],
+                'no_delay_fields' => [],
             ];
         }
 
         $hasRegistrations = self::lockedByRegistrations($event);
         $locked = [];
         $extendOnly = [];
+        $noDelay = [];
 
         if ($hasRegistrations) {
             // With people registered, the event keeps its name, its kind and
@@ -59,6 +61,9 @@ final class EventEditPolicy
             $locked = ['title', 'type', 'start_date'];
 
             $extendOnly = ['end_date', 'registration_deadline'];
+
+            // Registration may open earlier, never later, once people applied.
+            $noDelay = ['registration_start_date'];
 
             if ($event->isCompetition()) {
                 array_push($locked, 'participation_type', 'min_team_size', 'max_team_size');
@@ -74,6 +79,7 @@ final class EventEditPolicy
             'min_capacity' => $event->confirmedCount(),
             'locked_fields' => $locked,
             'extend_only_fields' => $extendOnly,
+            'no_delay_fields' => $noDelay,
         ];
     }
 
@@ -122,6 +128,24 @@ final class EventEditPolicy
                 $errors[$field] = $field === 'end_date'
                     ? 'The end date can only be extended, not shortened.'
                     : 'The registration deadline can only be extended, not shortened.';
+            }
+        }
+
+        foreach ($policy['no_delay_fields'] as $field) {
+            if (! array_key_exists($field, $input) || $event->{$field} === null) {
+                continue;
+            }
+
+            // Removing the date would reopen the window for everyone, so
+            // it is refused here too, whatever the request rules say.
+            if ($input[$field] === null) {
+                $errors[$field] = 'The registration start date cannot be removed because students have already registered.';
+
+                continue;
+            }
+
+            if (self::isLater($input[$field], $event->{$field})) {
+                $errors[$field] = 'The registration start date cannot be moved later because students have already registered.';
             }
         }
 
@@ -189,6 +213,15 @@ final class EventEditPolicy
         return self::hasTime($sent)
             ? $sentAt->lt($stored)
             : $sentAt->toDateString() < $stored->toDateString();
+    }
+
+    private static function isLater(mixed $sent, Carbon $stored): bool
+    {
+        $sentAt = Carbon::parse($sent);
+
+        return self::hasTime($sent)
+            ? $sentAt->gt($stored)
+            : $sentAt->toDateString() > $stored->toDateString();
     }
 
     private static function sameMoment(mixed $sent, Carbon $stored): bool

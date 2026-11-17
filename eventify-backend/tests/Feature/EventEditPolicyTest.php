@@ -57,6 +57,7 @@ class EventEditPolicyTest extends TestCase
             'status' => Event::STATUS_PUBLISHED,
             'location' => 'Amman',
             'start_date' => $dates[0],
+            'registration_start_date' => '2020-01-01',
             'end_date' => $dates[1],
             'registration_deadline' => $dates[0],
         ], $overrides));
@@ -99,6 +100,7 @@ class EventEditPolicyTest extends TestCase
             'title' => 'A new title',
             'description' => 'New description',
             'start_date' => now()->addDays(20)->toDateString(),
+            'registration_start_date' => '2020-01-01',
             'end_date' => now()->addDays(22)->toDateString(),
             'action' => 'draft', // ignored on a published event
         ])->assertOk()
@@ -153,6 +155,7 @@ class EventEditPolicyTest extends TestCase
         // The deadline moves with it: it cannot be after the start.
         $this->edit($event, [
             'start_date' => $newStart,
+            'registration_start_date' => '2020-01-01',
             'end_date' => now()->addDays(4)->toDateString(),
             'registration_deadline' => $newStart,
         ])->assertOk();

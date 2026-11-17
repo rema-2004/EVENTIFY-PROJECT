@@ -77,6 +77,7 @@ class UpdateEventRequest extends FormRequest
 
             'start_date' => [$this->detail('start_date', $keepsDetails), 'date'],
             'end_date' => [$this->detail('end_date', $keepsDetails), 'date', 'after_or_equal:start_date'],
+            'registration_start_date' => [$this->detail('registration_start_date', $keepsDetails), 'date'],
             'registration_deadline' => [
                 'nullable',
                 'date',
@@ -230,6 +231,21 @@ class UpdateEventRequest extends FormRequest
         $start = $moment('start_date');
         $end = $moment('end_date');
         $deadline = $moment('registration_deadline');
+        $opens = $moment('registration_start_date');
+
+        if ($opens !== null && $deadline !== null && $isBefore($deadline, $opens)) {
+            $validator->errors()->add(
+                'registration_start_date',
+                'The registration start date cannot be after the registration deadline.'
+            );
+        }
+
+        if ($opens !== null && $start !== null && $isBefore($start, $opens)) {
+            $validator->errors()->add(
+                'registration_start_date',
+                'The registration start date cannot be after the start date.'
+            );
+        }
 
         if ($start !== null && $end !== null && $isBefore($end, $start)) {
             $validator->errors()->add('end_date', 'The end date cannot be before the start date.');

@@ -52,6 +52,7 @@ class Event extends Model
         'requirements',
         'start_date',
         'end_date',
+        'registration_start_date',
         'registration_deadline',
         'capacity',
         'status',
@@ -63,6 +64,7 @@ class Event extends Model
         return [
             'start_date' => 'datetime',
             'end_date' => 'datetime',
+            'registration_start_date' => 'datetime',
             'registration_deadline' => 'datetime',
             'capacity' => 'integer',
         ];
@@ -120,19 +122,60 @@ class Event extends Model
         return $this->status === self::STATUS_PENDING_REVIEW;
     }
 
-    public function isRegistrationOpen(): bool
+    // ── Registration window ───────────────────────────────────
+    public const REGISTRATION_NOT_STARTED = 'not_started';
+    public const REGISTRATION_OPEN = 'open';
+    public const REGISTRATION_CLOSED = 'closed';
+
+    /**
+     * When registration closes: the registration deadline, or the start of
+     * the event when no deadline was set.
+     */
+    public function registrationClosesAt(): ?\Illuminate\Support\Carbon
+    {
+        return $this->registration_deadline ?? $this->start_date;
+    }
+
+    /**
+     * not_started / open / closed, computed live from the dates.
+     * Null when the event is not published (there is no window then).
+     */
+    public function registrationStatus(): ?string
     {
         if (! $this->isPublished()) {
-            return false;
+            return null;
         }
 
-        // No deadline set = registration considered open indefinitely,
-        // not closed. Null here means "no limit", not "expired".
-        if (is_null($this->registration_deadline)) {
-            return true;
+        $now = now();
+
+        if ($this->registration_start_date && $this->registration_start_date->greaterThan($now)) {
+            return self::REGISTRATION_NOT_STARTED;
         }
 
-        return $this->registration_deadline->isFuture();
+        $closesAt = $this->registrationClosesAt();
+
+        if ($closesAt && ! $closesAt->greaterThan($now)) {
+            return self::REGISTRATION_CLOSED;
+        }
+
+        return self::REGISTRATION_OPEN;
+    }
+
+    public function isRegistrationOpen(): bool
+    {
+        return $this->registrationStatus() === self::REGISTRATION_OPEN;
+    }
+
+    /**
+     * Why registering is not possible right now, or null when it is.
+     */
+    public function registrationBlockedMessage(): ?string
+    {
+        return match ($this->registrationStatus()) {
+            self::REGISTRATION_NOT_STARTED => 'Registration has not started yet.',
+            self::REGISTRATION_OPEN => null,
+            default => 'Registration is closed for this event.',
+        };
     }
 
     /**
@@ -226,8 +269,18 @@ class Event extends Model
     {
         return $query->published()
             ->where(function (Builder $q) {
-                $q->whereNull('registration_deadline')
-                    ->orWhere('registration_deadline', '>', now());
+                $q->whereNull('registration_start_date')
+                    ->orWhere('registration_start_date', '<=', now());
+            })
+            ->where(function (Builder $q) {
+                // Closes at the deadline, or at the start when there is none.
+                $q->where('registration_deadline', '>', now())
+                    ->orWhere(function (Builder $q) {
+                        $q->whereNull('registration_deadline')
+                            ->where(function (Builder $q) {
+                                $q->whereNull('start_date')->orWhere('start_date', '>', now());
+                            });
+                    });
             });
     }
 

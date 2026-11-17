@@ -239,6 +239,7 @@ class AuditLogActionsTest extends TestCase
             'description' => 'About the workshop.',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
             'action' => 'submit',
         ])->assertStatus(201);
@@ -294,6 +295,7 @@ class AuditLogActionsTest extends TestCase
             'action' => 'submit',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ])->assertStatus(200);
 

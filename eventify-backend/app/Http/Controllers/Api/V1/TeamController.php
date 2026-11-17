@@ -77,8 +77,8 @@ class TeamController extends Controller
             return $error;
         }
 
-        if (! $event->isRegistrationOpen()) {
-            return $this->error('Registration is closed for this event.', 422);
+        if ($message = $event->registrationBlockedMessage()) {
+            return $this->error($message, 422);
         }
 
         if ($event->isFull()) {
@@ -188,8 +188,8 @@ class TeamController extends Controller
             return $this->error('Team not found.', 404);
         }
 
-        if (! $event->isRegistrationOpen()) {
-            return $this->error('Registration is closed for this event.', 422);
+        if ($message = $event->registrationBlockedMessage()) {
+            return $this->error($message, 422);
         }
 
         if (! $team->isEditable()) {

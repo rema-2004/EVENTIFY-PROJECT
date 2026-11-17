@@ -245,6 +245,7 @@ class CompetitionParticipationTest extends TestCase
             'action' => 'submit',
             'location' => 'Amman',
             'start_date' => '2027-03-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-03-11',
         ])
             ->assertStatus(422)
@@ -497,6 +498,7 @@ class CompetitionParticipationTest extends TestCase
             'description' => 'A test competition.',
             'location' => 'Amman',
             'start_date' => '2027-03-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-03-11',
             'action' => 'submit',
         ], $overrides);

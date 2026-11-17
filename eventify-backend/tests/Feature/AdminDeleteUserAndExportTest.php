@@ -195,6 +195,8 @@ class AdminDeleteUserAndExportTest extends TestCase
             'type' => $competition ? Event::TYPE_COMPETITION : Event::TYPE_WORKSHOP,
             'status' => Event::STATUS_PUBLISHED,
             'start_date' => now()->subDays(10),
+            // Registration stays open after the start, so the tests can still register people.
+            'registration_deadline' => now()->addDays(30),
         ], $overrides));
 
         if ($competition) {

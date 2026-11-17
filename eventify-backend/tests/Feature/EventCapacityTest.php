@@ -213,6 +213,7 @@ class EventCapacityTest extends TestCase
             'status' => Event::STATUS_PUBLISHED,
             'location' => 'Amman',
             'start_date' => now()->addDays(10),
+            'registration_start_date' => '2020-01-01',
             'end_date' => now()->addDays(11),
             'capacity' => $capacity,
         ]);

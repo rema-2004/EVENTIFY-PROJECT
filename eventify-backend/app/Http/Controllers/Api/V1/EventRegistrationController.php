@@ -44,8 +44,8 @@ class EventRegistrationController extends Controller
             return $this->error('Event not found.', 404);
         }
 
-        if (! $event->isRegistrationOpen()) {
-            return $this->error('Registration is closed for this event.', 422);
+        if ($message = $event->registrationBlockedMessage()) {
+            return $this->error($message, 422);
         }
 
         if ($event->isFull()) {
@@ -125,6 +125,11 @@ class EventRegistrationController extends Controller
 
         if (! $user) {
             return $this->notStudent();
+        }
+
+        // Once registration has closed nobody can withdraw any more.
+        if ($event->registrationStatus() === Event::REGISTRATION_CLOSED) {
+            return $this->error('Registration is closed, so you can no longer withdraw.', 422);
         }
 
         $registration = EventRegistration::where('event_id', $event->id)

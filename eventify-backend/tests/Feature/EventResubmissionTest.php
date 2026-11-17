@@ -36,6 +36,7 @@ class EventResubmissionTest extends TestCase
             'description' => 'A test event.',
             'type' => Event::TYPE_WORKSHOP,
             'status' => Event::STATUS_DRAFT,
+            'registration_start_date' => '2020-01-01',
         ], $overrides));
     }
 
@@ -54,6 +55,7 @@ class EventResubmissionTest extends TestCase
             'admin_notes' => 'The description is too vague.',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ]);
     }
@@ -87,6 +89,7 @@ class EventResubmissionTest extends TestCase
             'action' => 'submit',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ])->assertStatus(200)
             ->assertJsonPath('data.status', Event::STATUS_PENDING_REVIEW)
@@ -108,6 +111,7 @@ class EventResubmissionTest extends TestCase
             'action' => 'submit',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ])->assertStatus(200);
 
@@ -152,6 +156,7 @@ class EventResubmissionTest extends TestCase
             'action' => 'submit',
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ])->assertStatus(200);
 
@@ -171,6 +176,7 @@ class EventResubmissionTest extends TestCase
             'status' => Event::STATUS_PENDING_REVIEW,
             'location' => 'Amman',
             'start_date' => '2027-01-10',
+            'registration_start_date' => '2020-01-01',
             'end_date' => '2027-01-11',
         ]);
         Sanctum::actingAs($org, ['*'], 'organization');

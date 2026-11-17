@@ -77,6 +77,7 @@ class EventDateTimeOrderTest extends TestCase
             'status' => Event::STATUS_PUBLISHED,
             'location' => 'Amman',
             'start_date' => "$day 15:00:00",
+            'registration_start_date' => '2020-01-01',
             'end_date' => "$day 18:00:00",
         ]);
 

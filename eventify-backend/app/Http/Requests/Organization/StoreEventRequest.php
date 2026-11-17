@@ -54,6 +54,14 @@ class StoreEventRequest extends FormRequest
             // Dates required only when submitting for review.
             'start_date' => [$isSubmit ? 'required' : 'nullable', 'date'],
             'end_date' => [$isSubmit ? 'required' : 'nullable', 'date', 'after_or_equal:start_date'],
+            // When registration opens. Required for every event type once
+            // the event is sent for review; a draft may leave it empty.
+            'registration_start_date' => [
+                $isSubmit ? 'required' : 'nullable',
+                'date',
+                Rule::when($this->filled('registration_deadline'), ['before_or_equal:registration_deadline']),
+                Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
+            ],
            'registration_deadline' => [
              'nullable',
               'date',

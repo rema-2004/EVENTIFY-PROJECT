@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Team\RespondToJoinRequest;
 use App\Http\Resources\TeamJoinRequestResource;
+use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Team;
 use App\Models\TeamMember;
@@ -41,8 +42,8 @@ class TeamMembershipController extends Controller
             return $this->error('This competition is for individual participants only.', 422);
         }
 
-        if (! $event->isRegistrationOpen()) {
-            return $this->error('Registration is closed for this event.', 422);
+        if ($message = $event->registrationBlockedMessage()) {
+            return $this->error($message, 422);
         }
 
         if ($event->isFull()) {
@@ -121,6 +122,11 @@ class TeamMembershipController extends Controller
     {
         /** @var \App\Models\User $user */
         $user = Auth::user();
+
+        // Once registration has closed nobody can withdraw any more.
+        if ($team->event?->registrationStatus() === Event::REGISTRATION_CLOSED) {
+            return $this->error('Registration is closed, so you can no longer withdraw.', 422);
+        }
 
         $membership = TeamMember::where('team_id', $team->id)
             ->where('user_id', $user->id)

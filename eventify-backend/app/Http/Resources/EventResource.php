@@ -25,6 +25,7 @@ class EventResource extends JsonResource
             'requirements' => $this->requirements,
             'start_date' => $this->start_date?->toIso8601String(),
             'end_date' => $this->end_date?->toIso8601String(),
+            'registration_start_date' => $this->registration_start_date?->toIso8601String(),
             'registration_deadline' => $this->registration_deadline?->toIso8601String(),
             'status' => $this->status,
             'admin_notes' => $this->admin_notes,
@@ -33,6 +34,8 @@ class EventResource extends JsonResource
           // Fall back to the workflow status so this field is never null.
             'display_status' => $this->displayStatus() ?? $this->status,
             'is_registration_open' => $this->isRegistrationOpen(),
+            // not_started / open / closed (null while the event is not published).
+            'registration_status' => $this->registrationStatus(),
 
             // Seats. capacity = null means no limit; then the other three
             // are null / false too (no extra query for events without a limit).

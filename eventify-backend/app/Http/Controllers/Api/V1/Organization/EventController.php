@@ -11,15 +11,18 @@ use App\Models\Competition;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
+use App\Models\Team;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
 use App\Support\EventEditPolicy;
 use App\Traits\ApiResponse;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -31,20 +34,38 @@ class EventController extends Controller
     {
         $organization = Auth::guard('organization')->user();
 
-        $query = Event::where('organization_id', $organization->id)
+        // Cancelled events disappear from the list and from every counter.
+        $base = Event::query()
+            ->where('organization_id', $organization->id)
+            ->where('status', '!=', Event::STATUS_CANCELLED);
+
+        $query = (clone $base)
             ->with('competition')
             ->withCount(['registrations as active_registrations_count' => fn ($q) => $q->whereIn('status', [
                 EventRegistration::STATUS_PENDING,
                 EventRegistration::STATUS_CONFIRMED,
-            ])]);
+            ])])
+            ->withCount([
+                'registrations as applicants_pending' => fn ($q) => $q->where('status', EventRegistration::STATUS_PENDING),
+                'registrations as applicants_approved' => fn ($q) => $q->where('status', EventRegistration::STATUS_CONFIRMED),
+                'registrations as applicants_rejected' => fn ($q) => $q->where('status', EventRegistration::STATUS_REJECTED),
+                // Teams that were sent to the organization.
+                'teams as teams_count' => fn ($q) => $q->whereIn('submission_status', [
+                    Team::SUBMISSION_SUBMITTED,
+                    Team::SUBMISSION_APPROVED,
+                    Team::SUBMISSION_REJECTED,
+                ]),
+            ]);
 
         $filter = $request->query('status', 'all');
 
         match ($filter) {
+            'draft' => $query->where('status', Event::STATUS_DRAFT),
             'pending' => $query->pendingReview(),
             'live' => $query->live(),
             'upcoming' => $query->upcoming(),
             'ended' => $query->ended(),
+            'rejected' => $query->where('status', Event::STATUS_REJECTED),
             default => null,
         };
 
@@ -52,7 +73,48 @@ class EventController extends Controller
 
         $events->through(fn (Event $event) => $this->present($event));
 
-        return $this->successWithPagination($events, 'Your events retrieved');
+        $payload = $this->successWithPagination($events, 'Your events retrieved')->getData(true);
+
+        // The numbers on the tabs, for the whole list whatever tab is open.
+        $payload['meta']['counts'] = $this->tabCounts($base);
+
+        return response()->json($payload);
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function tabCounts(Builder $base): array
+    {
+        $now = now();
+
+        $row = (clone $base)->selectRaw(
+            "count(*) as total,
+             sum(status = ?) as draft,
+             sum(status = ?) as pending,
+             sum(status = ?) as rejected,
+             sum(status = ? and start_date > ?) as upcoming,
+             sum(status = ? and start_date <= ? and end_date >= ?) as live,
+             sum(status = ? and end_date < ?) as ended",
+            [
+                Event::STATUS_DRAFT,
+                Event::STATUS_PENDING_REVIEW,
+                Event::STATUS_REJECTED,
+                Event::STATUS_PUBLISHED, $now,
+                Event::STATUS_PUBLISHED, $now, $now,
+                Event::STATUS_PUBLISHED, $now,
+            ]
+        )->first();
+
+        return [
+            'all' => (int) $row->total,
+            'draft' => (int) $row->draft,
+            'live' => (int) $row->live,
+            'upcoming' => (int) $row->upcoming,
+            'pending' => (int) $row->pending,
+            'ended' => (int) $row->ended,
+            'rejected' => (int) $row->rejected,
+        ];
     }
 
     public function show(Event $event): JsonResponse
@@ -94,6 +156,7 @@ class EventController extends Controller
                 'requirements' => $validated['requirements'] ?? null,
                 'start_date' => $validated['start_date'] ?? null,
                 'end_date' => $validated['end_date'] ?? null,
+                'registration_start_date' => $validated['registration_start_date'] ?? null,
                 'registration_deadline' => $validated['registration_deadline'] ?? null,
                 'capacity' => $validated['capacity'] ?? null,
                 'status' => $validated['action'] === 'submit'
@@ -214,6 +277,12 @@ class EventController extends Controller
                 $validated['cover_image'] = $request->file('cover_image')->store('event-covers', 'public');
             }
 
+            // A date sent without a time keeps the time already stored,
+            // so editing the day never wipes the hour (21:00 -> 00:00).
+            foreach (['start_date', 'end_date', 'registration_start_date', 'registration_deadline'] as $field) {
+                $validated = $this->keepStoredTime($event, $field, $validated);
+            }
+
             // Fields locked by registrations arrive unchanged (the policy
             // refused real changes); never rewrite them.
             $event->update($validated);
@@ -287,6 +356,27 @@ class EventController extends Controller
     }
 
     /**
+     * When $field arrives as a plain day ("2027-01-10") and the event
+     * already has a time stored for it, the new day gets the stored time.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function keepStoredTime(Event $event, string $field, array $validated): array
+    {
+        $sent = $validated[$field] ?? null;
+        $stored = $event->{$field};
+
+        if ($sent === null || $stored === null || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $sent))) {
+            return $validated;
+        }
+
+        $validated[$field] = Carbon::parse($sent)->setTimeFrom($stored);
+
+        return $validated;
+    }
+
+    /**
      * The event as the frontend needs it, with what the organization may
      * still change (edit_policy).
      *
@@ -294,8 +384,25 @@ class EventController extends Controller
      */
     private function present(Event $event): array
     {
-        return (new EventResource($event))->resolve()
-            + ['edit_policy' => EventEditPolicy::describe($event)];
+        $extra = ['edit_policy' => EventEditPolicy::describe($event)];
+
+        // The list loads these counts for every event at once.
+        if (array_key_exists('applicants_pending', $event->getAttributes())) {
+            $pending = (int) $event->applicants_pending;
+            $approved = (int) $event->applicants_approved;
+            $rejected = (int) $event->applicants_rejected;
+
+            // People, not registrations; anyone who withdrew is not counted.
+            $extra['applicants'] = [
+                'total' => $pending + $approved + $rejected,
+                'pending' => $pending,
+                'approved' => $approved,
+                'rejected' => $rejected,
+            ];
+            $extra['teams_count'] = $event->isCompetition() ? (int) $event->teams_count : null;
+        }
+
+        return (new EventResource($event))->resolve() + $extra;
     }
 
     /**
