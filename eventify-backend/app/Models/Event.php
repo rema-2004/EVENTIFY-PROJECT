@@ -189,12 +189,41 @@ class Event extends Model
     }
 
     /**
+     * Seats that approved teams keep for members who left, so replacements
+     * always find a place. They only count while registration is not closed:
+     * once it closes nobody can be added, so the seats are free again.
+     */
+    public function reservedSeatsCount(): int
+    {
+        if ($this->registrationStatus() === self::REGISTRATION_CLOSED) {
+            return 0;
+        }
+
+        return (int) Team::where('event_id', $this->id)
+            ->where('submission_status', Team::SUBMISSION_APPROVED)
+            ->where('status', Team::STATUS_OPEN)
+            ->sum('reserved_seats');
+    }
+
+    /**
+     * Seats nobody has taken or reserved. Null when there is no capacity.
+     */
+    public function freeSeats(): ?int
+    {
+        if ($this->capacity === null) {
+            return null;
+        }
+
+        return max(0, $this->capacity - $this->confirmedCount() - $this->reservedSeatsCount());
+    }
+
+    /**
      * True when a capacity is set and every seat is taken by an accepted
-     * registration. No capacity = never full.
+     * registration or kept by an approved team. No capacity = never full.
      */
     public function isFull(): bool
     {
-        return $this->capacity !== null && $this->confirmedCount() >= $this->capacity;
+        return $this->capacity !== null && $this->freeSeats() <= 0;
     }
 
     public function isCompetition(): bool

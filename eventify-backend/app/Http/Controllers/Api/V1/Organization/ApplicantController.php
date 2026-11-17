@@ -153,7 +153,7 @@ class ApplicantController extends Controller
             $reviewed->user,
             'registration_approved',
             "You are registered and accepted for \"{$event->title}\".",
-            ['event_id' => $event->id, 'event_slug' => $event->slug],
+            PlatformNotification::context($event),
         );
 
         return $this->success(new EventRegistrationResource($reviewed), 'Applicant approved successfully');
@@ -199,7 +199,7 @@ class ApplicantController extends Controller
             'registration_rejected',
             "Your registration for \"{$event->title}\" was not accepted."
                 . ($reason ? " Reason: {$reason}" : ''),
-            ['event_id' => $event->id, 'event_slug' => $event->slug, 'reason' => $reason],
+            PlatformNotification::context($event) + ['reason' => $reason],
         );
 
         return $this->success(new EventRegistrationResource($reviewed), 'Applicant rejected successfully');

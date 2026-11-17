@@ -75,8 +75,9 @@ final class EventEditPolicy
             'reason' => null,
             'resubmits_for_review' => $event->status === Event::STATUS_REJECTED,
             'has_registrations' => $hasRegistrations,
-            // The capacity cannot go below this many accepted people.
-            'min_capacity' => $event->confirmedCount(),
+            // The capacity cannot go below this many accepted people plus the
+            // seats approved teams keep for a replacement.
+            'min_capacity' => $event->confirmedCount() + $event->reservedSeatsCount(),
             'locked_fields' => $locked,
             'extend_only_fields' => $extendOnly,
             'no_delay_fields' => $noDelay,
@@ -152,10 +153,10 @@ final class EventEditPolicy
         // The capacity can change freely, but never below the number of
         // people already accepted.
         if (isset($input['capacity'])) {
-            $accepted = $event->confirmedCount();
+            $accepted = $event->confirmedCount() + $event->reservedSeatsCount();
 
             if ((int) $input['capacity'] < $accepted) {
-                $errors['capacity'] = "The capacity cannot be lower than the number of accepted participants ({$accepted}).";
+                $errors['capacity'] = "The capacity cannot be lower than the number of accepted participants and seats kept by approved teams ({$accepted}).";
             }
         }
 

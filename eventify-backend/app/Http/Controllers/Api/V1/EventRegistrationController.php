@@ -9,6 +9,8 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Team;
 use App\Models\TeamMember;
+use App\Models\User;
+use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use App\Traits\ResolvesStudent;
 use Illuminate\Http\JsonResponse;
@@ -167,7 +169,18 @@ class EventRegistrationController extends Controller
             }
         }
 
-        DB::transaction(function () use ($registration, $membership) {
+        // Who must hear about this (decided before the rows change):
+        // - an individual cancelling: the organization;
+        // - an accepted member leaving a team: the leader, and the
+        //   organization too when the team had been approved;
+        // - someone withdrawing a pending join request: nobody.
+        $leftTeam = $membership && $membership->status === TeamMember::STATUS_APPROVED
+            ? Team::find($registration->team_id)
+            : null;
+        $teamWasApproved = $leftTeam?->isApproved() ?? false;
+        $wasConfirmed = $registration->isConfirmed();
+
+        DB::transaction(function () use ($registration, $membership, $wasConfirmed) {
             $registration->update(['status' => EventRegistration::STATUS_CANCELLED]);
 
             $membership?->update([
@@ -175,19 +188,15 @@ class EventRegistrationController extends Controller
                 'responded_at' => now(),
             ]);
 
-            // A member leaving an APPROVED team sends the team back to its
-            // leader: they add a replacement and submit again. The members
-            // who stay keep their confirmed registrations, and the empty
-            // seat is not held by the team.
-            if ($membership) {
+            // A member leaving an APPROVED team does not undo the approval:
+            // the team stays approved, the members who stay keep their
+            // confirmed registrations, and the seat the leaver held stays
+            // reserved for the team until registration closes.
+            if ($membership && $wasConfirmed) {
                 $team = Team::whereKey($registration->team_id)->lockForUpdate()->first();
 
                 if ($team && $team->isApproved()) {
-                    $team->update([
-                        'submission_status' => Team::SUBMISSION_DRAFT,
-                        'is_recruiting' => true,
-                        'reviewed_at' => null,
-                    ]);
+                    $team->increment('reserved_seats');
                 }
             }
         });
@@ -200,6 +209,43 @@ class EventRegistrationController extends Controller
             target: $event,
             details: 'Participant cancelled their registration for an event.',
         );
+
+        if ($registration->team_id === null) {
+            PlatformNotification::send(
+                $event->organization,
+                'registration_cancelled',
+                "{$user->name} cancelled their registration for \"{$event->title}\".",
+                PlatformNotification::context($event) + ['student_name' => $user->name],
+            );
+        } elseif ($leftTeam) {
+            $data = PlatformNotification::context($event, $leftTeam) + ['student_name' => $user->name];
+            $message = "{$user->name} left the team \"{$leftTeam->name}\" in \"{$event->title}\".";
+
+            PlatformNotification::send(User::find($leftTeam->created_by), 'team_member_left', $message, $data);
+
+            if ($teamWasApproved) {
+                PlatformNotification::send(
+                    $event->organization,
+                    'team_member_left',
+                    $message . ' The team stays approved and its leader can add a replacement.',
+                    $data,
+                );
+
+                // Under the minimum: the leader must add someone before
+                // registration closes. Said once, when the team drops.
+                $leftTeam->refresh();
+
+                if ($leftTeam->isBelowMinimum()
+                    && ! $leftTeam->isBelowMinimum($leftTeam->approvedMembersCount() + 1)) {
+                    PlatformNotification::send(
+                        User::find($leftTeam->created_by),
+                        'team_below_minimum',
+                        "Your team \"{$leftTeam->name}\" is under the minimum size. Add a member before registration closes or the team will be cancelled.",
+                        $data + ['min_team_size' => $event->competition?->min_team_size],
+                    );
+                }
+            }
+        }
 
         return $this->success(null, 'Registration cancelled successfully');
     }

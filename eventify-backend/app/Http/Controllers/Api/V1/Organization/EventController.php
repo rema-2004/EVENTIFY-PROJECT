@@ -466,11 +466,7 @@ class EventController extends Controller
                 $student,
                 'event_updated',
                 "The organizer updated \"{$event->title}\". {$lines}",
-                [
-                    'event_id' => $event->id,
-                    'event_slug' => $event->slug,
-                    'changes' => array_values($changes),
-                ],
+                PlatformNotification::context($event) + ['changes' => array_values($changes)],
             );
         }
     }

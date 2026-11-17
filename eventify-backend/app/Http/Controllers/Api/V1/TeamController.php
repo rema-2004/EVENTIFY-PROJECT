@@ -44,6 +44,16 @@ class TeamController extends Controller
             ->withCount('approvedMembers')
             ->with(['leader', 'skills']);
 
+        // Approved teams are listed while they still have room. When the
+        // event has no free seat left, only the ones holding a reserved
+        // seat can still take a member.
+        if ($event->capacity !== null && $event->freeSeats() <= 0) {
+            $query->where(function ($q) {
+                $q->where('submission_status', Team::SUBMISSION_DRAFT)
+                    ->orWhere('reserved_seats', '>', 0);
+            });
+        }
+
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
@@ -253,7 +263,7 @@ class TeamController extends Controller
             $event->organization,
             'team_submitted',
             "The team \"{$team->name}\" was submitted for \"{$event->title}\" and is waiting for your review.",
-            ['event_id' => $event->id, 'event_slug' => $event->slug, 'team_id' => $team->id],
+            PlatformNotification::context($event, $team) + ['leader_name' => Auth::user()->name],
         );
 
         $team->refresh()->loadCount('approvedMembers');
@@ -309,7 +319,7 @@ class TeamController extends Controller
             User::find($newLeaderId),
             'team_leader_changed',
             "You are now the leader of the team \"{$team->name}\".",
-            ['team_id' => $team->id, 'event_id' => $team->event_id],
+            PlatformNotification::context($team->event, $team) + ['event_id' => $team->event_id],
         );
 
         $team->refresh()->loadCount('approvedMembers');

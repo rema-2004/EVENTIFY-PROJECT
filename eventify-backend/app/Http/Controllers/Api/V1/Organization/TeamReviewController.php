@@ -85,7 +85,7 @@ class TeamReviewController extends Controller
                     ->whereIn('user_id', $memberIds)
                     ->where('status', EventRegistration::STATUS_PENDING)
                     ->count();
-                $left = max(0, $lockedEvent->capacity - $lockedEvent->confirmedCount());
+                $left = $lockedEvent->freeSeats();
 
                 if ($needed > $left) {
                     abort(response()->json([
@@ -99,6 +99,7 @@ class TeamReviewController extends Controller
                 'submission_status' => Team::SUBMISSION_APPROVED,
                 'reviewed_at' => now(),
                 'rejection_reason' => null,
+                'reserved_seats' => 0,
             ]);
 
             EventRegistration::where('team_id', $locked->id)
@@ -120,7 +121,7 @@ class TeamReviewController extends Controller
                 $user,
                 'team_approved',
                 "Your team \"{$team->name}\" was approved for \"{$event->title}\". Your registration is confirmed.",
-                ['event_id' => $event->id, 'event_slug' => $event->slug, 'team_id' => $team->id],
+                PlatformNotification::context($event, $team),
             );
         }
 
@@ -200,7 +201,7 @@ class TeamReviewController extends Controller
                 'team_rejected',
                 "Your team \"{$team->name}\" was not approved for \"{$event->title}\"."
                     . ($reason ? " Reason: {$reason}" : ''),
-                ['event_id' => $event->id, 'event_slug' => $event->slug, 'team_id' => $team->id, 'reason' => $reason],
+                PlatformNotification::context($event, $team) + ['reason' => $reason],
             );
         }
 

@@ -14,6 +14,11 @@ class EventResource extends JsonResource
         // One count per event, and none at all for events without a limit.
         $accepted = $this->capacity !== null ? $this->confirmedCount() : null;
 
+        // Seats approved teams keep for a replacement are not free either.
+        $seatsLeft = $accepted !== null
+            ? max(0, $this->capacity - $accepted - $this->reservedSeatsCount())
+            : null;
+
         return [
             'id' => $this->id,
             'title' => $this->title,
@@ -41,8 +46,8 @@ class EventResource extends JsonResource
             // are null / false too (no extra query for events without a limit).
             'capacity' => $this->capacity,
             'approved_count' => $accepted,
-            'seats_left' => $accepted !== null ? max(0, $this->capacity - $accepted) : null,
-            'is_full' => $accepted !== null && $accepted >= $this->capacity,
+            'seats_left' => $seatsLeft,
+            'is_full' => $seatsLeft !== null && $seatsLeft <= 0,
 
             // Only present for type = 'competition'; null otherwise.
             'team_size' => $this->whenLoaded('competition', fn () => $this->competition?->team_size),

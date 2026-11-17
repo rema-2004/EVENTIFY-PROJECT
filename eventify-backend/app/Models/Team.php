@@ -35,6 +35,7 @@ class Team extends Model
         'name',
         'description',
         'max_members',
+        'reserved_seats',
         'is_recruiting',
         'status',
         'submission_status',
@@ -116,16 +117,39 @@ class Team extends Model
 
     public function canAcceptNewMember(): bool
     {
-        return $this->isOpen()
-            && $this->isEditable()
-            && $this->is_recruiting
-            && ! $this->isFull();
+        if (! $this->isOpen() || $this->isFull()) {
+            return false;
+        }
+
+        // An approved team keeps taking members (up to max_members) for as
+        // long as registration is open; the leader decides who joins.
+        if ($this->isApproved()) {
+            return true;
+        }
+
+        return $this->isEditable() && $this->is_recruiting;
     }
 
     /**
-     * The roster can change only while the team is a draft: before it is
-     * submitted, or after it went back to its leader because an approved
-     * member left. A rejected team is final and never editable again.
+     * An approved team that fell under the competition's minimum size.
+     * It stays approved, but the leader must add members before
+     * registration closes or the team is cancelled.
+     */
+    public function isBelowMinimum(?int $memberCount = null): bool
+    {
+        if (! $this->isApproved() || ! $this->isOpen()) {
+            return false;
+        }
+
+        $minimum = $this->event?->competition?->min_team_size ?? 1;
+
+        return ($memberCount ?? $this->approvedMembersCount()) < $minimum;
+    }
+
+    /**
+     * The roster is edited freely only while the team is a draft (before it
+     * is submitted). An approved team keeps taking members, see
+     * canAcceptNewMember(). A rejected team is final.
      */
     public function isEditable(): bool
     {
@@ -176,9 +200,22 @@ class Team extends Model
     public function scopeRecruiting(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_OPEN)
-            ->where('is_recruiting', true)
-            // Teams under review or already approved never show up here.
-            ->where('submission_status', self::SUBMISSION_DRAFT);
+            ->where(function (Builder $q) {
+                // Drafts that are looking for members...
+                $q->where(function (Builder $q) {
+                    $q->where('is_recruiting', true)
+                        ->where('submission_status', self::SUBMISSION_DRAFT);
+                })
+                // ...and approved teams that still have room. Teams under
+                // review or rejected never show up here.
+                ->orWhere(function (Builder $q) {
+                    $q->where('submission_status', self::SUBMISSION_APPROVED)
+                        ->whereRaw(
+                            '(select count(*) from team_members where team_members.team_id = teams.id and team_members.status = ?) < teams.max_members',
+                            [TeamMember::STATUS_APPROVED]
+                        );
+                });
+            });
     }
 
     public function scopeOpen(Builder $query): Builder

@@ -16,6 +16,16 @@ class TeamResource extends JsonResource
             'max_members' => $this->max_members,
             'approved_members_count' => $this->whenCounted('approvedMembers'),
             'is_recruiting' => $this->is_recruiting,
+            // Seats of the event capacity this approved team keeps for a
+            // replacement until registration closes.
+            'reserved_seats' => (int) $this->reserved_seats,
+            // An approved team under the minimum size: its leader must add
+            // members before registration closes. Always false otherwise.
+            'is_below_minimum' => $this->resource->isBelowMinimum(
+                array_key_exists('approved_members_count', $this->resource->getAttributes())
+                    ? (int) $this->resource->approved_members_count
+                    : null
+            ),
             'status' => $this->status,
             'submission_status' => $this->submission_status,
             'submitted_at' => $this->submitted_at?->toIso8601String(),

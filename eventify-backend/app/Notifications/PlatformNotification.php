@@ -41,6 +41,33 @@ class PlatformNotification extends Notification
     }
 
     /**
+     * The names and ids every notification carries, so the front end can
+     * build its own sentence from separate fields instead of parsing
+     * "message": event_title, organization_name, team_name and the ids.
+     *
+     * @return array<string, mixed>
+     */
+    public static function context(?\App\Models\Event $event, ?\App\Models\Team $team = null): array
+    {
+        $data = [];
+
+        if ($event) {
+            $data += [
+                'event_id' => $event->id,
+                'event_slug' => $event->slug,
+                'event_title' => $event->title,
+                'organization_name' => $event->organization?->name,
+            ];
+        }
+
+        if ($team) {
+            $data += ['team_id' => $team->id, 'team_name' => $team->name];
+        }
+
+        return $data;
+    }
+
+    /**
      * Sends a notification without ever breaking the action that caused
      * it: a failed notification is logged, not thrown at the user.
      *

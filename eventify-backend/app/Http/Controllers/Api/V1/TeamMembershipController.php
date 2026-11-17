@@ -46,7 +46,11 @@ class TeamMembershipController extends Controller
             return $this->error($message, 422);
         }
 
-        if ($event->isFull()) {
+        // An approved team that lost a member keeps that seat for a
+        // replacement, so only the other cases need a free seat.
+        $keepsASeat = $team->isApproved() && $team->reserved_seats > 0;
+
+        if (! $keepsASeat && $event->isFull()) {
             return $this->error('This event is full.', 422);
         }
 
@@ -110,7 +114,7 @@ class TeamMembershipController extends Controller
             User::find($team->created_by),
             'team_join_request',
             "{$user->name} asked to join your team \"{$team->name}\" for \"{$event->title}\".",
-            ['team_id' => $team->id, 'event_id' => $event->id, 'event_slug' => $event->slug],
+            PlatformNotification::context($event, $team) + ['student_name' => $user->name],
         );
 
         return $this->success([
@@ -188,8 +192,9 @@ class TeamMembershipController extends Controller
         }
 
         $approve = $request->validated()['action'] === 'approve';
+        $joinedApprovedTeam = false;
 
-        DB::transaction(function () use ($team, $member, $approve) {
+        DB::transaction(function () use ($team, $member, $approve, &$joinedApprovedTeam) {
             $lockedTeam = Team::whereKey($team->id)->lockForUpdate()->first();
             $lockedMember = TeamMember::whereKey($member->id)->lockForUpdate()->first();
 
@@ -208,13 +213,44 @@ class TeamMembershipController extends Controller
                     ], 422));
                 }
 
+                // A team the organization already approved takes the new
+                // member in directly: the seat is the one the team kept, or
+                // a free one, and registration must still be open.
+                if ($lockedTeam->isApproved()) {
+                    $event = Event::whereKey($lockedTeam->event_id)->lockForUpdate()->first();
+
+                    if ($message = $event->registrationBlockedMessage()) {
+                        abort(response()->json(['success' => false, 'message' => $message], 422));
+                    }
+
+                    if ($lockedTeam->reserved_seats > 0) {
+                        $lockedTeam->decrement('reserved_seats');
+                    } elseif ($event->isFull()) {
+                        abort(response()->json(['success' => false, 'message' => 'This event is full.'], 422));
+                    }
+
+                    $joinedApprovedTeam = true;
+                }
+
                 $lockedMember->update([
                     'status' => TeamMember::STATUS_APPROVED,
                     'responded_at' => now(),
                 ]);
 
-                // The member's event registration stays pending: it is
-                // confirmed only when the organization approves the team.
+                if ($joinedApprovedTeam) {
+                    EventRegistration::where('team_id', $lockedTeam->id)
+                        ->where('user_id', $lockedMember->user_id)
+                        ->where('status', EventRegistration::STATUS_PENDING)
+                        ->update([
+                            'status' => EventRegistration::STATUS_CONFIRMED,
+                            'rejection_reason' => null,
+                            'reviewed_at' => now(),
+                        ]);
+                }
+
+                // Before the team is approved the registration stays
+                // pending: it is confirmed only when the organization
+                // approves the team.
 
                 // Team just filled up → stop showing it in "Available Teams".
                 if ($lockedTeam->isFull()) {
@@ -232,6 +268,19 @@ class TeamMembershipController extends Controller
 
         $member->refresh()->load('user');
 
+        // The organization is only told about people joining a team it
+        // already approved; it does not need to agree.
+        if ($joinedApprovedTeam) {
+            $team->loadMissing('event.organization');
+
+            PlatformNotification::send(
+                $team->event->organization,
+                'team_member_joined',
+                "{$member->user->name} joined the team \"{$team->name}\" in \"{$team->event->title}\".",
+                PlatformNotification::context($team->event, $team) + ['student_name' => $member->user->name],
+            );
+        }
+
         // Tell the student what the leader decided.
         PlatformNotification::send(
             $member->user,
@@ -239,7 +288,7 @@ class TeamMembershipController extends Controller
             $approve
                 ? "You were accepted into the team \"{$team->name}\"."
                 : "Your request to join the team \"{$team->name}\" was declined.",
-            ['team_id' => $team->id, 'event_id' => $team->event_id],
+            PlatformNotification::context($team->event, $team),
         );
 
         return $this->success(
