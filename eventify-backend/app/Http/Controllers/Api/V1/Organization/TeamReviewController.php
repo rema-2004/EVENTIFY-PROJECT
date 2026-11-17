@@ -9,6 +9,7 @@ use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Team;
+use App\Models\TeamMember;
 use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -51,7 +52,7 @@ class TeamReviewController extends Controller
         $teams = Team::where('event_id', $event->id)
             ->where('submission_status', $status)
             ->withCount('approvedMembers')
-            ->with(['leader', 'skills', 'approvedMembers.user'])
+            ->with(['leader', 'skills', 'approvedMembers.user', 'event.competition'])
             ->latest('submitted_at')
             ->paginate(15);
 
@@ -140,8 +141,10 @@ class TeamReviewController extends Controller
      * PATCH /api/v1/org/events/{event}/teams/{team}/reject
      * Body: { "reason": "..." }
      *
-     * The team goes back to its leader, who can fix it and submit again.
-     * Registrations stay pending in the meantime.
+     * The rejection is final. Every member of the team (the leader too,
+     * and members who were already accepted) is rejected for this event
+     * and cannot register again, alone or in another team. The reason is
+     * optional.
      */
     public function reject(RejectTeamRequest $request, Event $event, Team $team): JsonResponse
     {
@@ -149,17 +152,42 @@ class TeamReviewController extends Controller
             return $error;
         }
 
-        $reason = $request->validated('reason');
+        $reason = filled($request->validated('reason')) ? trim($request->validated('reason')) : null;
 
         $memberUsers = $this->review($team, function (Team $locked) use ($reason) {
+            $memberIds = $locked->approvedMembers()->pluck('user_id');
+
             $locked->update([
                 'submission_status' => Team::SUBMISSION_REJECTED,
                 'reviewed_at' => now(),
                 'rejection_reason' => $reason,
-                // Submitting closed recruiting. A rejected team goes back to
-                // its leader to be fixed, which may mean adding a member.
-                'is_recruiting' => ! $locked->isFull(),
+                'is_recruiting' => false,
             ]);
+
+            // Everyone in the team is rejected for good.
+            EventRegistration::where('team_id', $locked->id)
+                ->whereIn('user_id', $memberIds)
+                ->whereIn('status', [EventRegistration::STATUS_PENDING, EventRegistration::STATUS_CONFIRMED])
+                ->update([
+                    'status' => EventRegistration::STATUS_REJECTED,
+                    'rejection_reason' => $reason,
+                    'rejection_count' => DB::raw('rejection_count + 1'),
+                    'reviewed_at' => now(),
+                ]);
+
+            // People who were still waiting to join have no team to join
+            // any more; their request ends without a rejection against them.
+            $waiting = $locked->pendingRequests()->pluck('user_id');
+
+            $locked->pendingRequests()->update([
+                'status' => TeamMember::STATUS_REJECTED,
+                'responded_at' => now(),
+            ]);
+
+            EventRegistration::where('team_id', $locked->id)
+                ->whereIn('user_id', $waiting)
+                ->where('status', EventRegistration::STATUS_PENDING)
+                ->update(['status' => EventRegistration::STATUS_CANCELLED]);
         });
 
         if ($memberUsers === null) {
@@ -170,7 +198,8 @@ class TeamReviewController extends Controller
             PlatformNotification::send(
                 $user,
                 'team_rejected',
-                "Your team \"{$team->name}\" was not approved for \"{$event->title}\". Reason: {$reason}",
+                "Your team \"{$team->name}\" was not approved for \"{$event->title}\"."
+                    . ($reason ? " Reason: {$reason}" : ''),
                 ['event_id' => $event->id, 'event_slug' => $event->slug, 'team_id' => $team->id, 'reason' => $reason],
             );
         }
@@ -181,7 +210,7 @@ class TeamReviewController extends Controller
             location: AuditLog::LOCATION_EVENTS,
             actor: Auth::guard('organization')->user(),
             target: $event,
-            details: $reason,
+            details: $reason ?? "Organization rejected the team \"{$team->name}\".",
             metadata: ['team_id' => $team->id, 'team_name' => $team->name],
         );
 
@@ -213,7 +242,7 @@ class TeamReviewController extends Controller
     private function resource(Team $team): TeamResource
     {
         $team->refresh()->loadCount('approvedMembers');
-        $team->load(['leader', 'skills', 'approvedMembers.user']);
+        $team->load(['leader', 'skills', 'approvedMembers.user', 'event.competition']);
 
         return new TeamResource($team);
     }

@@ -211,7 +211,31 @@ class ApplicantManagementTest extends TestCase
         ]);
     }
 
-    public function test_rejecting_requires_a_reason(): void
+    public function test_rejecting_does_not_need_a_reason(): void
+    {
+        $org = $this->makeOrganization();
+        $event = $this->makeEvent($org);
+        $student = User::factory()->create();
+        $registration = $this->makeRegistration($event, $student);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+
+        $this->patchJson($this->url($event, $registration, 'reject'), [])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'rejected')
+            ->assertJsonPath('data.rejection_reason', null)
+            ->assertJsonPath('data.can_reapply', false);
+
+        $registration->refresh();
+        $this->assertSame(EventRegistration::STATUS_REJECTED, $registration->status);
+        $this->assertSame(1, $registration->rejection_count);
+
+        // The student is told, without a reason.
+        $message = $student->notifications()->first()->data['message'];
+        $this->assertStringNotContainsString('Reason', $message);
+    }
+
+    public function test_a_rejection_that_comes_with_a_reason_still_shows_it(): void
     {
         $org = $this->makeOrganization();
         $event = $this->makeEvent($org);
@@ -219,11 +243,9 @@ class ApplicantManagementTest extends TestCase
 
         Sanctum::actingAs($org, ['*'], 'organization');
 
-        $this->patchJson($this->url($event, $registration, 'reject'), [])
-            ->assertStatus(422)
-            ->assertJsonValidationErrors(['reason'], 'errors');
-
-        $this->assertSame(EventRegistration::STATUS_PENDING, $registration->fresh()->status);
+        $this->patchJson($this->url($event, $registration, 'reject'), ['reason' => 'Not a fit.'])
+            ->assertOk()
+            ->assertJsonPath('data.rejection_reason', 'Not a fit.');
     }
 
     public function test_rejecting_an_approved_registration_is_refused(): void
@@ -294,7 +316,7 @@ class ApplicantManagementTest extends TestCase
 
     // ── What the student sees and can do ──────────────────────
 
-    public function test_student_sees_the_rejection_reason_and_that_they_can_reapply(): void
+    public function test_student_sees_the_rejection_reason_and_that_it_is_final(): void
     {
         $org = $this->makeOrganization();
         $event = $this->makeEvent($org);
@@ -312,10 +334,10 @@ class ApplicantManagementTest extends TestCase
 
         $this->assertSame('rejected', $response->json('data.0.status'));
         $this->assertSame('Not enough experience.', $response->json('data.0.rejection_reason'));
-        $this->assertTrue($response->json('data.0.can_reapply'));
+        $this->assertFalse($response->json('data.0.can_reapply'));
     }
 
-    public function test_student_can_apply_again_after_the_first_rejection(): void
+    public function test_a_rejected_student_cannot_apply_again(): void
     {
         $org = $this->makeOrganization();
         $event = $this->makeEvent($org);
@@ -329,19 +351,12 @@ class ApplicantManagementTest extends TestCase
 
         Sanctum::actingAs($student);
 
-        $this->postJson("/api/v1/events/{$event->slug}/register")
-            ->assertStatus(201)
-            ->assertJsonPath('data.status', 'pending');
+        $this->postJson("/api/v1/events/{$event->slug}/register")->assertStatus(422);
 
-        $registration->refresh();
-
-        $this->assertSame(EventRegistration::STATUS_PENDING, $registration->status);
-        $this->assertNull($registration->rejection_reason);
-        $this->assertNull($registration->reviewed_at);
-        $this->assertSame(1, $registration->rejection_count);
+        $this->assertSame(EventRegistration::STATUS_REJECTED, $registration->fresh()->status);
     }
 
-    public function test_student_rejected_twice_cannot_apply_again(): void
+    public function test_a_student_with_older_repeated_rejections_stays_blocked(): void
     {
         $org = $this->makeOrganization();
         $event = $this->makeEvent($org);

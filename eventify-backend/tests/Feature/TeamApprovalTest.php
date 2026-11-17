@@ -166,7 +166,7 @@ class TeamApprovalTest extends TestCase
         $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertStatus(422);
     }
 
-    public function test_rejecting_a_team_needs_a_reason_and_lets_the_leader_resubmit(): void
+    public function test_rejecting_a_team_is_final_and_needs_no_reason(): void
     {
         [$org, $event] = $this->competition();
         [$leader, $member, $team] = $this->teamWithMember($event);
@@ -175,62 +175,204 @@ class TeamApprovalTest extends TestCase
         Sanctum::actingAs($org, ['*'], 'organization');
         $url = "/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject";
 
-        $this->patchJson($url, [])->assertStatus(422);
-
-        $this->patchJson($url, ['reason' => 'Please add a data scientist.'])
+        $this->patchJson($url, [])
             ->assertOk()
             ->assertJsonPath('data.submission_status', 'rejected')
-            ->assertJsonPath('data.rejection_reason', 'Please add a data scientist.');
-
-        // Registrations stay pending, members are told why.
-        $this->assertSame(
-            EventRegistration::STATUS_PENDING,
-            EventRegistration::where('user_id', $member->id)->value('status')
-        );
-        $notification = $this->ofKind($member, 'team_rejected')->first();
-        $this->assertNotNull($notification);
-        $this->assertStringContainsString('Please add a data scientist.', $notification->data['message']);
-
-        // The leader fixes the team and submits again.
-        Sanctum::actingAs($leader);
-        $this->postJson("/api/v1/teams/{$team->id}/submit")
-            ->assertOk()
-            ->assertJsonPath('data.submission_status', 'submitted')
             ->assertJsonPath('data.rejection_reason', null);
+
+        // Everybody in the team is rejected for good, the leader too.
+        foreach ([$leader, $member] as $user) {
+            $registration = EventRegistration::where('user_id', $user->id)->first();
+            $this->assertSame(EventRegistration::STATUS_REJECTED, $registration->status);
+            $this->assertTrue($registration->isPermanentlyRejected());
+            $this->assertSame(1, $this->ofKind($user, 'team_rejected')->count());
+        }
+
+        // The team cannot be submitted again.
+        Sanctum::actingAs($leader);
+        $this->postJson("/api/v1/teams/{$team->id}/submit")->assertStatus(422);
     }
 
-    public function test_a_rejected_team_can_recruit_again_and_be_resubmitted(): void
+    public function test_a_team_rejection_that_comes_with_a_reason_tells_the_members(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, $member, $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson(
+            "/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject",
+            ['reason' => 'Please add a data scientist.']
+        )->assertOk()->assertJsonPath('data.rejection_reason', 'Please add a data scientist.');
+
+        $this->assertStringContainsString(
+            'Please add a data scientist.',
+            $this->ofKind($member, 'team_rejected')->first()->data['message']
+        );
+    }
+
+    public function test_a_member_of_a_rejected_team_cannot_come_back_in_any_way(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, $member, $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject")->assertOk();
+
+        // Another team already exists to be joined.
+        $other = Team::find($this->createTeam(User::factory()->create(), $event, 'Beta')['id']);
+
+        foreach ([$leader, $member] as $user) {
+            Sanctum::actingAs($user);
+
+            // As an individual.
+            $this->postJson("/api/v1/events/{$event->slug}/register")->assertStatus(422);
+            // By creating a new team (even with another name).
+            $this->postJson("/api/v1/events/{$event->slug}/teams", ['name' => 'Gamma', 'max_members' => 4])
+                ->assertStatus(422);
+            // By joining another team.
+            $this->postJson("/api/v1/teams/{$other->id}/join")->assertStatus(422);
+        }
+
+        $this->assertSame(EventRegistration::STATUS_REJECTED, EventRegistration::where('user_id', $member->id)->value('status'));
+    }
+
+    public function test_an_individually_rejected_student_cannot_create_or_join_a_team(): void
+    {
+        [$org, $event] = $this->competition();
+        $student = User::factory()->create();
+        EventRegistration::create([
+            'event_id' => $event->id, 'user_id' => $student->id,
+            'status' => EventRegistration::STATUS_REJECTED, 'rejection_count' => 1,
+        ]);
+        $team = Team::find($this->createTeam(User::factory()->create(), $event)['id']);
+
+        Sanctum::actingAs($student);
+
+        $this->postJson("/api/v1/events/{$event->slug}/teams", ['name' => 'Gamma', 'max_members' => 4])->assertStatus(422);
+        $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(422);
+    }
+
+    public function test_a_rejected_team_is_not_listed_and_cannot_be_joined(): void
     {
         [$org, $event] = $this->competition();
         [$leader, , $team] = $this->teamWithMember($event);
         $this->submit($leader, $team);
 
-        // While under review the team is not in the "available teams" list.
-        Sanctum::actingAs(User::factory()->create());
-        $this->assertSame([], $this->getJson("/api/v1/events/{$event->slug}/teams")->json('data'));
-
         Sanctum::actingAs($org, ['*'], 'organization');
-        $this->patchJson(
-            "/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject",
-            ['reason' => 'Please add one more member.']
-        )->assertOk();
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject")->assertOk();
 
-        // After the rejection it is listed again and accepts a new member.
         $newcomer = User::factory()->create();
         Sanctum::actingAs($newcomer);
 
-        $list = $this->getJson("/api/v1/events/{$event->slug}/teams")->assertOk();
-        $this->assertSame([$team->id], collect($list->json('data'))->pluck('id')->all());
+        $this->assertSame([], $this->getJson("/api/v1/events/{$event->slug}/teams")->json('data'));
+        $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(422);
+    }
 
+    public function test_pending_join_requests_end_without_a_rejection_when_the_team_is_rejected(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, , $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        // Someone asked to join while it was waiting (the roster is locked, so
+        // the request is made directly).
+        $waiting = User::factory()->create();
+        TeamMember::create(['team_id' => $team->id, 'user_id' => $waiting->id, 'role' => 'member', 'status' => 'pending']);
+        EventRegistration::create([
+            'event_id' => $event->id, 'user_id' => $waiting->id, 'team_id' => $team->id,
+            'status' => EventRegistration::STATUS_PENDING,
+        ]);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject")->assertOk();
+
+        $registration = EventRegistration::where('user_id', $waiting->id)->first();
+        $this->assertSame(EventRegistration::STATUS_CANCELLED, $registration->status);
+        $this->assertFalse($registration->isPermanentlyRejected());
+        $this->assertFalse(EventRegistration::isBlockedFromEvent($event->id, $waiting->id));
+    }
+
+    public function test_an_approved_team_cannot_be_rejected_afterwards(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, , $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject")->assertStatus(422);
+    }
+
+    // ── An approved member leaves ─────────────────────────────
+
+    public function test_when_an_approved_member_leaves_the_team_goes_back_to_its_leader(): void
+    {
+        [$org, $event] = $this->competition();
+        [$leader, $member, $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+
+        Sanctum::actingAs($member);
+        $this->deleteJson("/api/v1/events/{$event->slug}/register")->assertOk();
+
+        $team->refresh();
+        $this->assertSame('draft', $team->submission_status);
+        $this->assertTrue($team->is_recruiting);
+
+        // The leader stays confirmed; the leaver is out.
+        $this->assertSame(EventRegistration::STATUS_CONFIRMED, EventRegistration::where('user_id', $leader->id)->value('status'));
+        $this->assertSame(EventRegistration::STATUS_CANCELLED, EventRegistration::where('user_id', $member->id)->value('status'));
+
+        // The team shows in the available list again and can take a replacement.
+        $replacement = User::factory()->create();
+        Sanctum::actingAs($replacement);
+        $this->assertSame([$team->id], collect($this->getJson("/api/v1/events/{$event->slug}/teams")->json('data'))->pluck('id')->all());
         $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(201);
 
-        $request = TeamMember::where('user_id', $newcomer->id)->first();
-
+        $request = TeamMember::where('user_id', $replacement->id)->first();
         Sanctum::actingAs($leader);
         $this->patchJson("/api/v1/teams/{$team->id}/requests/{$request->id}", ['action' => 'approve'])->assertOk();
-        $this->postJson("/api/v1/teams/{$team->id}/submit")
-            ->assertOk()
-            ->assertJsonPath('data.approved_members_count', 3);
+        $this->postJson("/api/v1/teams/{$team->id}/submit")->assertOk();
+
+        // The organization reviews it again; only the newcomer was waiting.
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+
+        foreach ([$leader, $replacement] as $user) {
+            $this->assertSame(EventRegistration::STATUS_CONFIRMED, EventRegistration::where('user_id', $user->id)->value('status'));
+        }
+    }
+
+    public function test_a_second_rejection_is_final_for_everyone_including_confirmed_members(): void
+    {
+        [$org, $event] = $this->competition(['min_team_size' => 2, 'max_team_size' => 4]);
+        [$leader, $member, $team] = $this->teamWithMember($event);
+        $this->submit($leader, $team);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+
+        Sanctum::actingAs($member);
+        $this->deleteJson("/api/v1/events/{$event->slug}/register")->assertOk();
+
+        $replacement = User::factory()->create();
+        Sanctum::actingAs($replacement);
+        $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(201);
+        $request = TeamMember::where('user_id', $replacement->id)->first();
+        Sanctum::actingAs($leader);
+        $this->patchJson("/api/v1/teams/{$team->id}/requests/{$request->id}", ['action' => 'approve'])->assertOk();
+        $this->postJson("/api/v1/teams/{$team->id}/submit")->assertOk();
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/reject")->assertOk();
+
+        foreach ([$leader, $replacement] as $user) {
+            $this->assertTrue(EventRegistration::where('user_id', $user->id)->first()->isPermanentlyRejected());
+        }
     }
 
     public function test_a_full_rejected_team_stays_closed_to_new_members(): void
@@ -438,9 +580,14 @@ class TeamApprovalTest extends TestCase
      */
     private function teamWithMember(Event $event): array
     {
+        return $this->teamWithMemberNamed($event, 'Alpha');
+    }
+
+    private function teamWithMemberNamed(Event $event, string $name): array
+    {
         $leader = User::factory()->create();
         $member = User::factory()->create();
-        $team = Team::find($this->createTeam($leader, $event)['id']);
+        $team = Team::find($this->createTeam($leader, $event, $name)['id']);
 
         Sanctum::actingAs($member);
         $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(201);
@@ -472,15 +619,17 @@ class TeamApprovalTest extends TestCase
         $texts = collect($this->getJson('/api/v1/org/dashboard')->assertOk()->json('data.recentActivity'))->pluck('text');
 
         $this->assertTrue($texts->contains("The team \"Alpha\" was submitted to {$event->title}"));
-        $this->assertTrue($texts->contains("The team \"Alpha\" was sent back for changes in {$event->title}"));
+        $this->assertTrue($texts->contains("The team \"Alpha\" was rejected in {$event->title}"));
 
-        $this->submit($leader, $team);
+        // A second team that gets approved.
+        [$leaderB, , $teamB] = $this->teamWithMemberNamed($event, 'Beta');
+        $this->submit($leaderB, $teamB);
 
         Sanctum::actingAs($org, ['*'], 'organization');
-        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$team->id}/approve")->assertOk();
+        $this->patchJson("/api/v1/org/events/{$event->slug}/teams/{$teamB->id}/approve")->assertOk();
 
         $texts = collect($this->getJson('/api/v1/org/dashboard')->json('data.recentActivity'))->pluck('text');
-        $this->assertTrue($texts->contains("The team \"Alpha\" was approved in {$event->title}"));
+        $this->assertTrue($texts->contains("The team \"Beta\" was approved in {$event->title}"));
     }
 
     /**

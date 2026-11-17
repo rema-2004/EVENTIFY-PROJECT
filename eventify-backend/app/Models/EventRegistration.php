@@ -19,10 +19,10 @@ class EventRegistration extends Model
     public const STATUS_CANCELLED = 'cancelled';
 
     /**
-     * How many rejections a student can get for the same event.
-     * After this many, they cannot apply to it again.
+     * A rejection is final: a person the organization rejected (alone or
+     * inside a team) cannot register for the same event again.
      */
-    public const MAX_REJECTIONS = 2;
+    public const MAX_REJECTIONS = 1;
 
     protected $fillable = [
         'event_id',
@@ -115,6 +115,20 @@ class EventRegistration extends Model
     {
         return $this->isRejected()
             && $this->rejection_count >= self::MAX_REJECTIONS;
+    }
+
+    /**
+     * Whether the user was rejected from this event for good, as an
+     * individual or as a member of a rejected team. Checked before any
+     * path that would register them again (solo, create team, join team).
+     */
+    public static function isBlockedFromEvent(int $eventId, int $userId): bool
+    {
+        return static::where('event_id', $eventId)
+            ->where('user_id', $userId)
+            ->where('status', self::STATUS_REJECTED)
+            ->where('rejection_count', '>=', self::MAX_REJECTIONS)
+            ->exists();
     }
 
     // ── Scopes ────────────────────────────────────────────────

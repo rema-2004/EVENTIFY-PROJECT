@@ -7,8 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * A TeamMember row seen as a "join request" (leader dashboard).
- * Only id + name of the requester for now; richer profile data
- * (skills, CV, GitHub...) arrives with the profile feature.
+ * The requester's name, photo, headline and skills (load 'user.skills').
  */
 class TeamJoinRequestResource extends JsonResource
 {
@@ -22,6 +21,12 @@ class TeamJoinRequestResource extends JsonResource
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user->id,
                 'name' => $this->user->name,
+                'avatar' => $this->user->avatar ? asset('storage/' . $this->user->avatar) : null,
+                // The "specialization" shown on the card.
+                'headline' => $this->user->headline,
+                'skills' => $this->user->relationLoaded('skills')
+                    ? $this->user->skills->pluck('name')->values()
+                    : [],
             ]),
         ];
     }

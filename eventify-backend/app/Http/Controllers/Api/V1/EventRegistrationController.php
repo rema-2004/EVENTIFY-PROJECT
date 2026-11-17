@@ -174,6 +174,22 @@ class EventRegistrationController extends Controller
                 'status' => TeamMember::STATUS_LEFT,
                 'responded_at' => now(),
             ]);
+
+            // A member leaving an APPROVED team sends the team back to its
+            // leader: they add a replacement and submit again. The members
+            // who stay keep their confirmed registrations, and the empty
+            // seat is not held by the team.
+            if ($membership) {
+                $team = Team::whereKey($registration->team_id)->lockForUpdate()->first();
+
+                if ($team && $team->isApproved()) {
+                    $team->update([
+                        'submission_status' => Team::SUBMISSION_DRAFT,
+                        'is_recruiting' => true,
+                        'reviewed_at' => null,
+                    ]);
+                }
+            }
         });
 
         AuditLog::record(

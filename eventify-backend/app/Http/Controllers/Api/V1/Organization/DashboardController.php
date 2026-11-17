@@ -396,8 +396,8 @@ class DashboardController extends Controller
                 ? 'The team "' . $team . '" was approved in ' . $event
                 : 'A team in ' . $event . ' was approved',
             'Rejected Team' => $team !== null
-                ? 'The team "' . $team . '" was sent back for changes in ' . $event
-                : 'A team in ' . $event . ' was sent back for changes',
+                ? 'The team "' . $team . '" was rejected in ' . $event
+                : 'A team in ' . $event . ' was rejected',
             'Approved Event' => $event . ' was approved and published',
             default => $event . ' was rejected by the admin',
         };

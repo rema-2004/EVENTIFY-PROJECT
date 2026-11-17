@@ -30,8 +30,17 @@ class ApplicantController extends Controller
             return $forbidden;
         }
 
+        $scope = $this->scope($request);
+
         $query = EventRegistration::where('event_id', $event->id)
             ->with('user.skills');
+
+        // individuals = people who applied alone; teams = members of teams.
+        if ($scope === 'individuals') {
+            $query->whereNull('team_id');
+        } elseif ($scope === 'teams') {
+            $query->whereNotNull('team_id');
+        }
 
         // An unknown status value is ignored (same as other list filters).
         $status = $request->query('status');
@@ -52,17 +61,27 @@ class ApplicantController extends Controller
 
         // The numbers on the status tabs. They always count the whole
         // event, whatever status is being shown right now.
-        $payload['meta']['counts'] = $this->statusCounts($event);
+        $payload['meta']['counts'] = $this->statusCounts($event, $scope);
 
         return response()->json($payload);
+    }
+
+    /** "individuals" or "teams"; anything else means no filter. */
+    private function scope(Request $request): ?string
+    {
+        $scope = $request->query('scope');
+
+        return in_array($scope, ['individuals', 'teams'], true) ? $scope : null;
     }
 
     /**
      * @return array<string, int>
      */
-    private function statusCounts(Event $event): array
+    private function statusCounts(Event $event, ?string $scope = null): array
     {
         $byStatus = EventRegistration::where('event_id', $event->id)
+            ->when($scope === 'individuals', fn ($q) => $q->whereNull('team_id'))
+            ->when($scope === 'teams', fn ($q) => $q->whereNotNull('team_id'))
             ->selectRaw('status, count(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status');
@@ -142,9 +161,8 @@ class ApplicantController extends Controller
 
     /**
      * PATCH /api/v1/org/events/{event}/registrations/{registration}/reject
-     * Only a pending registration can be rejected, and a reason is required.
-     * Each rejection adds 1 to rejection_count (the student is blocked
-     * from applying again once it reaches EventRegistration::MAX_REJECTIONS).
+     * Only a pending registration can be rejected. The reason is optional.
+     * A rejection is final: the student cannot apply to this event again.
      */
     public function reject(RejectApplicantRequest $request, Event $event, EventRegistration $registration): JsonResponse
     {
@@ -152,7 +170,7 @@ class ApplicantController extends Controller
             return $error;
         }
 
-        $reason = $request->validated('reason');
+        $reason = filled($request->validated('reason')) ? trim($request->validated('reason')) : null;
 
         $reviewed = $this->review($registration, fn (EventRegistration $fresh) => [
             'status' => EventRegistration::STATUS_REJECTED,
@@ -171,7 +189,7 @@ class ApplicantController extends Controller
             location: AuditLog::LOCATION_EVENTS,
             actor: Auth::guard('organization')->user(),
             target: $event,
-            details: $reason,
+            details: $reason ?? 'Organization rejected a student registration.',
         );
 
         $reviewed->load('user');
@@ -179,7 +197,8 @@ class ApplicantController extends Controller
         PlatformNotification::send(
             $reviewed->user,
             'registration_rejected',
-            "Your registration for \"{$event->title}\" was not accepted. Reason: {$reason}",
+            "Your registration for \"{$event->title}\" was not accepted."
+                . ($reason ? " Reason: {$reason}" : ''),
             ['event_id' => $event->id, 'event_slug' => $event->slug, 'reason' => $reason],
         );
 

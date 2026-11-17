@@ -87,6 +87,12 @@ class TeamController extends Controller
 
         $validated = $request->validated();
 
+        // A person the organization rejected from this event (alone or in
+        // a rejected team) can never register again, in any way.
+        if (EventRegistration::isBlockedFromEvent($event->id, $user->id)) {
+            return $this->error('Your registration was rejected and you can no longer apply to this event.', 422);
+        }
+
         // Creating a team registers the leader for the event, so they must
         // not already hold an active registration (solo or in another team).
         $hasActiveRegistration = EventRegistration::where('event_id', $event->id)
@@ -194,9 +200,11 @@ class TeamController extends Controller
 
         if (! $team->isEditable()) {
             return $this->error(
-                $team->isApproved()
-                    ? 'This team is already approved.'
-                    : 'This team was already submitted and is waiting for the organization.',
+                match (true) {
+                    $team->isApproved() => 'This team is already approved.',
+                    $team->isRejected() => 'This team was rejected and cannot be submitted again.',
+                    default => 'This team was already submitted and is waiting for the organization.',
+                },
                 422
             );
         }

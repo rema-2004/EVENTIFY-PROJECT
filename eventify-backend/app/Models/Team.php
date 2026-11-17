@@ -123,15 +123,18 @@ class Team extends Model
     }
 
     /**
-     * The roster can change only before the team is submitted, or after
-     * the organization rejected it (so the leader can fix it and resubmit).
+     * The roster can change only while the team is a draft: before it is
+     * submitted, or after it went back to its leader because an approved
+     * member left. A rejected team is final and never editable again.
      */
     public function isEditable(): bool
     {
-        return in_array($this->submission_status, [
-            self::SUBMISSION_DRAFT,
-            self::SUBMISSION_REJECTED,
-        ], true);
+        return $this->submission_status === self::SUBMISSION_DRAFT;
+    }
+
+    public function isRejected(): bool
+    {
+        return $this->submission_status === self::SUBMISSION_REJECTED;
     }
 
     public function isSubmitted(): bool
@@ -175,10 +178,7 @@ class Team extends Model
         return $query->where('status', self::STATUS_OPEN)
             ->where('is_recruiting', true)
             // Teams under review or already approved never show up here.
-            ->whereIn('submission_status', [
-                self::SUBMISSION_DRAFT,
-                self::SUBMISSION_REJECTED,
-            ]);
+            ->where('submission_status', self::SUBMISSION_DRAFT);
     }
 
     public function scopeOpen(Builder $query): Builder

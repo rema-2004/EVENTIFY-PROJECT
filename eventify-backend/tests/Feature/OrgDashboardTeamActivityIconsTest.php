@@ -66,8 +66,9 @@ class OrgDashboardTeamActivityIconsTest extends TestCase
         $this->assertSame(['approval', 'check_circle'], [
             $byText('was approved in')['type'], $byText('was approved in')['icon'],
         ]);
+        // A rejected team is final now, so the text says "rejected".
         $this->assertSame(['rejection', 'cancel'], [
-            $byText('was sent back for changes in')['type'], $byText('was sent back for changes in')['icon'],
+            $byText('was rejected in')['type'], $byText('was rejected in')['icon'],
         ]);
     }
 }

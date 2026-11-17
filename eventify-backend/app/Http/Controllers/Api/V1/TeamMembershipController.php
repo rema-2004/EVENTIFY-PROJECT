@@ -50,6 +50,12 @@ class TeamMembershipController extends Controller
             return $this->error('This event is full.', 422);
         }
 
+        // A person the organization rejected from this event can never
+        // register again, in any way.
+        if (EventRegistration::isBlockedFromEvent($event->id, $user->id)) {
+            return $this->error('Your registration was rejected and you can no longer apply to this event.', 422);
+        }
+
         if ($team->hasMember($user)) {
             return $this->error('You already have a pending request or membership in this team.', 422);
         }
@@ -159,7 +165,7 @@ class TeamMembershipController extends Controller
         }
 
         $requests = $team->pendingRequests()
-            ->with('user')
+            ->with('user.skills')
             ->oldest('requested_at')
             ->get();
 

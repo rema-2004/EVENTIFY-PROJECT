@@ -21,16 +21,10 @@ class RejectTeamRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'reason' => ['nullable', 'string', 'max:1000'],
         ];
     }
 
-    public function messages(): array
-    {
-        return [
-            'reason.required' => 'You must provide a reason for rejecting the team.',
-        ];
-    }
 
     protected function failedValidation(Validator $validator)
     {

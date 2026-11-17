@@ -22,6 +22,15 @@ class TeamResource extends JsonResource
             'reviewed_at' => $this->reviewed_at?->toIso8601String(),
             // Shown so the leader knows what to fix before resubmitting.
             'rejection_reason' => $this->rejection_reason,
+            // The competition this team entered, with its team size limits.
+            // Requires eager-loading 'event.competition'.
+            'event' => $this->whenLoaded('event', fn () => [
+                'id' => $this->event->id,
+                'slug' => $this->event->slug,
+                'title' => $this->event->title,
+                'min_team_size' => $this->event->competition?->min_team_size,
+                'max_team_size' => $this->event->competition?->max_team_size,
+            ]),
             'leader' => $this->whenLoaded('leader', fn () => [
                 'id' => $this->leader->id,
                 'name' => $this->leader->name,
