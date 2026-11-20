@@ -117,7 +117,7 @@ class EventCapacityTest extends TestCase
 
     // ── Changing the capacity ─────────────────────────────────
 
-    public function test_the_capacity_cannot_go_below_the_accepted_people_but_can_be_removed(): void
+    public function test_the_capacity_cannot_go_below_the_accepted_people_or_be_removed(): void
     {
         $org = $this->org();
         $event = $this->event($org, 5);
@@ -140,9 +140,10 @@ class EventCapacityTest extends TestCase
         $this->patchJson("/api/v1/org/events/{$event->slug}", ['capacity' => 3])->assertOk()
             ->assertJsonPath('data.is_full', true);
 
-        $this->patchJson("/api/v1/org/events/{$event->slug}", ['capacity' => null])->assertOk()
-            ->assertJsonPath('data.capacity', null)
-            ->assertJsonPath('data.is_full', false);
+        // The capacity is required once the event is published: it cannot be removed.
+        $this->patchJson("/api/v1/org/events/{$event->slug}", ['capacity' => null])
+            ->assertStatus(422)->assertJsonValidationErrors(['capacity'], 'errors');
+        $this->assertSame(3, $event->fresh()->capacity);
     }
 
     // ── Teams ─────────────────────────────────────────────────

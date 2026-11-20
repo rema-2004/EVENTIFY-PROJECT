@@ -60,6 +60,7 @@ class EventEditPolicyTest extends TestCase
             'registration_start_date' => '2020-01-01',
             'end_date' => $dates[1],
             'registration_deadline' => $dates[0],
+            'capacity' => 100,
         ], $overrides));
     }
 

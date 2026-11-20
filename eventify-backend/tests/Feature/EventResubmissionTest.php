@@ -37,6 +37,7 @@ class EventResubmissionTest extends TestCase
             'type' => Event::TYPE_WORKSHOP,
             'status' => Event::STATUS_DRAFT,
             'registration_start_date' => '2020-01-01',
+            'capacity' => 100,
         ], $overrides));
     }
 

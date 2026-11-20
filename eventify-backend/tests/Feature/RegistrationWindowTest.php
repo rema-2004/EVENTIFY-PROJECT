@@ -232,6 +232,19 @@ class RegistrationWindowTest extends TestCase
             ->assertOk();
     }
 
+    public function test_the_policy_itself_refuses_to_remove_the_registration_start_date(): void
+    {
+        $event = $this->event(['registration_start_date' => '2020-01-05 00:00:00']);
+        EventRegistration::create([
+            'event_id' => $event->id, 'user_id' => User::factory()->create()->id,
+            'status' => EventRegistration::STATUS_PENDING,
+        ]);
+
+        $errors = \App\Support\EventEditPolicy::violations($event, ['registration_start_date' => null]);
+
+        $this->assertArrayHasKey('registration_start_date', $errors);
+    }
+
     public function test_the_registration_start_date_can_move_freely_when_nobody_registered(): void
     {
         $event = $this->event(['registration_start_date' => '2020-01-05 00:00:00']);
@@ -402,6 +415,7 @@ class RegistrationWindowTest extends TestCase
             'registration_deadline' => now()->addDays(5),
             'start_date' => now()->addDays(10),
             'end_date' => now()->addDays(11),
+            'capacity' => 100,
         ], $overrides));
     }
 
@@ -416,6 +430,7 @@ class RegistrationWindowTest extends TestCase
             'end_date' => '2027-01-11',
             'registration_start_date' => '2027-01-01',
             'registration_deadline' => '2027-01-09',
+            'capacity' => 100,
             'participation_type' => 'solo',
             'action' => 'submit',
         ], $overrides);

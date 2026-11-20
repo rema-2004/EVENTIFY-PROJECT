@@ -86,8 +86,9 @@ class UpdateEventRequest extends FormRequest
                 Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
             ],
 
-            // Most people the event can take. Empty = no limit.
-            'capacity' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            // Most people the event can take. Required once the event is sent for
+            // review or published; a draft may leave it empty.
+            'capacity' => [$this->detail('capacity', $keepsDetails), 'integer', 'min:1', 'max:100000'],
 
             'cover_image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
 

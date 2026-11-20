@@ -463,6 +463,7 @@ class CompetitionParticipationTest extends TestCase
             'description' => 'A test event.',
             'type' => Event::TYPE_WORKSHOP,
             'status' => Event::STATUS_PUBLISHED,
+            'capacity' => 100,
         ], $overrides));
     }
 
@@ -500,6 +501,7 @@ class CompetitionParticipationTest extends TestCase
             'start_date' => '2027-03-10',
             'registration_start_date' => '2020-01-01',
             'end_date' => '2027-03-11',
+            'capacity' => 100,
             'action' => 'submit',
         ], $overrides);
     }
