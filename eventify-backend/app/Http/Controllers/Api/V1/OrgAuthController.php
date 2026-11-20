@@ -14,6 +14,7 @@ use App\Traits\ApiResponse;
 use App\Traits\HandlesPasswordReset;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Http\JsonResponse;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -29,20 +30,31 @@ class OrgAuthController extends Controller
     {
         $validated = $request->validated();
 
-        $organization = Organization::create([
+        // Registering again replaces a registration that never reached step 2,
+        // or an organization rejected once (the request already checked this).
+        $organization = Organization::where('email', $validated['email'])->first();
+
+        if ($organization) {
+            $this->resetForNewRegistration($organization);
+        }
+
+        $data = [
             'name' => $validated['name'],
-            'slug' => $this->generateUniqueSlug($validated['name']),
+            'slug' => $this->generateUniqueSlug($validated['name'], $organization?->id),
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
+            'type' => $validated['type'] ?? null,
             'password' => Hash::make($validated['password']),
-            // Set explicitly (not only as a DB default) so the model — and the
-            // API response built from it — carries the value right after create().
-            // Organization CANNOT publish events until an admin approves it.
+            // Organization CANNOT log in or publish events until an admin approves it.
             'status' => Organization::STATUS_PENDING,
-        ]);
+        ];
 
-        // Tokens are issued on the "organization" Sanctum guard automatically,
-        // because Organization uses HasApiTokens just like User does.
+        if ($organization) {
+            $organization->forceFill($data)->save();
+        } else {
+            $organization = Organization::create($data);
+        }
+
         $organization->refresh();
 
         AuditLog::record(
@@ -54,12 +66,13 @@ class OrgAuthController extends Controller
             details: 'A new organization registered and is awaiting admin approval.',
         );
 
-        $token = $organization->createToken('eventify-org-token')->plainTextToken;
+        // This token only works for the verification request (step 2).
+        $token = $organization->createToken('eventify-org-verification', ['verification'])->plainTextToken;
 
         return $this->success([
             'organization' => new OrganizationResource($organization),
             'token' => $token,
-        ], 'Organization registered successfully. Awaiting admin approval.', 201);
+        ], 'Step 1 done. Please send the verification request to finish.', 201);
     }
 
     /**
@@ -99,6 +112,32 @@ class OrgAuthController extends Controller
             return $this->error('Your organization account has been suspended. Please contact support.', 403);
         }
 
+        if ($organization->isUnsubmitted()) {
+            AuditLog::record(
+                type: AuditLog::TYPE_LOGIN,
+                action: 'Login',
+                location: AuditLog::LOCATION_DASHBOARD,
+                actor: $organization,
+                status: AuditLog::STATUS_FAILED,
+                details: 'Login was blocked because the registration was never completed.',
+            );
+
+            return $this->error('Your registration is not complete. Please register again and send the verification request.', 403);
+        }
+
+        if ($organization->status === Organization::STATUS_PENDING) {
+            AuditLog::record(
+                type: AuditLog::TYPE_LOGIN,
+                action: 'Login',
+                location: AuditLog::LOCATION_DASHBOARD,
+                actor: $organization,
+                status: AuditLog::STATUS_FAILED,
+                details: 'Login was blocked because the organization is still under review.',
+            );
+
+            return $this->error('Your organization is under review. We will email you once a decision is made.', 403);
+        }
+
         if ($organization->status === Organization::STATUS_REJECTED) {
             AuditLog::record(
                 type: AuditLog::TYPE_LOGIN,
@@ -109,12 +148,18 @@ class OrgAuthController extends Controller
                 details: 'Login was blocked because the organization application was rejected.',
             );
 
-            return $this->error('Your organization application was rejected. Please contact support.', 403);
-        }
+            $message = 'Your organization application was rejected.';
 
-        // Note: 'pending' organizations ARE allowed to log in — they just
-        // can't publish events yet. This lets them complete their profile
-        // (logo, license, description) while waiting for admin approval.
+            if ($organization->admin_notes) {
+                $message .= ' Reason: ' . $organization->admin_notes;
+            }
+
+            $message .= $organization->canReapply()
+                ? ' You can register again with the same email.'
+                : ' This email can no longer be used to register.';
+
+            return $this->error($message, 403);
+        }
 
         $token = $organization->createToken('eventify-org-token')->plainTextToken;
 
@@ -237,17 +282,51 @@ class OrgAuthController extends Controller
      * Generates a unique URL-friendly slug from the organization name.
      * Appends a random suffix if the base slug is already taken.
      */
-    private function generateUniqueSlug(string $name): string
+    private function generateUniqueSlug(string $name, ?int $ignoreId = null): string
     {
         $baseSlug = Str::slug($name);
         $slug = $baseSlug;
         $counter = 1;
 
-        while (Organization::where('slug', $slug)->exists()) {
+        while (Organization::withTrashed()->where('slug', $slug)->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))->exists()) {
             $slug = $baseSlug . '-' . $counter;
             $counter++;
         }
 
         return $slug;
+    }
+
+    /**
+     * Wipes what an earlier attempt left behind: files, documents, tokens and
+     * verification data. The rejection counter is kept on purpose.
+     */
+    private function resetForNewRegistration(Organization $organization): void
+    {
+        foreach ($organization->documents as $document) {
+            Storage::disk('local')->delete($document->path);
+        }
+
+        if ($organization->license_document) {
+            Storage::disk('local')->delete($organization->license_document);
+        }
+
+        $organization->documents()->delete();
+        $organization->tokens()->delete();
+
+        $organization->forceFill([
+            'license_document' => null,
+            'representative_name' => null,
+            'representative_title' => null,
+            'representative_phone' => null,
+            'verification_submitted_at' => null,
+            'authority_confirmed_at' => null,
+            'accuracy_confirmed_at' => null,
+            'admin_notes' => null,
+            'verified_at' => null,
+            'description' => null,
+            'website' => null,
+            'city' => null,
+            'country' => null,
+        ]);
     }
 }

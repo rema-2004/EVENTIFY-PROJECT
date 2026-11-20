@@ -22,6 +22,8 @@ use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
 use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
+use App\Http\Controllers\Api\V1\Organization\VerificationController;
+use App\Http\Middleware\EnsureFullOrganizationToken;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -120,8 +122,13 @@ Route::prefix('v1')->group(function () {
     Route::get('/events', [EventController::class, 'index']);
     Route::get('/events/{event}', [EventController::class, 'show']);
 
+    // — Step 2 of organization sign-up (the registration token works only here) —
+    Route::middleware(['auth:organization', 'throttle:30,1'])->group(function () {
+        Route::post('/org/verification', [VerificationController::class, 'store']);
+    });
+
     // — Protected Organization routes (require Organization Bearer token) ———
-    Route::middleware('auth:organization')->group(function () {
+    Route::middleware(['auth:organization', EnsureFullOrganizationToken::class])->group(function () {
         Route::post('/org/logout', [OrgAuthController::class, 'logout']);
         Route::get('/org/me', [OrgAuthController::class, 'me']);
 

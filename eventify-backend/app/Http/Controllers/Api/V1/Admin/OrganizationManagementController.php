@@ -11,7 +11,9 @@ use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use App\Mail\OrganizationRejectedMail;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrganizationManagementController extends Controller
@@ -93,7 +95,15 @@ class OrganizationManagementController extends Controller
             'status' => Organization::STATUS_REJECTED,
             'admin_notes' => $request->validated('admin_notes'),
             'verified_at' => null,
+            'rejection_count' => $organization->rejection_count + 1,
         ]);
+
+        // The reason is also sent by email, with a note about the one retry.
+        Mail::to($organization->email)->send(new OrganizationRejectedMail(
+            $organization->name,
+            $request->validated('admin_notes'),
+            $organization->canReapply(),
+        ));
 
         AuditLog::record(
             type: AuditLog::TYPE_REJECT,

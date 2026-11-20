@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\DatabaseNotification;
@@ -26,6 +27,9 @@ class Organization extends Authenticatable
     public const TYPE_STARTUP = 'Startup';
     public const TYPE_OTHER = 'Other';
 
+    /** After this many rejections the email can no longer register. */
+    public const MAX_REJECTIONS = 2;
+
     protected $fillable = [
         'name',
         'slug',
@@ -42,6 +46,13 @@ class Organization extends Authenticatable
         'status',
         'admin_notes',
         'verified_at',
+        'representative_name',
+        'representative_title',
+        'representative_phone',
+        'verification_submitted_at',
+        'authority_confirmed_at',
+        'accuracy_confirmed_at',
+        'rejection_count',
     ];
 
     protected $hidden = [
@@ -55,6 +66,9 @@ class Organization extends Authenticatable
         return [
             'password' => 'hashed',
             'verified_at' => 'datetime',
+            'verification_submitted_at' => 'datetime',
+            'authority_confirmed_at' => 'datetime',
+            'accuracy_confirmed_at' => 'datetime',
             'email_change_expires_at' => 'datetime',
         ];
     }
@@ -86,6 +100,23 @@ class Organization extends Authenticatable
             self::TYPE_STARTUP,
             self::TYPE_OTHER,
         ];
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(OrganizationDocument::class);
+    }
+
+    /** Registered (step 1) but never sent the verification request (step 2). */
+    public function isUnsubmitted(): bool
+    {
+        return $this->status === self::STATUS_PENDING && $this->verification_submitted_at === null;
+    }
+
+    /** May this rejected organization register again with the same email? */
+    public function canReapply(): bool
+    {
+        return $this->status === self::STATUS_REJECTED && $this->rejection_count < self::MAX_REJECTIONS;
     }
 
     public function isApproved(): bool

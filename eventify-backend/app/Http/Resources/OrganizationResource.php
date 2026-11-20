@@ -32,6 +32,10 @@ class OrganizationResource extends JsonResource
             'website'          => $this->website,
             'city'             => $this->city,
             'country'          => $this->country,
+            'representative_name'  => $this->representative_name,
+            'representative_title' => $this->representative_title,
+            'representative_phone' => $this->representative_phone,
+            'verification_submitted_at' => $this->verification_submitted_at?->toIso8601String(),
             'has_license_document' => ! is_null($this->license_document),
             // The license is checked once: it can only change while pending.
             'can_change_license' => $this->status === \App\Models\Organization::STATUS_PENDING,
