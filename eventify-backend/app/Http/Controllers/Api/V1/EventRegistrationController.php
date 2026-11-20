@@ -264,7 +264,7 @@ class EventRegistrationController extends Controller
         }
 
         $query = EventRegistration::where('user_id', $user->id)
-            ->with(['event', 'team']);
+            ->with(['event.organization', 'team']);
 
         if ($status = $request->query('status')) {
             $query->where('status', $status);

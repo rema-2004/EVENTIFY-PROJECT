@@ -29,7 +29,6 @@ class SubmitVerificationRequest extends FormRequest
             'website' => ['nullable', 'string', 'url', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
-            'phone' => ['nullable', 'string', 'max:20'],
             'representative_name' => ['required', 'string', 'max:150'],
             'representative_title' => ['nullable', 'string', 'max:150'],
             'representative_phone' => ['required', 'string', 'max:30'],

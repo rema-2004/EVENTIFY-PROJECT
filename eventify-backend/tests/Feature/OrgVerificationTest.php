@@ -67,13 +67,16 @@ class OrgVerificationTest extends TestCase
         $this->submit($token, ['description' => null, 'representative_title' => null])
             ->assertOk()
             ->assertJsonPath('data.status', 'pending')
-            ->assertJsonPath('data.representative_name', 'Sara Ali');
+            ->assertJsonMissingPath('data.representative_name')
+            ->assertJsonMissingPath('data.representative_phone');
 
         $org = Organization::where('email', 'acme@example.com')->first();
         $this->assertNotNull($org->verification_submitted_at);
         $this->assertNotNull($org->authority_confirmed_at);
         $this->assertNotNull($org->accuracy_confirmed_at);
         $this->assertSame('University', $org->type);
+        $this->assertSame('Sara Ali', $org->representative_name);
+        $this->assertSame('0791234567', $org->representative_phone);
         $this->assertCount(1, $org->documents);
         Storage::disk('local')->assertExists($org->documents->first()->path);
 

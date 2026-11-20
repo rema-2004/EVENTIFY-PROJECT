@@ -62,7 +62,10 @@ class EventResource extends JsonResource
             'max_team_size' => $this->whenLoaded('competition', fn () => $this->competition?->max_team_size),
             'allows_solo' => $this->whenLoaded('competition', fn () => $this->competition?->allowsSolo()),
 
-            'organization' => $this->whenLoaded('organization', fn () => new OrganizationResource($this->organization)),
+            // Admins see the full organization; everyone else only its name and logo.
+            'organization' => $this->whenLoaded('organization', fn () => ($request->user() instanceof \App\Models\User && $request->user()->isAdmin())
+                ? new AdminOrganizationResource($this->organization)
+                : new OrganizationPublicResource($this->organization)),
 
             'created_at' => $this->created_at?->toIso8601String(),
         ];

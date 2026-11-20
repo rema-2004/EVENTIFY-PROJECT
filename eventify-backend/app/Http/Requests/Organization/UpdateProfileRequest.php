@@ -43,7 +43,7 @@ class UpdateProfileRequest extends FormRequest
                 'string',
                 'current_password:organization',
             ],
-            'phone' => ['nullable', 'string', 'max:20'],
+          
             'type' => ['nullable', 'string', Rule::in(Organization::types())],
             'description' => ['nullable', 'string', 'max:2000'],
             // http/https only, so the frontend never renders a javascript: link.

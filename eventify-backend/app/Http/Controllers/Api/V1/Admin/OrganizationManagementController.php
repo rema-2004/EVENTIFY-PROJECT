@@ -4,7 +4,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectOrganizationRequest;
-use App\Http\Resources\OrganizationResource;
+use App\Http\Resources\AdminOrganizationResource;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Traits\ApiResponse;
@@ -38,7 +38,7 @@ class OrganizationManagementController extends Controller
 
         // Wrap each item through the Resource — never leak raw models
         // (password, admin_notes, deleted_at, etc.) even in a paginated list.
-        $organizations->through(fn (Organization $org) => new OrganizationResource($org));
+        $organizations->through(fn (Organization $org) => new AdminOrganizationResource($org));
 
         return $this->successWithPagination($organizations, 'Organizations retrieved');
     }
@@ -49,7 +49,7 @@ class OrganizationManagementController extends Controller
      */
     public function show(Organization $organization): JsonResponse
     {
-        return $this->success(new OrganizationResource($organization));
+        return $this->success(new AdminOrganizationResource($organization));
     }
 
     /**
@@ -77,7 +77,7 @@ class OrganizationManagementController extends Controller
         );
 
         return $this->success(
-            new OrganizationResource($organization),
+            new AdminOrganizationResource($organization),
             'Organization approved successfully'
         );
     }
@@ -115,7 +115,7 @@ class OrganizationManagementController extends Controller
         );
 
         return $this->success(
-            new OrganizationResource($organization),
+            new AdminOrganizationResource($organization),
             'Organization rejected'
         );
     }

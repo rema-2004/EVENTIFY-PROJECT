@@ -34,7 +34,7 @@ class VerificationController extends Controller
 
         $organization->forceFill(array_merge(
             $request->safe()->only([
-                'type', 'description', 'website', 'city', 'country', 'phone',
+                'type', 'description', 'website', 'city', 'country',
                 'representative_name', 'representative_title', 'representative_phone',
             ]),
             [

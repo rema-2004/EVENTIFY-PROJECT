@@ -42,7 +42,6 @@ class OrgAuthController extends Controller
             'name' => $validated['name'],
             'slug' => $this->generateUniqueSlug($validated['name'], $organization?->id),
             'email' => $validated['email'],
-            'phone' => $validated['phone'] ?? null,
             'type' => $validated['type'] ?? null,
             'password' => Hash::make($validated['password']),
             // Organization CANNOT log in or publish events until an admin approves it.

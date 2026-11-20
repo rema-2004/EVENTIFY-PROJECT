@@ -45,7 +45,6 @@ class RegisterOrganizationRequest extends FormRequest
                 $fail('This email is already registered.');
             }],
             'type' => ['nullable', 'string', Rule::in(Organization::types())],
-            'phone' => ['nullable', 'string', 'max:20'],
             'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()],
             // logo / license_document are intentionally NOT required here —
             // they're added later from the organization's profile, per project decision.
