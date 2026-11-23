@@ -21,7 +21,17 @@ class Settings(BaseSettings):
     # API Keys & URLs
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
     OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "")
+    ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "")
+    GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+
+    # Database Integration (Supports MySQL in Docker/Production + SQLite fallback)
+    DB_CONNECTION: str = os.getenv("DB_CONNECTION", "sqlite")
+    DB_HOST: str = os.getenv("DB_HOST", "127.0.0.1")
+    DB_PORT: int = int(os.getenv("DB_PORT", "3306"))
+    DB_DATABASE: str = os.getenv("DB_DATABASE", "eventify_db")
+    DB_USERNAME: str = os.getenv("DB_USERNAME", "eventify_user")
+    DB_PASSWORD: str = os.getenv("DB_PASSWORD", "eventify_password")
     
     # Laravel Backend Integration
     LARAVEL_API_URL: str = os.getenv("LARAVEL_API_URL", "http://127.0.0.1:8000/api/v1")

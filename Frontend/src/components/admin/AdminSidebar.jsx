@@ -41,8 +41,8 @@ export const ADMIN_NAV_ITEMS = [
     {
         to: '/admin/users',
         icon: 'group',
-        label: 'Participants',
-        labelAr: 'المشاركون',
+        label: 'Users',
+        labelAr: 'المستخدمين',
     },
     {
         to: '/admin/verify-organizations',

@@ -80,10 +80,6 @@ export function initAdminAuditLog() {
 
     /* --- filter dropdown population ----------------------------------------- */
     function populateFilters() {
-        const userSelect = $('#audit-filter-user');
-        const userNames = Array.from(new Set(logs.map(l => l.user))).sort();
-        userSelect.innerHTML = '<option value="all">All Users</option>' + userNames.map(u => `<option value="${u}">${u}</option>`).join('');
-
         $('#audit-filter-type').innerHTML = '<option value="all">All — Activity Type</option>' + store.TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
         $('#audit-filter-role').innerHTML = '<option value="all">All — Role</option>' + store.ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
         $('#audit-filter-status').innerHTML = '<option value="all">All — Status</option>' + store.STATUSES.map(s => `<option value="${s}">${s}</option>`).join('');
@@ -236,23 +232,6 @@ export function initAdminAuditLog() {
         pagination.innerHTML = html;
     }
 
-    function renderSecurityActivity() {
-        const items = store.buildSecurityActivity(logs);
-        if (!items.length) {
-            securityList.innerHTML = '<p class="text-on-surface-variant" style="padding:12px 0">No recent security activity.</p>';
-            return;
-        }
-        securityList.innerHTML = items.map(it => `
-            <div class="security-item">
-                <span class="security-item__icon"><span class="material-symbols-outlined">${it.icon}</span></span>
-                <div class="security-item__body">
-                    <p class="security-item__label">${it.label}</p>
-                    <p class="security-item__meta">${it.user} · ${formatDateTime(it.time)}</p>
-                </div>
-                <span class="badge ${STATUS_BADGE[it.status] || ''}">${it.status}</span>
-            </div>`).join('');
-    }
-
     /* --- details modal --------------------------------------------------------- */
     const detailsDialog = $('#audit-details-dialog');
 
@@ -270,8 +249,28 @@ export function initAdminAuditLog() {
         $('#audit-detail-location').textContent = l.location;
         $('#audit-detail-status').innerHTML = `<span class="badge ${STATUS_BADGE[l.status] || ''}">${l.status}</span>` + (l.sensitive ? ' <span class="sensitive-chip" style="margin-left:6px"><span class="material-symbols-outlined">gpp_maybe</span>Sensitive</span>' : '');
         $('#audit-detail-ip').textContent = l.ip;
-        $('#audit-detail-device').textContent = `${l.device} · ${l.browser} · ${l.os}`;
-        $('#audit-detail-notes').textContent = l.details;
+        if ($('#audit-detail-session')) $('#audit-detail-session').textContent = l.sessionId;
+        $('#audit-detail-device').textContent = `${l.device} · ${l.browser}`;
+        if ($('#audit-detail-os')) $('#audit-detail-os').textContent = l.os;
+
+        const explanationMap = {
+            'Login': `Authentication event: The user initiated a session authentication request from ${l.ip} using ${l.browser} on ${l.os}. Outcome: ${l.status}. Audit assessment: ${l.status === 'Success' ? 'Standard user access granted.' : 'Authentication failure recorded; monitored for brute-force or credential abuse.'}`,
+            'Logout': `Session termination: The authenticated session ${l.sessionId} was cleanly invalidated and closed. Audit assessment: Clean session closure; access tokens revoked.`,
+            'Created Event': `Resource generation: Organization user ${l.user} published or drafted a new event entity (${l.target}). Audit assessment: New content submitted to the platform catalog awaiting registration/lifecycle tracking.`,
+            'Updated Event': `Content modification: Event parameters, schedule, or descriptions for ${l.target} were modified by ${l.user}. Audit assessment: Verified edit by authorized entity; integrity checks passed.`,
+            'Approved Organization': `Administrative approval: Platform administrator ${l.user} approved organizational credentials and verification for ${l.target}. Audit assessment: High-trust decision; organization authorized to publish official events.`,
+            'Rejected Application': `Application decision: Administrator ${l.user} rejected the submission for ${l.target}. Audit assessment: Application did not meet necessary platform criteria or documentation requirements.`,
+            'Deleted User': `Data deletion / Account removal (Sensitive): Administrator ${l.user} executed an account purge on ${l.target}. Audit assessment: High-risk privileged operation; user records flagged for retention policy compliance.`,
+            'Deleted Event': `Resource removal (Sensitive): Event ${l.target} was removed by ${l.user}. Audit assessment: Event cancelled and unlisted from all public views and participant dashboards.`,
+            'Changed Permissions': `Access Control modification (Privileged): Security privileges for ${l.target} were updated by ${l.user}. Audit assessment: Critical security checkpoint; privileges updated in accordance with role-based access control (RBAC).`,
+            'Suspended Account': `Security enforcement: Account ${l.target} was suspended from platform access by ${l.user}. Audit assessment: Defensive measure executed following policy violation or investigation.`,
+            'Changed Security Settings': `Platform governance: Global security policies or configuration settings were altered by ${l.user}. Audit assessment: Critical platform-wide configuration update; security baseline modified.`,
+            'Verified Organization': `Compliance verification: Official registration licenses and verified legal documents for ${l.target} were inspected and validated by ${l.user}. Audit assessment: Verified official organizational identity.`,
+            'Exported Report': `Data extraction: Export file generated by ${l.user} in module ${l.location}. Audit assessment: Data download tracking for compliance and leak prevention.`,
+            'Submitted Application': `Participant registration: Participant ${l.user} submitted an entry registration for ${l.target}. Audit assessment: Regular participation lifecycle record.`
+        };
+        const fullExplanation = explanationMap[l.action] || `${l.details} Action executed on target "${l.target}" by user "${l.user}" (${l.role}) from IP ${l.ip} with status: ${l.status}.`;
+        $('#audit-detail-notes').textContent = fullExplanation;
 
         const timeline = store.buildTimeline(l);
         $('#audit-detail-timeline').innerHTML = timeline.map(step => `
@@ -318,7 +317,6 @@ export function initAdminAuditLog() {
         state.page = 1;
 
         $('#audit-search').value = '';
-        $('#audit-filter-user').value = 'all';
         $('#audit-filter-type').value = 'all';
         $('#audit-filter-role').value = 'all';
         $('#audit-filter-status').value = 'all';
@@ -344,7 +342,6 @@ export function initAdminAuditLog() {
 
     /* --- wiring ---------------------------------------------------------------- */
     listen($('#audit-search'), 'input', (e) => { state.query = e.target.value.trim().toLowerCase(); state.page = 1; renderAuditLogs(); });
-    listen($('#audit-filter-user'), 'change', (e) => { state.user = e.target.value; state.page = 1; renderAuditLogs(); });
     listen($('#audit-filter-type'), 'change', (e) => { state.type = e.target.value; state.page = 1; renderAuditLogs(); });
     listen($('#audit-filter-role'), 'change', (e) => { state.role = e.target.value; state.page = 1; renderAuditLogs(); });
     listen($('#audit-filter-status'), 'change', (e) => { state.status = e.target.value; state.page = 1; renderAuditLogs(); });
@@ -402,6 +399,5 @@ export function initAdminAuditLog() {
     /* --- init ------------------------------------------------------------ */
     populateFilters();
     renderAuditLogs();
-    renderSecurityActivity();
     return () => eventController.abort();
 }

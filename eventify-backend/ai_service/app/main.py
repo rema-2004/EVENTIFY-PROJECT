@@ -11,6 +11,7 @@ from app.providers.hub import ai_hub, ProviderInfo
 from app.memory.store import memory_store
 from app.agent.rafeeq_agent import rafeeq_agent
 from app.voice.pipeline import voice_pipeline
+from app.voice.pipecat_pipeline import pipecat_voice_pipeline
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("eventify_ai_api")
@@ -29,6 +30,16 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Startup DB sync for RAG Engine
+@app.on_event("startup")
+async def startup_event():
+    try:
+        from app.rag.db_sync import sync_rag_with_live_database
+        count = sync_rag_with_live_database()
+        logger.info(f"Startup: Synced {count} live events from Laravel database into RAG.")
+    except Exception as e:
+        logger.error(f"Startup DB sync error: {e}")
 
 # ——— SCHEMAS ———
 class ChatRequest(BaseModel):
@@ -61,7 +72,9 @@ async def health():
         "status": "healthy",
         "service": settings.APP_NAME,
         "active_provider": ai_hub.active_provider,
-        "active_model": ai_hub.active_model
+        "active_model": ai_hub.active_model,
+        "voice_engine": pipecat_voice_pipeline.engine_mode,
+        "db_connection": settings.DB_CONNECTION,
     }
 
 # ——— AI HUB PROVIDERS ———
@@ -140,6 +153,30 @@ async def match_skills(req: MatchRequest):
     })
     return json.loads(result_str)
 
+# ——— RAG DATABASE SYNC ———
+@app.post("/api/rag/sync")
+async def sync_database():
+    """Triggers instant live synchronization from Laravel database events into RAG."""
+    from app.rag.db_sync import sync_rag_with_live_database
+    count = sync_rag_with_live_database()
+    return {
+        "success": True,
+        "message": f"تمت مزامنة {count} فعالية حية من قاعدة البيانات بنجاح",
+        "synced_events_count": count
+    }
+
+@app.get("/api/rag/stats")
+async def get_rag_stats():
+    """Returns RAG knowledge base statistics and indexed documents."""
+    from app.rag.engine import rag_engine
+    return {
+        "total_documents": len(rag_engine.documents),
+        "documents": [
+            {"id": d["id"], "title": d["title"], "category": d["category"]}
+            for d in rag_engine.documents
+        ]
+    }
+
 # ——— TTS & VOICE ———
 @app.post("/api/tts")
 async def text_to_speech(req: TTSRequest):
@@ -169,31 +206,26 @@ async def voice_websocket(websocket: WebSocket):
             if not user_transcript:
                 continue
 
-            # 1. Process with LangChain Agent
-            agent_result = rafeeq_agent.chat(
-                message=user_transcript,
+            # Process turn through Pipecat-compatible Voice Frame Pipeline
+            audio_frame = await pipecat_voice_pipeline.run_turn(
+                transcript=user_transcript,
                 session_id=session_id,
-                user_id=user_id
+                user_id=user_id,
             )
 
-            # 2. Stream audio response chunks or base64 audio
-            bot_text = agent_result["content"]
             await websocket.send_json({
                 "type": "text_response",
-                "content": bot_text,
-                "actions": agent_result["actions"],
-                "session_id": session_id
+                "content": audio_frame.text,
+                "actions": audio_frame.actions,
+                "session_id": session_id,
+                "voice_engine": pipecat_voice_pipeline.engine_mode,
             })
 
-            # Synthesize voice audio
-            audio_data = await voice_pipeline.text_to_speech(bot_text)
-            if audio_data:
-                import base64
-                b64_audio = base64.b64encode(audio_data).decode("utf-8")
+            if audio_frame.audio_bytes:
                 await websocket.send_json({
                     "type": "audio_playback",
-                    "audio_base64": b64_audio,
-                    "mime_type": "audio/mpeg"
+                    "audio_base64": audio_frame.audio_base64,
+                    "mime_type": audio_frame.mime_type,
                 })
 
     except WebSocketDisconnect:

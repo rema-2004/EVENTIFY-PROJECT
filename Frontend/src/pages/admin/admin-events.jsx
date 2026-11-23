@@ -48,6 +48,7 @@ export default function AdminEvents() {
     const [rejectModalOpen, setRejectModalOpen] = useState(false)
     const [selectedEvent, setSelectedEvent] = useState(null)
     const [rejectionReason, setRejectionReason] = useState('')
+    const [viewingDetailsEvent, setViewingDetailsEvent] = useState(null)
 
     const handleOpenRejectModal = (event) => {
         setSelectedEvent(event)
@@ -176,12 +177,13 @@ export default function AdminEvents() {
                                         </p>
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
-                                        <Link
-                                            to={`/admin/events/${event.id}`}
-                                            className="btn-secondary"
+                                        <button
+                                            type="button"
+                                            onClick={() => setViewingDetailsEvent(event)}
+                                            className="btn-secondary cursor-pointer"
                                         >
                                             {ar ? 'عرض التفاصيل' : 'View Details'}
-                                        </Link>
+                                        </button>
                                         {event.status === 'pending' ? (
                                             <>
                                                 <button
@@ -319,6 +321,95 @@ export default function AdminEvents() {
                                     >
                                         <span className="material-symbols-outlined text-lg">check</span>
                                         {ar ? 'تأكيد الرفض' : 'Confirm Reject'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    {/* Event Details Read-only Modal (Replaces full page review) */}
+                    {viewingDetailsEvent && (
+                        <div
+                            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="event-details-modal-title"
+                            dir={ar ? 'rtl' : 'ltr'}
+                            onClick={() => setViewingDetailsEvent(null)}
+                        >
+                            <div
+                                className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 p-6 md:p-8 space-y-5 animate-in zoom-in-95 duration-200 max-h-[90vh] overflow-y-auto"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                <div className="flex items-start justify-between gap-4 border-b border-gray-100 dark:border-white/10 pb-4">
+                                    <div>
+                                        <div className="flex items-center gap-2 mb-1.5">
+                                            <span className="text-xs uppercase tracking-wider text-secondary font-bold">
+                                                {viewingDetailsEvent.category}
+                                            </span>
+                                            {viewingDetailsEvent.status === 'pending' && (
+                                                <span className="badge badge--pending">
+                                                    {ar ? 'قيد المراجعة' : 'Pending'}
+                                                </span>
+                                            )}
+                                            {viewingDetailsEvent.status === 'approved' && (
+                                                <span className="badge badge--approved">
+                                                    {ar ? 'مقبول' : 'Approved'}
+                                                </span>
+                                            )}
+                                            {viewingDetailsEvent.status === 'rejected' && (
+                                                <span className="badge badge--rejected">
+                                                    {ar ? 'مرفوض' : 'Rejected'}
+                                                </span>
+                                            )}
+                                        </div>
+                                        <h3 id="event-details-modal-title" className="text-xl font-bold text-gray-900 dark:text-white">
+                                            {viewingDetailsEvent.title}
+                                        </h3>
+                                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                                            {ar ? `بواسطة: ${viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submittedAr || viewingDetailsEvent.submitted}` : `By: ${viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submitted}`}
+                                        </p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewingDetailsEvent(null)}
+                                        className="text-gray-400 hover:text-gray-600 dark:hover:text-white p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-[#23262c] transition-colors cursor-pointer"
+                                        aria-label="Close modal"
+                                    >
+                                        <span className="material-symbols-outlined text-xl">close</span>
+                                    </button>
+                                </div>
+
+                                <div className="space-y-4 text-sm">
+                                    <div>
+                                        <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                                            {ar ? 'الوصف' : 'Description'}
+                                        </h4>
+                                        <p className="text-gray-700 dark:text-gray-300 leading-relaxed">
+                                            {ar ? (viewingDetailsEvent.descriptionAr || viewingDetailsEvent.description) : viewingDetailsEvent.description}
+                                        </p>
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3 pt-2">
+                                        <div className="rounded-xl bg-surface-container-low p-3.5">
+                                            <p className="text-xs font-semibold text-on-surface-variant">{ar ? 'الجهة المنظمة' : 'Organizer'}</p>
+                                            <p className="font-semibold text-sm mt-0.5">{viewingDetailsEvent.organizer}</p>
+                                        </div>
+                                        <div className="rounded-xl bg-surface-container-low p-3.5">
+                                            <p className="text-xs font-semibold text-on-surface-variant">{ar ? 'حالة الفعالية' : 'Status'}</p>
+                                            <p className="font-semibold text-sm mt-0.5">
+                                                {viewingDetailsEvent.status === 'approved' ? (ar ? 'مقبول' : 'Approved') : viewingDetailsEvent.status === 'rejected' ? (ar ? 'مرفوض' : 'Rejected') : (ar ? 'قيد المراجعة' : 'Pending')}
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center justify-end pt-3 border-t border-gray-100 dark:border-white/10">
+                                    <button
+                                        type="button"
+                                        onClick={() => setViewingDetailsEvent(null)}
+                                        className="px-5 py-2 rounded-xl text-sm font-semibold bg-gray-100 hover:bg-gray-200 dark:bg-[#23262c] dark:hover:bg-[#2b2f36] text-gray-800 dark:text-white transition-colors cursor-pointer"
+                                    >
+                                        {ar ? 'إغلاق' : 'Close'}
                                     </button>
                                 </div>
                             </div>

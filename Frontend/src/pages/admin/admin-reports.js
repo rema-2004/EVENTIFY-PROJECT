@@ -41,8 +41,8 @@ export function initAdminReports() {
             format: format || report.format,
             meta: [report.type, report.period, 'Created ' + report.date].join(' - '),
             summary: content.summary,
-            headers: content.table.headers,
-            rows: content.table.rows
+            headers: content.table ? content.table.headers : [],
+            rows: content.table ? content.table.rows : []
         });
     }
 
@@ -68,12 +68,13 @@ export function initAdminReports() {
     function updateStatistics() {
         const total = reports.length;
         const thisMonth = reports.filter(r => r.date.startsWith('2026-09')).length;
-        const completed = reports.filter(r => r.status === 'Completed').length;
-        const scheduled = reports.filter(r => r.status === 'Scheduled').length;
         animateStat('#stat-total', total);
         animateStat('#stat-month', thisMonth);
-        animateStat('#stat-completed', completed);
-        animateStat('#stat-scheduled', scheduled);
+        const pct = total > 0 ? Math.round((thisMonth / total) * 100) : 0;
+        const pctEl = $('#stat-month-pct');
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        const circleEl = $('#stat-month-circle');
+        if (circleEl) circleEl.setAttribute('stroke-dasharray', `${pct}, 100`);
     }
 
     /* --- derive visible list: search + filter + sort ------------------------ */
@@ -116,7 +117,6 @@ export function initAdminReports() {
                 <td>${r.createdBy}</td>
                 <td class="mono">${r.date}</td>
                 <td>${r.format}</td>
-                <td><span class="badge ${STATUS_BADGE[r.status] || ''}">${r.status}</span></td>
                 <td>
                     <div class="row-actions" style="position:relative">
                         <button type="button" data-action="view" aria-label="View ${r.name}"><span class="material-symbols-outlined" style="font-size:18px">visibility</span></button>
@@ -150,7 +150,7 @@ export function initAdminReports() {
 
     function filterReports() {
         state.type = $('#filter-type').value;
-        state.status = $('#filter-status').value;
+        state.status = 'all';
         state.page = 1;
         renderReports();
     }
@@ -207,7 +207,6 @@ export function initAdminReports() {
         state.page = 1;
         $('#report-search').value = '';
         $('#filter-type').value = 'all';
-        $('#filter-status').value = 'all';
     }
 
     function deleteReport(id) {
@@ -313,9 +312,17 @@ export function initAdminReports() {
                 <p class="stat-card__value">${s.value}</p>
             </div>`).join('');
 
-        const theadRow = content.table.headers.map(h => `<th>${h}</th>`).join('');
-        $('#preview-table-head').innerHTML = `<tr>${theadRow}</tr>`;
-        $('#preview-table-body').innerHTML = content.table.rows.map(row => `<tr>${row.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+        const tableScroll = $('#preview-table-head')?.closest('.table-scroll');
+        if (content.table) {
+            if (tableScroll) tableScroll.hidden = false;
+            const theadRow = content.table.headers.map(h => `<th>${h}</th>`).join('');
+            $('#preview-table-head').innerHTML = `<tr>${theadRow}</tr>`;
+            $('#preview-table-body').innerHTML = content.table.rows.map(row => `<tr>${row.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+        } else {
+            if (tableScroll) tableScroll.hidden = true;
+            if ($('#preview-table-head')) $('#preview-table-head').innerHTML = '';
+            if ($('#preview-table-body')) $('#preview-table-body').innerHTML = '';
+        }
 
         renderPreviewChart(content.chart);
         previewDialog.showModal();

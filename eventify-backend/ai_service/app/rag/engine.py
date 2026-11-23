@@ -23,13 +23,19 @@ class SimpleRAGEngine:
             self.vectorizer = None
 
     def add_document(self, doc_id: str, title: str, content: str, category: str = "general", metadata: Dict = None):
-        self.documents.append({
+        # Prevent duplicates by updating existing doc if id matches
+        existing_idx = next((i for i, d in enumerate(self.documents) if d["id"] == doc_id), None)
+        doc_entry = {
             "id": doc_id,
             "title": title,
             "content": content,
             "category": category,
             "metadata": metadata or {}
-        })
+        }
+        if existing_idx is not None:
+            self.documents[existing_idx] = doc_entry
+        else:
+            self.documents.append(doc_entry)
         self._init_index()
 
     def search(self, query: str, top_k: int = 3) -> List[Dict[str, Any]]:
@@ -47,7 +53,7 @@ class SimpleRAGEngine:
                 ranked_indices = scores.argsort()[::-1][:top_k]
                 results = []
                 for idx in ranked_indices:
-                    if scores[idx] > 0.05:
+                    if scores[idx] > 0.04:
                         doc = dict(self.documents[idx])
                         doc["relevance_score"] = float(round(scores[idx], 4))
                         results.append(doc)

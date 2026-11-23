@@ -12,7 +12,9 @@ const INITIAL_ORGANIZATIONS = [
         id: 1,
         slug: 'uot-amman',
         name: 'University of Technology',
+        nameAr: 'جامعة التكنولوجيا',
         type: 'University · Amman · official domain verified · 2 documents attached',
+        typeAr: 'جامعة · عمّان · نطاق رسمي موثّق · وثيقتان مرفقتان',
         licenseDoc: {
             title: 'University Accreditation & Ministry Decree',
             titleAr: 'شهادة الاعتماد والترخيص الجامعي الرسمي',
@@ -25,12 +27,13 @@ const INITIAL_ORGANIZATIONS = [
             representative: 'Prof. Tariq Al-Husseini (Dean of IT)',
             representativeAr: 'أ.د. طارق الحسيني (عميد كلية تكنولوجيا المعلومات)',
             licenseStatus: 'Valid & Verified',
+            licenseStatusAr: 'سارية وموثّقة',
             hash: 'SHA256: 9e8a4f10c72b839ad8503bce4911d94fa91b',
         },
         details: [
-            { label: 'Domain email', value: 'valid' },
-            { label: 'License', value: 'readable' },
-            { label: 'Contact', value: 'dean.office@uot.edu' },
+            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
+            { label: 'License', labelAr: 'الترخيص', value: 'readable', valueAr: 'مستند سليم' },
+            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'dean.office@uot.edu', valueAr: 'dean.office@uot.edu' },
         ],
         status: 'pending',
     },
@@ -38,7 +41,9 @@ const INITIAL_ORGANIZATIONS = [
         id: 2,
         slug: 'designhub-amman',
         name: 'DesignHub Amman',
+        nameAr: 'نادي ديزاين هب عمّان',
         type: 'Student club · portfolio site verified · official club letter attached',
+        typeAr: 'نادٍ طلابي · موقع أعمال موثّق · كتاب اعتماد رسمي مرفق',
         licenseDoc: {
             title: 'Student Activities Registration Certificate',
             titleAr: 'شهادة تسجيل واعتماد نادي الأنشطة الطلابية',
@@ -51,12 +56,13 @@ const INITIAL_ORGANIZATIONS = [
             representative: 'Lina Qasim (Club President)',
             representativeAr: 'لينا قاسم (رئيسة النادي)',
             licenseStatus: 'Valid & Verified',
+            licenseStatusAr: 'سارية وموثّقة',
             hash: 'SHA256: 3c82e6bb1a09d443e911c79802bebf0245a1',
         },
         details: [
-            { label: 'Domain email', value: 'valid' },
-            { label: 'Club letter', value: 'attached' },
-            { label: 'Past events', value: '5' },
+            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
+            { label: 'Club letter', labelAr: 'كتاب الاعتماد', value: 'attached', valueAr: 'مرفق ومكتمل' },
+            { label: 'Past events', labelAr: 'الفعاليات السابقة', value: '5', valueAr: '5 فعاليات' },
         ],
         status: 'pending',
     },
@@ -64,7 +70,9 @@ const INITIAL_ORGANIZATIONS = [
         id: 3,
         slug: 'zain-innovation-campus',
         name: 'Zain Innovation Campus',
+        nameAr: 'منصة زين للإبداع (ZINC)',
         type: 'Corporate innovation hub · Amman · 3 documents attached',
+        typeAr: 'مركز ابتكار شركات · عمّان · 3 وثائق رسمية مرفقة',
         licenseDoc: {
             title: 'Commercial Registration & Business License',
             titleAr: 'السجل التجاري ورخصة ممارسة النشاط',
@@ -77,12 +85,13 @@ const INITIAL_ORGANIZATIONS = [
             representative: 'Zain Jordan Enterprise Relations',
             representativeAr: 'إدارة علاقات الشركات - زين الأردن',
             licenseStatus: 'Active & Verified',
+            licenseStatusAr: 'نشطة وموثّقة',
             hash: 'SHA256: fa489112bc5089204cdb7631980ee91ad432',
         },
         details: [
-            { label: 'Domain email', value: 'valid' },
-            { label: 'Commercial registration', value: 'attached' },
-            { label: 'Contact', value: 'events@zain.jo' },
+            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
+            { label: 'Commercial registration', labelAr: 'السجل التجاري', value: 'attached', valueAr: 'مرفق ومطابق' },
+            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'events@zain.jo', valueAr: 'events@zain.jo' },
         ],
         status: 'pending',
     },
@@ -90,7 +99,9 @@ const INITIAL_ORGANIZATIONS = [
         id: 4,
         slug: 'cloud-native-academy',
         name: 'Cloud Native Academy',
+        nameAr: 'أكاديمية كلاود نيتف',
         type: 'Tech training institute · Amman · e-learning platform verified · 1 document attached',
+        typeAr: 'معهد تدريب تقني · عمّان · منصة تدريب موثّقة · وثيقة مرفقة',
         licenseDoc: {
             title: 'Vocational Training & Technical Institute License',
             titleAr: 'رخصة المعهد التقني والتدريب المهني المعتمد',
@@ -103,12 +114,13 @@ const INITIAL_ORGANIZATIONS = [
             representative: 'Eng. Omar Mansour (Director)',
             representativeAr: 'م. عمر منصور (مدير الأكاديمية)',
             licenseStatus: 'Valid & Verified',
+            licenseStatusAr: 'سارية وموثّقة',
             hash: 'SHA256: 77a0bc45291da930bc28114f0e9d671239aa',
         },
         details: [
-            { label: 'Domain email', value: 'valid' },
-            { label: 'Ministry letter', value: 'attached' },
-            { label: 'Contact', value: 'info@cloudnative.jo' },
+            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
+            { label: 'Ministry letter', labelAr: 'كتاب الوزارة', value: 'attached', valueAr: 'مرفق ومطابق' },
+            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'info@cloudnative.jo', valueAr: 'info@cloudnative.jo' },
         ],
         status: 'pending',
     },
@@ -220,7 +232,7 @@ export default function AdminVerifyOrganizations() {
                                 <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
                                     <div className="flex-1">
                                         <div className="mb-2 flex flex-wrap items-center gap-2">
-                                            <h3 className="text-title-lg font-semibold">{org.name}</h3>
+                                            <h3 className="text-title-lg font-semibold">{ar ? (org.nameAr || org.name) : org.name}</h3>
                                             {org.status === 'pending' && <span className="badge badge--pending">{ar ? 'قيد المراجعة' : 'Pending'}</span>}
                                             {org.status === 'accepted' && (
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30shadow-sm">
@@ -235,13 +247,13 @@ export default function AdminVerifyOrganizations() {
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-on-surface-variant text-sm">{org.type}</p>
+                                        <p className="text-on-surface-variant text-sm">{ar ? (org.typeAr || org.type) : org.type}</p>
                                         
                                         <div className="mt-4 grid grid-cols-1 gap-3 text-label-md md:grid-cols-3">
                                             {org.details.map((detail, dIdx) => (
                                                 <span key={dIdx} className="rounded-lg bg-surface-container-low p-3 flex items-center justify-between text-xs">
-                                                    <span className="text-on-surface-variant font-medium">{detail.label}</span>
-                                                    <span className="font-semibold text-primary">{detail.value}</span>
+                                                    <span className="text-on-surface-variant font-medium">{ar ? (detail.labelAr || detail.label) : detail.label}</span>
+                                                    <span className="font-semibold text-primary">{ar ? (detail.valueAr || detail.value) : detail.value}</span>
                                                 </span>
                                             ))}
                                         </div>

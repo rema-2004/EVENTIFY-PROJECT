@@ -103,30 +103,19 @@ export default function AdminEventReviewDetails() {
                             </p>
                         </div>
                         <div className="flex gap-3">
-                            {decision === 'pending' ? (
-                                <>
-                                    <button type="button" className="btn-danger-outline" onClick={reject}>
-                                        {t('Reject with reason', 'رفض مع ذكر السبب')}
-                                    </button>
-                                    <button type="button" className="btn-success" onClick={approve}>
-                                        {t('Approve publish', 'الموافقة على النشر')}
-                                    </button>
-                                </>
-                            ) : (
-                                <span className={`badge ${badge.className}`}>
-                                    <span
-                                        className="material-symbols-outlined"
-                                        style={{ fontSize: 14, verticalAlign: 'middle', marginInlineEnd: 4 }}
-                                    >
-                                        {badge.icon}
-                                    </span>
-                                    {tr(badge)}
+                            <span className={`badge ${badge.className}`}>
+                                <span
+                                    className="material-symbols-outlined"
+                                    style={{ fontSize: 14, verticalAlign: 'middle', marginInlineEnd: 4 }}
+                                >
+                                    {badge.icon || 'info'}
                                 </span>
-                            )}
+                                {tr(badge)}
+                            </span>
                         </div>
                     </div>
-                    <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                        <section className="section-card lg:col-span-2">
+                    <div className="max-w-4xl">
+                        <section className="section-card">
                             <div className="mb-6 flex flex-wrap items-center gap-2">
                                 <span className={`badge ${badge.className}`}>{tr(badge)}</span>
                                 <span className="rounded-full bg-primary/10 px-3 py-1 text-label-sm font-semibold text-primary">
@@ -157,43 +146,6 @@ export default function AdminEventReviewDetails() {
                                 </ul>
                             </div>
                         </section>
-                        <aside className="space-y-6">
-                            <section className="section-card">
-                                <h3 className="mb-4 text-title-lg font-semibold">
-                                    {t('Review Checklist', 'قائمة التحقق')}
-                                </h3>
-                                <div className="space-y-3 text-label-md">
-                                    {CHECKLIST.map((item) => (
-                                        <p key={item.en} className="flex justify-between">
-                                            <span>{tr(item)}</span>
-                                            <span className={item.className}>{tr(item.result)}</span>
-                                        </p>
-                                    ))}
-                                </div>
-                            </section>
-                            <section className="section-card">
-                                <h3 className="mb-4 text-title-lg font-semibold">
-                                    {t('Rejection Reason', 'سبب الرفض')}
-                                </h3>
-                                <textarea
-                                    ref={reasonInput}
-                                    className="h-36 w-full resize-none rounded-xl border border-outline-variant bg-surface-container-lowest p-4"
-                                    placeholder={t('Write a clear reason if rejecting...', 'اكتب سبباً واضحاً في حال الرفض...')}
-                                    value={reason}
-                                    onChange={(e) => setReason(e.target.value)}
-                                    disabled={decision !== 'pending'}
-                                />
-                                <button
-                                    type="button"
-                                    className="btn-danger-outline"
-                                    style={{ width: "100%", marginTop: 12 }}
-                                    onClick={reject}
-                                    disabled={decision !== 'pending'}
-                                >
-                                    {t('Send rejection', 'إرسال الرفض')}
-                                </button>
-                            </section>
-                        </aside>
                     </div>
                 </main>
             </div>
