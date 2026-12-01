@@ -133,11 +133,6 @@ export default function AdminAuditLog() {
                                     placeholder="Search the audit log..."
                                 />
                                 <select
-                                    id="audit-filter-user"
-                                    className="input-primary"
-                                    aria-label="User"
-                                />
-                                <select
                                     id="audit-filter-type"
                                     className="input-primary"
                                     aria-label="Activity type"
@@ -353,10 +348,6 @@ export default function AdminAuditLog() {
                             <div className="pagination" id="audit-pagination" />
                         </div>
                     </section>
-                    <section className="mt-10" data-no-reveal="">
-                        <h2 className="mb-4 text-title-lg font-semibold">Security Activity</h2>
-                        <article className="panel" id="audit-security-list" />
-                    </section>
                 </main>
             </div>
             {/* Activity Details */}
@@ -440,12 +431,22 @@ export default function AdminAuditLog() {
                         <p id="audit-detail-ip" className="mono" style={{ marginTop: 2 }} />
                     </div>
                     <div>
+                        <p className="stat-card__label">Session ID</p>
+                        <p id="audit-detail-session" className="mono" style={{ marginTop: 2 }} />
+                    </div>
+                    <div>
                         <p className="stat-card__label">Device / Browser</p>
                         <p id="audit-detail-device" style={{ marginTop: 2 }} />
                     </div>
+                    <div>
+                        <p className="stat-card__label">Operating System</p>
+                        <p id="audit-detail-os" style={{ marginTop: 2 }} />
+                    </div>
                 </div>
-                <p className="stat-card__label">Additional Details</p>
-                <p id="audit-detail-notes" style={{ marginTop: 4, marginBottom: 18 }} />
+                <div style={{ marginBottom: 18, padding: 14, background: "var(--surface-container-high, rgba(0,0,0,0.03))", borderRadius: 8 }}>
+                    <p className="stat-card__label" style={{ fontWeight: 600 }}>Operation Explanation &amp; Audit Impact</p>
+                    <p id="audit-detail-notes" style={{ marginTop: 6, fontSize: 14, lineHeight: 1.6 }} />
+                </div>
                 <p className="stat-card__label" style={{ marginBottom: 6 }}>
                     Activity Timeline
                 </p>

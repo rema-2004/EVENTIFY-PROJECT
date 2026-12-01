@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
+import { useLanguage } from '../../hooks/useLanguage'
 import './admin-reports-data.js'
 import { initAdminReports } from './admin-reports.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
@@ -8,6 +9,9 @@ import '../../styles/admin/admin.css'
 import '../../styles/admin/admin-reports.css'
 
 export default function AdminReports() {
+    const { language } = useLanguage()
+    const ar = language === 'ar'
+
     useEffect(() => initAdminReports(), [])
 
     return (
@@ -45,139 +49,69 @@ export default function AdminReports() {
                             </button>
                         </div>
                     </div>
-                    <div className="stat-grid mb-8">
-                        <div className="stat-card">
-                            <div className="stat-card__top">
-                                <span className="stat-card__icon">
-                                    <span className="material-symbols-outlined">summarize</span>
-                                </span>
+                    {/* Modern Stat Cards (Custom styled matching user design) */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+                        {/* Card 1: Total Reports (Solid Brand Background) */}
+                        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#FF4D2E] to-[#E53E1F] text-white p-6 shadow-md shadow-orange-500/10 flex flex-col justify-between min-h-[148px]">
+                            <div className="flex items-start justify-between">
+                                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white order-last">
+                                    <span className="material-symbols-outlined text-2xl">description</span>
+                                </div>
                             </div>
-                            <p className="stat-card__value" id="stat-total">
-                                0
-                            </p>
-                            <p className="stat-card__label">Total Reports</p>
+                            <div className="mt-3 text-start">
+                                <p className="text-4xl font-extrabold text-white tracking-tight" id="stat-total">
+                                    23
+                                </p>
+                                <p className="text-sm font-medium text-white/90 mt-1">
+                                    {ar ? 'إجمالي التقارير' : 'Total Reports'}
+                                </p>
+                            </div>
+                            <div className="mt-4 w-full bg-white/25 h-1.5 rounded-full overflow-hidden">
+                                <div className="bg-white h-full rounded-full" style={{ width: '78%' }} />
+                            </div>
                         </div>
-                        <div className="stat-card">
-                            <div className="stat-card__top">
-                                <span className="stat-card__icon">
-                                    <span className="material-symbols-outlined">calendar_month</span>
+
+                        {/* Card 2: Reports This Month (White with Radial Progress) */}
+                        <div className="rounded-3xl bg-surface border border-border p-6 shadow-sm flex items-center justify-between min-h-[148px]">
+                            {/* Stat Content (Numbers on the right in RTL) */}
+                            <div className="flex flex-col items-start text-start">
+                                <div className="w-10 h-10 rounded-2xl bg-primary/10 flex items-center justify-center text-primary mb-2">
+                                    <span className="material-symbols-outlined text-2xl">event</span>
+                                </div>
+                                <p className="text-4xl font-extrabold text-on-surface tracking-tight" id="stat-month">
+                                    10
+                                </p>
+                                <p className="text-sm font-medium text-on-surface-variant mt-1">
+                                    {ar ? 'تقارير هذا الشهر' : 'Reports This Month'}
+                                </p>
+                            </div>
+
+                            {/* Circular Percentage Ring (On the left in RTL) */}
+                            <div className="relative w-20 h-20 flex items-center justify-center flex-shrink-0">
+                                <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
+                                    <path
+                                        className="text-gray-100 dark:text-white/10"
+                                        strokeWidth="3.5"
+                                        stroke="currentColor"
+                                        fill="none"
+                                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                    />
+                                    <path
+                                        id="stat-month-circle"
+                                        style={{ stroke: "var(--primary, #FF4D2E)" }}
+                                        strokeDasharray="43, 100"
+                                        strokeWidth="3.5"
+                                        strokeLinecap="round"
+                                        fill="none"
+                                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                    />
+                                </svg>
+                                <span id="stat-month-pct" className="absolute text-sm font-bold text-on-surface">
+                                    43%
                                 </span>
                             </div>
-                            <p className="stat-card__value" id="stat-month">
-                                0
-                            </p>
-                            <p className="stat-card__label">Reports This Month</p>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-card__top">
-                                <span className="stat-card__icon">
-                                    <span className="material-symbols-outlined">task_alt</span>
-                                </span>
-                            </div>
-                            <p className="stat-card__value" id="stat-completed">
-                                0
-                            </p>
-                            <p className="stat-card__label">Completed Reports</p>
-                        </div>
-                        <div className="stat-card">
-                            <div className="stat-card__top">
-                                <span className="stat-card__icon">
-                                    <span className="material-symbols-outlined">schedule</span>
-                                </span>
-                            </div>
-                            <p className="stat-card__value" id="stat-scheduled">
-                                0
-                            </p>
-                            <p className="stat-card__label">Scheduled Reports</p>
                         </div>
                     </div>
-                    <section className="mb-8">
-                        <h2 className="mb-4 text-title-lg font-semibold">
-                            Quick Create Report
-                        </h2>
-                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                            <div className="quick-report-card">
-                                <div className="quick-report-card__icon">
-                                    <span className="material-symbols-outlined">group</span>
-                                </div>
-                                <div>
-                                    <h4>Users Report</h4>
-                                    <p>View and analyze user data</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn-quick-create btn-secondary"
-                                    data-type="Users"
-                                >
-                                    Create
-                                </button>
-                            </div>
-                            <div className="quick-report-card">
-                                <div className="quick-report-card__icon">
-                                    <span className="material-symbols-outlined">trophy</span>
-                                </div>
-                                <div>
-                                    <h4>Events Report</h4>
-                                    <p>Comprehensive report on events and competitions</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn-quick-create btn-secondary"
-                                    data-type="Events"
-                                >
-                                    Create
-                                </button>
-                            </div>
-                            <div className="quick-report-card">
-                                <div className="quick-report-card__icon">
-                                    <span className="material-symbols-outlined">how_to_reg</span>
-                                </div>
-                                <div>
-                                    <h4>Registrations Report</h4>
-                                    <p>Analyze registrations and participation</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn-quick-create btn-secondary"
-                                    data-type="Registration"
-                                >
-                                    Create
-                                </button>
-                            </div>
-                            <div className="quick-report-card">
-                                <div className="quick-report-card__icon">
-                                    <span className="material-symbols-outlined">apartment</span>
-                                </div>
-                                <div>
-                                    <h4>Organizations Report</h4>
-                                    <p>Analyze organization performance and activity</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn-quick-create btn-secondary"
-                                    data-type="Organizations"
-                                >
-                                    Create
-                                </button>
-                            </div>
-                            <div className="quick-report-card">
-                                <div className="quick-report-card__icon">
-                                    <span className="material-symbols-outlined">bolt</span>
-                                </div>
-                                <div>
-                                    <h4>AI Matching Report</h4>
-                                    <p>Analyze AI matching system usage</p>
-                                </div>
-                                <button
-                                    type="button"
-                                    className="btn-quick-create btn-secondary"
-                                    data-type="AI Matching"
-                                >
-                                    Create
-                                </button>
-                            </div>
-                        </div>
-                    </section>
                     <section>
                         <h2 className="mb-4 text-title-lg font-semibold">Recent Reports</h2>
                         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
@@ -198,19 +132,7 @@ export default function AdminReports() {
                                     <option value="Events">Events</option>
                                     <option value="Registration">Registrations</option>
                                     <option value="Organizations">Organizations</option>
-                                    <option value="AI Matching">AI Matching</option>
                                     <option value="Platform Performance">Platform Performance</option>
-                                </select>
-                                <select
-                                    id="filter-status"
-                                    className="reports-filter-select"
-                                    aria-label="Status"
-                                >
-                                    <option value="all">All — Status</option>
-                                    <option value="Completed">Completed</option>
-                                    <option value="In Progress">In Progress</option>
-                                    <option value="Failed">Failed</option>
-                                    <option value="Scheduled">Scheduled</option>
                                 </select>
                                 <button
                                     type="button"
@@ -257,9 +179,6 @@ export default function AdminReports() {
                                                 Date <span className="sort-arrow" />
                                             </th>
                                             <th>Format</th>
-                                            <th data-sort="status">
-                                                Status <span className="sort-arrow" />
-                                            </th>
                                             <th style={{ textAlign: "right" }}>Actions</th>
                                         </tr>
                                     </thead>
@@ -307,7 +226,6 @@ export default function AdminReports() {
                                 <option value="Events">Events Report</option>
                                 <option value="Registration">Registration Report</option>
                                 <option value="Organizations">Organizations Report</option>
-                                <option value="AI Matching">AI Matching Report</option>
                                 <option value="Platform Performance">Platform Performance</option>
                             </select>
                         </label>

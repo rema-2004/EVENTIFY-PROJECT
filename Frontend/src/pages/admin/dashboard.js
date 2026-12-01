@@ -24,34 +24,6 @@ import { toast as showToast } from '../../utils/toast'
     const icon = name => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
     const toast = (msg, tone) => showToast(msg, tone);
 
-    /* ---- statuses: same names, badges and colours as the org dashboard --- */
-    // Event / competition statuses (org-dashboard.js STATUS_LABEL / STATUS_BADGE).
-    // `rejected` is admin-only: the org dashboard never shows a rejected event.
-    const EVENT_STATUS = {
-        live: { label: 'Live', badge: 'badge--active', color: '#1E7A4F' },
-        upcoming: { label: 'Upcoming', badge: 'badge--upcoming', color: '#2A4FBE' },
-        pending: { label: 'Pending Approval', badge: 'badge--pending', color: '#FFC876' },
-        ended: { label: 'Ended', badge: 'badge--completed', color: '#8C8880' },
-        cancelled: { label: 'Cancelled', badge: 'badge--cancelled', color: '#B3261E' },
-        rejected: { label: 'Rejected', badge: 'badge--rejected', color: '#B3261E' }
-    };
-    // Application / registration statuses (org-dashboard.js APP_BADGE + its chart colours).
-    // `cancelled` is admin-only: the org dashboard has no cancelled application.
-    const APP_STATUS = {
-        approved: { label: 'Approved', badge: 'badge--approved', color: '#1E7A4F' },
-        pending: { label: 'Pending Review', badge: 'badge--pending', color: '#FFC876', line: '#8A5A00' },
-        rejected: { label: 'Rejected', badge: 'badge--rejected', color: '#B3261E' },
-        cancelled: { label: 'Cancelled', badge: 'badge--completed', color: '#8C8880' }
-    };
-    // Org "Events by Category" palette, same category order (Event, Workshop, Competition, Course).
-    const CATEGORY_COLORS = ['#FF4D2E', '#2A4FBE', '#1E7A4F', '#8A5A00'];
-    // Org charts draw the "total / new" series in the brand orange.
-    const TOTAL_COLOR = '#FF4D2E';
-
-    const eventStatus = key => EVENT_STATUS[key] || { label: key, badge: `badge--${key}`, color: '#8C8880' };
-    const appStatus = key => APP_STATUS[key] || { label: key, badge: `badge--${key}`, color: '#8C8880' };
-    const statusBadge = s => `<span class="badge ${s.badge}" data-status>${esc(s.label)}</span>`;
-
     function relativeTime(iso) {
         const diff = (Date.now() - new Date(iso)) / 1000;
         if (diff < 60) return 'just now';
@@ -123,7 +95,7 @@ import { toast as showToast } from '../../utils/toast'
     }
 
     function animateDashboardCounters() {
-        document.querySelectorAll('#stat-blocks .stat-card__value, .pending-action-card__count').forEach(el => {
+        document.querySelectorAll('#stat-blocks .stat-card__value').forEach(el => {
             const raw = el.textContent.trim();
             const numVal = parseInt(raw.replace(/[^\d]/g, ''), 10);
             if (isNaN(numVal) || numVal === 0) return;
@@ -228,9 +200,9 @@ import { toast as showToast } from '../../utils/toast'
             data: {
                 labels: data.competitions.labels,
                 datasets: [
-                    { label: 'Created', data: data.competitions.created, borderColor: TOTAL_COLOR, backgroundColor: fill(compCtx, TOTAL_COLOR), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: EVENT_STATUS.live.label, data: data.competitions.active, borderColor: EVENT_STATUS.live.color, backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: EVENT_STATUS.ended.label, data: data.competitions.completed, borderColor: EVENT_STATUS.ended.color, backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
+                    { label: 'Created', data: data.competitions.created, borderColor: c.series[0], backgroundColor: fill(compCtx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: 'Active', data: data.competitions.active, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: 'Completed', data: data.competitions.completed, borderColor: c.series[2], backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                 ]
             },
             options: baseOptions(c)
@@ -244,7 +216,7 @@ import { toast as showToast } from '../../utils/toast'
                 labels: data.categories.map(item => item.label),
                 datasets: [{
                     data: data.categories.map(item => item.value),
-                    backgroundColor: CATEGORY_COLORS,
+                    backgroundColor: c.series,
                     borderColor: c.surface,
                     borderWidth: 2,
                     hoverOffset: 6
@@ -281,7 +253,7 @@ import { toast as showToast } from '../../utils/toast'
                     ctx.fillText(num(totalCats), x, y + 2);
                     ctx.fillStyle = c.muted;
                     ctx.font = '600 11px Inter, sans-serif';
-                    ctx.fillText(translateDisplayLabel('COMPETITIONS'), x, y + 20);
+                    ctx.fillText('total events', x, y + 20);
                     ctx.restore();
                 }
             }]
@@ -309,26 +281,21 @@ import { toast as showToast } from '../../utils/toast'
     }
 
     function renderEventsOverview(events) {
-        const c = themeColors();
-        // Org event statuses, one slice each and no overlap: they add up to
-        // the event total. List dots and slices share the status colour.
         const rows = [
-            ['live', events.active],
-            ['upcoming', events.upcoming],
-            ['pending', events.pending],
-            ['ended', events.completed],
-            ['rejected', events.rejected]
-        ].map(([key, value]) => {
-            const s = eventStatus(key);
-            return { label: s.label, value, color: s.color };
-        });
+            { label: 'Approved', value: events.approved, tone: 'active' },
+            { label: 'Pending', value: events.pending, tone: 'pending' },
+            { label: 'Rejected', value: events.rejected, tone: 'cancelled' },
+            { label: 'Active', value: events.active, tone: 'active' },
+            { label: 'Completed', value: events.completed, tone: 'completed' }
+        ];
         renderStatusOverviewInto('#events-overview', rows);
 
+        const c = themeColors();
         draw('eventsOverview', 'chart-events-overview', {
             type: 'doughnut',
             data: {
                 labels: rows.map(r => r.label),
-                datasets: [{ data: rows.map(r => r.value), backgroundColor: rows.map(r => r.color), borderColor: c.surface, borderWidth: 2, hoverOffset: 6 }]
+                datasets: [{ data: rows.map(r => r.value), backgroundColor: c.series, borderColor: c.surface, borderWidth: 2, hoverOffset: 6 }]
             },
             options: {
                 responsive: true, maintainAspectRatio: false, cutout: '62%',
@@ -338,19 +305,15 @@ import { toast as showToast } from '../../utils/toast'
     }
 
     function renderRegistrationOverview(overview, trend) {
-        const c = themeColors();
-        // Org application statuses and colours. Pending is drawn as a line, so
-        // it uses the org's line shade for pending (as in its trend charts).
-        const A = APP_STATUS;
-        const pendingLine = A.pending.line;
         const rows = [
-            { label: A.approved.label, value: overview.accepted, color: A.approved.color },
-            { label: A.pending.label, value: overview.pending, color: pendingLine },
-            { label: A.rejected.label, value: overview.rejected, color: A.rejected.color },
-            { label: A.cancelled.label, value: overview.cancelled, color: A.cancelled.color }
+            { label: 'Accepted', value: overview.accepted, tone: 'active' },
+            { label: 'Pending', value: overview.pending, tone: 'pending' },
+            { label: 'Rejected', value: overview.rejected, tone: 'cancelled' },
+            { label: 'Cancelled', value: overview.cancelled, tone: 'cancelled' }
         ];
         renderStatusOverviewInto('#registration-overview', rows);
 
+        const c = themeColors();
         const canvas = document.getElementById('chart-registration-overview');
         if (!canvas) return;
         const ctx = canvas.getContext('2d');
@@ -359,10 +322,9 @@ import { toast as showToast } from '../../utils/toast'
             data: {
                 labels: trend.labels,
                 datasets: [
-                    { label: A.approved.label, data: trend.approved, borderColor: A.approved.color, backgroundColor: fill(ctx, A.approved.color), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: A.pending.label, data: trend.pending, borderColor: pendingLine, backgroundColor: 'transparent', borderDash: [4, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: A.rejected.label, data: trend.rejected, borderColor: A.rejected.color, backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: A.cancelled.label, data: trend.cancelled, borderColor: A.cancelled.color, backgroundColor: 'transparent', borderDash: [2, 3], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
+                    { label: 'Approved', data: trend.approved, borderColor: c.series[1], backgroundColor: fill(ctx, c.series[1]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: 'Pending', data: trend.pending, borderColor: c.series[4], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: 'Rejected', data: trend.rejected, borderColor: c.series[7] || c.series[3], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                 ]
             },
             options: baseOptions(c)
@@ -390,79 +352,30 @@ import { toast as showToast } from '../../utils/toast'
         }).join('') + `</div>`;
     }
 
-    // Unified colour palette for the Users chart and its legend rows —
-    // both reference the same constants so the dot colour always matches the line.
-    const USER_COLORS = {
-        total:  { light: '#FF4D2E', dark: '#FF4D2E' },   // brand orange  — Total Users (right axis)
-        newUser:{ light: '#1D4ED8', dark: '#7CA6FF' },   // blue          — New Users   (left axis)
-        idle:   { light: '#8C8880', dark: '#8C8880' },   // grey          — Idle Users  (hidden axis)
-        active: { light: '#1E7A4F', dark: '#6DDBA4' }    // green         — Active Users (list only)
-    };
-    function userColor(key) {
-        const dark = document.documentElement.classList.contains('dark');
-        return dark ? USER_COLORS[key].dark : USER_COLORS[key].light;
-    }
-
-    function renderUsersOverview(kpisUsers, participants, roles) {
-        const c = themeColors();
-        // Legend rows — colours pulled from USER_COLORS so they always match the chart lines.
+    function renderUsersOverview(kpisUsers, participants) {
         const rows = [
-            { label: 'Total Users',  value: kpisUsers[0].value, color: userColor('total')   },
-            { label: 'New Users',    value: kpisUsers[1].value, color: userColor('newUser')  },
-            { label: 'Active Users', value: kpisUsers[2].value, color: userColor('active')   },
-            { label: 'Idle Users',   value: kpisUsers[3].value, color: userColor('idle')     }
+            { label: 'Total Users', value: kpisUsers[0].value, tone: 'active' },
+            { label: 'New Users', value: kpisUsers[1].value, tone: 'upcoming' },
+            { label: 'Active Users', value: kpisUsers[2].value, tone: 'completed' }
         ];
         renderStatusOverviewInto('#users-overview', rows);
 
+        const c = themeColors();
         const canvas = document.getElementById('chart-users-growth');
         if (canvas) {
             const ctx = canvas.getContext('2d');
-            const line = { tension: 0.4, borderWidth: 2.5, pointRadius: 2, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 };
-
-            // Three very different magnitudes:
-            //   Total (thousands)  → right axis (y1)
-            //   New   (per day)    → left  axis (y)   — drawn on top so it stays visible
-            //   Idle               → hidden axis (y2)
-            const options = baseOptions(c);
-            options.scales.y2 = { display: false, beginAtZero: false, grace: '40%' };
-            options.scales.x.ticks.maxTicksLimit = 8;
-            options.scales.y.ticks.display = false;
-            options.scales.y.grid.display = false;
-            options.scales.y1 = {
-                display: false,
-                position: 'right',
-                beginAtZero: false,
-                grid: { display: false },
-                border: { display: false }
-            };
-            options.plugins.tooltip.callbacks = {
-                label: item => ` ${item.dataset.label}: ${num(item.parsed.y)}`
-            };
-
-            const colTotal  = userColor('total');
-            const colNew    = userColor('newUser');
-            const colActive = userColor('active');
-            const colIdle   = userColor('idle');
-
             draw('usersGrowth', 'chart-users-growth', {
                 type: 'line',
                 data: {
                     labels: participants.labels,
                     datasets: [
-                        // "New Users" — left axis (y), blue fill, drawn on top.
-                        { ...line, label: 'New Users',    data: participants.newUsers,    yAxisID: 'y',  borderColor: colNew,    backgroundColor: fill(ctx, colNew),    fill: true,  order: 1 },
-                        // "Active Users" — left axis (y), green line, no fill so it stays readable.
-                        { ...line, label: 'Active Users', data: participants.activeUsers, yAxisID: 'y',  borderColor: colActive, backgroundColor: 'transparent',         fill: false, order: 2, pointRadius: 0 },
-                        // "Total Users" — right axis (y1), orange fill, drawn behind.
-                        { ...line, label: 'Total Users',  data: participants.totalUsers,  yAxisID: 'y1', borderColor: colTotal,  backgroundColor: fill(ctx, colTotal),  fill: true,  order: 4, pointRadius: 0 },
-                        // "Idle Users" — hidden axis (y2), grey dashed, no fill.
-                        { ...line, label: 'Idle Users',   data: participants.idleUsers,   yAxisID: 'y2', borderColor: colIdle,   backgroundColor: 'transparent', borderDash: [3, 3], fill: false, order: 3, pointRadius: 0 }
+                        { label: 'Total participants', data: participants.totalParticipants, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                        { label: 'New participants', data: participants.newParticipants, borderColor: c.series[2], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                     ]
                 },
-                options
+                options: baseOptions(c)
             });
         }
-        renderStatusOverviewInto('#users-breakdown', roles);
     }
 
     function renderOrganizations(rows) {
@@ -521,13 +434,10 @@ import { toast as showToast } from '../../utils/toast'
     function renderPendingActions(rows) {
         const el = $('#pending-actions');
         if (!el) return;
-        el.innerHTML = rows.map((row, i) => {
-            const displayCount = row.count < 10 ? '0' + row.count : num(row.count);
-            return `
+        el.innerHTML = rows.map((row, i) => `
             <article class="pending-action-card row-animated" style="--stagger-idx:${i}">
                 <div class="pending-action-card__top">
                     <span class="pending-action-card__icon">${icon(row.icon)}</span>
-                    <p class="pending-action-card__count">${displayCount}</p>
                 </div>
                 <div class="pending-action-card__body">
                     <p class="pending-action-card__label">${esc(row.label)}</p>
@@ -536,8 +446,7 @@ import { toast as showToast } from '../../utils/toast'
                 <div class="pending-action-card__foot">
                     <a class="pending-action-card__link" href="${row.href}">Review ${icon('arrow_forward')}</a>
                 </div>
-            </article>`;
-        }).join('');
+            </article>`).join('');
     }
 
     function renderPerformanceSummary(kpis) {
@@ -564,17 +473,17 @@ import { toast as showToast } from '../../utils/toast'
         if (!el) return;
         el.innerHTML = rows.map(row => `
             <div class="status-row">
-                <span class="status-row__left"><span class="status-row__dot${row.tone ? ` dot--${row.tone}` : ''}"${row.color ? ` style="background:${row.color}"` : ''}></span>${esc(row.label)}</span>
+                <span class="status-row__left"><span class="status-row__dot dot--${row.tone}"></span>${esc(row.label)}</span>
                 <span class="status-row__value">${num(row.value)}</span>
             </div>`).join('');
     }
 
-    // "Competitions status" (Management tab): org event statuses and colours.
     function renderStatusOverview(rows) {
-        renderStatusOverviewInto('#status-overview', rows.map(row => {
-            const s = eventStatus(row.status);
-            return { label: s.label, value: row.value, color: s.color };
-        }));
+        $('#status-overview').innerHTML = rows.map(row => `
+            <div class="status-row">
+                <span class="status-row__left"><span class="status-row__dot dot--${row.tone}"></span>${esc(row.label)}</span>
+                <span class="status-row__value">${num(row.value)}</span>
+            </div>`).join('');
     }
 
     function renderTopCompetitions(rows) {
@@ -585,7 +494,7 @@ import { toast as showToast } from '../../utils/toast'
                 <span class="rank-row__index">${String(i + 1).padStart(2, '0')}</span>
                 <div>
                     <p class="rank-row__name">${esc(row.name)}</p>
-                    <p class="rank-row__meta">${esc(row.category)} &middot; ${statusBadge(eventStatus(row.status))}</p>
+                    <p class="rank-row__meta">${esc(row.category)} &middot; <span class="badge badge--${row.status}">${row.status}</span></p>
                     <div class="meter"><span style="width:${pct}%"></span></div>
                 </div>
                 <div>
@@ -609,7 +518,7 @@ import { toast as showToast } from '../../utils/toast'
                     <p class="rank-row__name">${esc(row.name)}</p>
                     <p class="rank-row__meta">${row.time} &middot; ${esc(row.location)} &middot; ${num(row.registered)}/${num(row.capacity)} registered</p>
                 </div>
-                ${statusBadge(eventStatus(row.status))}
+                <span class="badge badge--${row.status}">${row.status}</span>
                 <a class="btn-secondary" style="padding:.45rem .9rem" href="/admin/event-review-details">View</a>
             </div>`;
         }).join('');
@@ -646,7 +555,7 @@ import { toast as showToast } from '../../utils/toast'
                     <p class="rank-row__meta">${esc(row.type)}</p>
                 </td>
                 <td class="mono">${new Date(row.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${new Date(row.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td>
-                <td>${statusBadge(appStatus(row.status))}</td>
+                <td><span class="badge badge--${row.status}" data-status>${row.status}</span></td>
                 <td>
                     <div class="row-actions">
                         <button type="button" data-act="view" title="View registration" aria-label="View registration ${row.id}">${icon('visibility')}</button>
@@ -723,9 +632,8 @@ import { toast as showToast } from '../../utils/toast'
 
         try {
             await (getApi() || window.EventifyAdminAPI).updateRegistration(id, status);
-            const s = appStatus(status);
-            badge.className = `badge ${s.badge}`;
-            badge.textContent = s.label;
+            badge.className = `badge badge--${status}`;
+            badge.textContent = status;
             row.querySelector('[data-act="approve"]').disabled = status === 'approved';
             row.querySelector('[data-act="reject"]').disabled = status === 'rejected';
             toast(`${id} ${status}`, status === 'approved' ? 'success' : 'error');
@@ -747,20 +655,12 @@ import { toast as showToast } from '../../utils/toast'
             state.data = data;
             renderStats(data.kpis);
             renderCharts(data);
-            renderStatusOverview(data.statusOverview);
+            if ($('#status-overview')) renderStatusOverview(data.statusOverview);
             renderTopCompetitions(data.topCompetitions);
-            renderUpcomingEvents(data.upcomingEvents);
-            renderActivity(data.recentActivity);
-            renderRegistrations(data.recentRegistrations);
             renderPendingActions(data.pendingActions);
-            renderEventsOverview(data.events);
-            renderRegistrationOverview(data.registrationOverview, data.registrationsChart);
             renderFunnel(data.funnel);
-            renderUsersOverview(data.kpis.users, data.participants, data.roleDistribution);
+            renderUsersOverview(data.kpis.users, data.participants);
             renderOrganizations(data.topOrganizations);
-            renderAIMatching(data.aiMatching);
-            renderInsights(data.insights);
-            renderPerformanceSummary(data.kpis);
             await loadPlatformGrowth(state.growthPeriod);
             $('#dash-updated').textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
         } catch (error) {

@@ -8,33 +8,29 @@ import { loadAllOpportunities } from '../../pages/org/org-opportunities-data.js'
 
 // Sample registrant pool (the frontend runs without a backend) — cycled to match
 // the event's real applicant count from the shared org data layer.
-const NAME_POOL = [
-    { name: 'Ahmad Khalil', email: 'ahmad.k@example.com' },
-    { name: 'Sara Haddad', email: 'sara.h@example.com' },
-    { name: 'Khaled Nasser', email: 'khaled.n@example.com' },
-    { name: 'Lina Omar', email: 'lina.o@example.com' },
-    { name: 'Yousef Saleh', email: 'yousef.s@example.com' },
-    { name: 'Mariam Al-Fayed', email: 'mariam.f@example.com' },
-    { name: 'Omar Rashid', email: 'omar.r@example.com' },
-    { name: 'Dina Haydar', email: 'dina.h@example.com' },
-    { name: 'Tariq Younes', email: 'tariq.y@example.com' },
-    { name: 'Rania Zein', email: 'rania.z@example.com' },
+// Sample registrant pool featuring both individual and team registrations
+const REGISTRANT_POOL = [
+    { type: 'individual', name: 'Ahmad Khalil', email: 'ahmad.k@example.com', membersCount: 1 },
+    { type: 'team', name: 'Code Crafters', email: 'team.crafters@example.com', leader: 'Sara Haddad', membersCount: 4, membersText: 'Sara Haddad (Lead), Zaid N., Lina O., Omar R.' },
+    { type: 'individual', name: 'Khaled Nasser', email: 'khaled.n@example.com', membersCount: 1 },
+    { type: 'team', name: 'Cyber Guardians', email: 'cyber.guardians@example.com', leader: 'Yousef Saleh', membersCount: 3, membersText: 'Yousef Saleh (Lead), Mariam F., Tariq Y.' },
+    { type: 'individual', name: 'Dina Haydar', email: 'dina.h@example.com', membersCount: 1 },
+    { type: 'team', name: 'AI Pioneers', email: 'ai.pioneers@example.com', leader: 'Rania Zein', membersCount: 4, membersText: 'Rania Zein (Lead), Hamza T., Nour K., Fadi S.' },
+    { type: 'individual', name: 'Mariam Al-Fayed', email: 'mariam.f@example.com', membersCount: 1 },
+    { type: 'team', name: 'RoboTech Amman', email: 'robotech@example.com', leader: 'Tariq Younes', membersCount: 5, membersText: 'Tariq Y. (Lead), Anas M., Huda B., Karim S., Reem L.' },
 ]
 const STATUS_CYCLE = ['confirmed', 'confirmed', 'pending', 'confirmed', 'rejected']
 const FIRST_REGISTERED_AT = Date.parse('2026-10-02T10:15:00Z')
 const DAY_MS = 86400000
 
-// Builds this event's registrant list from its real applicant count (org-opportunities-data.js),
-// instead of showing the exact same fixed 5 rows for every event regardless of which one was opened.
 function buildRegistrationsForEvent(eventId) {
     const opp = eventId ? loadAllOpportunities().find((o) => o.id === eventId) : null
-    // opp found -> trust its real count even when it's 0; opp not found -> fall back to the mock pool size
-    const count = opp ? Math.max(0, Number(opp.applicants ?? opp.applicantsCount ?? 0)) : NAME_POOL.length
+    const count = opp ? Math.max(0, Number(opp.applicants ?? opp.applicantsCount ?? 0)) : REGISTRANT_POOL.length
     return Array.from({ length: count }, (_, i) => ({
         id: i + 1,
         status: STATUS_CYCLE[i % STATUS_CYCLE.length],
         registered_at: new Date(FIRST_REGISTERED_AT + i * DAY_MS).toISOString(),
-        user: NAME_POOL[i % NAME_POOL.length],
+        user: REGISTRANT_POOL[i % REGISTRANT_POOL.length],
     }))
 }
 
@@ -173,32 +169,59 @@ export default function EventRegistrationsSection({ eventId }) {
                             <table className="w-full text-label-md">
                                 <thead>
                                     <tr className="border-b border-outline-variant/40 text-on-surface-variant">
-                                        <th className={thClass}>{t('Name', 'الاسم')}</th>
-                                        <th className={thClass}>{t('Email', 'البريد الإلكتروني')}</th>
+                                        <th className={thClass}>{t('Name / Team', 'الاسم / الفريق')}</th>
+                                        <th className={thClass}>{t('Type', 'نوع التسجيل')}</th>
+                                        <th className={thClass}>{t('Contact Email', 'البريد الإلكتروني')}</th>
                                         <th className={thClass}>{t('Status', 'الحالة')}</th>
                                         <th className={thClass}>{t('Registered', 'تاريخ التسجيل')}</th>
                                     </tr>
                                 </thead>
                                 {/* key={filter} remounts the rows so each filter change fades them in again */}
                                 <tbody key={filter}>
-                                    {visible.map((r, index) => (
-                                        <tr
-                                            key={r.id}
-                                            className="adm-row-in border-b border-outline-variant/20"
-                                            style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}
-                                        >
-                                            <td className="py-3 pe-4 font-semibold">{r.user?.name ?? '—'}</td>
-                                            <td className="py-3 pe-4 text-on-surface-variant">{r.user?.email ?? '—'}</td>
-                                            <td className="py-3 pe-4">
-                                                <span className={`badge ${STATUS_BADGE[r.status] ?? ''}`}>{statusLabel(r.status)}</span>
-                                            </td>
-                                            <td className="py-3 pe-4 text-on-surface-variant">
-                                                {r.registered_at
-                                                    ? new Date(r.registered_at).toLocaleDateString(ar ? 'ar' : 'en')
-                                                    : '—'}
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {visible.map((r, index) => {
+                                        const isTeam = r.user?.type === 'team'
+                                        return (
+                                            <tr
+                                                key={r.id}
+                                                className="adm-row-in border-b border-outline-variant/20 hover:bg-surface-container-low/40 transition-colors"
+                                                style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}
+                                            >
+                                                <td className="py-3 pe-4 font-semibold">
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="material-symbols-outlined text-primary text-[18px]">
+                                                            {isTeam ? 'groups' : 'person'}
+                                                        </span>
+                                                        <div>
+                                                            <p className="font-semibold">{r.user?.name ?? '—'}</p>
+                                                            {isTeam && (
+                                                                <p className="text-xs text-on-surface-variant font-normal">
+                                                                    {ar ? `القائد: ${r.user?.leader} (${r.user?.membersCount} أعضاء)` : `Lead: ${r.user?.leader} (${r.user?.membersCount} members)`}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td className="py-3 pe-4">
+                                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                                        isTeam
+                                                            ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300'
+                                                            : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
+                                                    }`}>
+                                                        {isTeam ? (ar ? 'تسجيل فريق' : 'Team') : (ar ? 'تسجيل فردي' : 'Individual')}
+                                                    </span>
+                                                </td>
+                                                <td className="py-3 pe-4 text-on-surface-variant">{r.user?.email ?? '—'}</td>
+                                                <td className="py-3 pe-4">
+                                                    <span className={`badge ${STATUS_BADGE[r.status] ?? ''}`}>{statusLabel(r.status)}</span>
+                                                </td>
+                                                <td className="py-3 pe-4 text-on-surface-variant">
+                                                    {r.registered_at
+                                                        ? new Date(r.registered_at).toLocaleDateString(ar ? 'ar' : 'en')
+                                                        : '—'}
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
                                 </tbody>
                             </table>
                         </div>

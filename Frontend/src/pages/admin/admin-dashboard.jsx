@@ -87,9 +87,6 @@ export default function AdminDashboard() {
                         <button type="button" role="tab" data-tab="analytics" aria-pressed="false">
                             Analytics
                         </button>
-                        <button type="button" role="tab" data-tab="management" aria-pressed="false">
-                            Daily Management
-                        </button>
                     </div>
                     <div data-tab-panel="overview">
                     {/* 0. PENDING ACTIONS */}
@@ -157,7 +154,7 @@ export default function AdminDashboard() {
                                 <div className="panel__head">
                                     <div>
                                         <h3>Competitions over time</h3>
-                                        <p>Created, live and ended</p>
+                                        <p>Created, active and completed</p>
                                     </div>
                                 </div>
                                 <div className="chart-shell">
@@ -185,43 +182,7 @@ export default function AdminDashboard() {
                             </article>
                         </div>
                     </section>
-                    <section className="dash-section">
-                        <div className="chart-grid chart-grid--split">
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Events Overview</h3>
-                                        <p>Live, upcoming, pending approval, ended and rejected</p>
-                                    </div>
-                                </div>
-                                <div id="events-overview" style={{ marginBottom: 14 }} />
-                                <div className="chart-shell chart-shell--sm">
-                                    <canvas
-                                        id="chart-events-overview"
-                                        role="img"
-                                        aria-label="Events by status"
-                                    />
-                                </div>
-                            </article>
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Registration Overview</h3>
-                                        <p>Is registration volume trending up or down?</p>
-                                    </div>
-                                </div>
-                                <div id="registration-overview" style={{ marginBottom: 14 }} />
-                                <div className="chart-shell chart-shell--sm">
-                                    <canvas
-                                        id="chart-registration-overview"
-                                        role="img"
-                                        aria-label="Registration trend"
-                                    />
-                                </div>
-                            </article>
-                        </div>
-                    </section>
-                    {/* 4. PARTICIPATION / AI INSIGHTS */}
+                    {/* 4. PARTICIPATION FUNNEL & TOP COMPETITIONS (Side by Side) */}
                     <section className="dash-section">
                         <div className="chart-grid chart-grid--half">
                             <article className="panel">
@@ -232,38 +193,6 @@ export default function AdminDashboard() {
                                     </div>
                                 </div>
                                 <div id="funnel" />
-                            </article>
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>AI Matching Overview</h3>
-                                        <p>
-                                            How well AI matching is connecting participants to
-                                            opportunities
-                                        </p>
-                                    </div>
-                                </div>
-                                <div id="ai-matching" />
-                            </article>
-                        </div>
-                    </section>
-                    {/* 5. OPERATIONAL INFORMATION */}
-                    <section className="dash-section">
-                        <div className="chart-grid chart-grid--half">
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Upcoming events</h3>
-                                    </div>
-                                    <Link
-                                        className="btn-secondary"
-                                        style={{ padding: ".4rem .8rem" }}
-                                        to="/admin/events"
-                                    >
-                                        All events
-                                    </Link>
-                                </div>
-                                <div id="upcoming-events" />
                             </article>
                             <article className="panel">
                                 <div className="panel__head">
@@ -299,7 +228,6 @@ export default function AdminDashboard() {
                                         aria-label="User growth"
                                     />
                                 </div>
-                                <div id="users-breakdown" style={{ marginTop: 14 }} />
                             </article>
                             <article className="panel panel--flush">
                                 <div className="panel__head" style={{ padding: "20px 20px 0" }}>
@@ -330,134 +258,6 @@ export default function AdminDashboard() {
                                         <tbody id="top-organizations" />
                                     </table>
                                 </div>
-                            </article>
-                        </div>
-                    </section>
-                    </div>
-                    <div data-tab-panel="management" hidden="">
-                    <section className="dash-section">
-                        <div className="dash-section__head">
-                            <div>
-                                <h2>Registrations to review</h2>
-                                <p>Approve or reject the latest participant registrations.</p>
-                            </div>
-                            <Link
-                                className="btn-secondary"
-                                style={{ padding: ".5rem 1rem" }}
-                                to="/admin/users"
-                            >
-                                Open all
-                            </Link>
-                        </div>
-                        <article className="panel panel--flush">
-                            <div className="table-scroll">
-                                <table className="dash-table">
-                                    <caption className="sr-only">
-                                        Latest participant registrations
-                                    </caption>
-                                    <thead>
-                                        <tr>
-                                            <th scope="col">Participant</th>
-                                            <th scope="col">Competition / Event</th>
-                                            <th scope="col">Registered</th>
-                                            <th scope="col">Status</th>
-                                            <th scope="col" style={{ textAlign: "right" }}>
-                                                Actions
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="registrations-body" />
-                                </table>
-                            </div>
-                        </article>
-                    </section>
-                    {/* 6. INSIGHTS & PERFORMANCE */}
-                    <section className="dash-section">
-                        <div className="chart-grid chart-grid--half">
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Platform Insights</h3>
-                                        <p>What the numbers are saying this period</p>
-                                    </div>
-                                </div>
-                                <div id="insights" />
-                            </article>
-                            <article className="panel panel--flush">
-                                <div className="panel__head" style={{ padding: "20px 20px 0" }}>
-                                    <div>
-                                        <h3>Platform Performance</h3>
-                                        <p>Headline metrics vs. the previous period</p>
-                                    </div>
-                                </div>
-                                <div className="table-scroll">
-                                    <table className="dash-table">
-                                        <caption className="sr-only">
-                                            Platform performance summary
-                                        </caption>
-                                        <thead>
-                                            <tr>
-                                                <th scope="col">Metric</th>
-                                                <th scope="col">Current</th>
-                                                <th scope="col">Previous</th>
-                                                <th scope="col">Change</th>
-                                                <th scope="col">Trend</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="performance-summary" />
-                                    </table>
-                                </div>
-                            </article>
-                        </div>
-                    </section>
-                    {/* 7. RECENT ACTIVITY & QUICK ACTIONS */}
-                    <section className="dash-section">
-                        <div className="chart-grid chart-grid--half">
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Recent activity</h3>
-                                    </div>
-                                    <Link
-                                        className="btn-secondary"
-                                        style={{ padding: ".4rem .8rem" }}
-                                        to="/admin/audit-log"
-                                    >
-                                        View full audit log
-                                    </Link>
-                                </div>
-                                <div id="recent-activity" />
-                            </article>
-                            <article className="panel">
-                                <div className="panel__head">
-                                    <div>
-                                        <h3>Quick actions</h3>
-                                    </div>
-                                </div>
-                                <div
-                                    className="quick-grid"
-                                    style={{ gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}
-                                >
-                                    <Link className="quick-action" to="/admin/events">
-                                        <span className="material-symbols-outlined">add_circle</span>
-                                        Create competition
-                                    </Link>
-                                    <Link className="quick-action" to="/admin/events">
-                                        <span className="material-symbols-outlined">edit_calendar</span>
-                                        Create event
-                                    </Link>
-                                    <Link className="quick-action" to="/admin/users">
-                                        <span className="material-symbols-outlined">how_to_reg</span>
-                                        Registrations
-                                    </Link>
-                                </div>
-                                <p
-                                    className="rank-row__meta"
-                                    style={{ marginTop: 20, marginBottom: 4 }}
-                                >
-                                    Competitions status
-                                </p>
-                                <div id="status-overview" />
                             </article>
                         </div>
                     </section>

@@ -4,7 +4,7 @@
    for both freshly-created reports and re-opened ones.
    Swap this file for a real API later — every function keeps its return shape. */
 (function () {
-    const TYPES = ['Users', 'Events', 'Registration', 'Organizations', 'AI Matching', 'Platform Performance'];
+    const TYPES = ['Users', 'Events', 'Registration', 'Organizations', 'Platform Performance'];
     const STATUSES = ['Completed', 'In Progress', 'Failed', 'Scheduled'];
     const FORMATS = ['PDF', 'Excel', 'CSV'];
     const CREATORS = ['Platform Admin', 'Admin Reviewer'];
@@ -19,12 +19,11 @@
     function makeReports() {
         const rand = seeded(42);
         const titles = {
-            Users: ['Monthly Users Report', 'New Signups Overview', 'User Verification Report', 'Active Users Snapshot'],
+            Users: ['Monthly Users Report', 'New Signups Overview', 'User Demographics Report', 'Active Users Snapshot'],
             Events: ['Events Performance Report', 'Competitions Summary', 'Upcoming Events Report', 'Events by Category'],
             Registration: ['Registrations Overview', 'Weekly Registration Report', 'Registration Funnel Report'],
             Organizations: ['Organizations Activity Report', 'Verified Organizations Report', 'Top Organizations Report'],
-            'AI Matching': ['AI Matching Usage Report', 'Match Quality Report'],
-            'Platform Performance': ['Platform Performance Report', 'System Health Report']
+            'Platform Performance': ['Platform Performance Report', 'System Health & Latency Report', 'Uptime & Resource Audit']
         };
 
         const rows = [];
@@ -75,23 +74,14 @@
                     summary: [
                         { label: 'Total Users', value: '8,420' },
                         { label: 'New This Period', value: '412' },
-                        { label: 'Active Users', value: '5,180' },
-                        { label: 'Verified', value: '3,960' }
+                        { label: 'Active Users', value: '5,180' }
                     ],
                     chart: {
                         type: 'line',
                         labels: ['W1', 'W2', 'W3', 'W4'],
                         datasets: [{ label: 'New users', data: [86, 104, 98, 124] }]
                     },
-                    table: {
-                        headers: ['University', 'Signups', 'Verified'],
-                        rows: [
-                            ['University of Jordan', 152, 121],
-                            ['Princess Sumaya Univ.', 96, 80],
-                            ['German Jordanian Univ.', 74, 58],
-                            ['Al-Hussein Tech Univ.', 61, 47]
-                        ]
-                    }
+                    table: null
                 };
             case 'Events':
                 return {
@@ -108,11 +98,11 @@
                         datasets: [{ data: [112, 96, 84, 56] }]
                     },
                     table: {
-                        headers: ['Event', 'Category', 'Applicants', 'Rating'],
+                        headers: ['Event', 'Category', 'Applicants'],
                         rows: [
-                            ['AI Innovation Challenge', 'Artificial Intelligence', 1240, 4.9],
-                            ['Regional Programming Challenge', 'Programming', 980, 4.7],
-                            ['Product Design Sprint', 'Design', 438, 4.8]
+                            ['AI Innovation Challenge', 'Artificial Intelligence', 1240],
+                            ['Regional Programming Challenge', 'Programming', 980],
+                            ['Product Design Sprint', 'Design', 438]
                         ]
                     }
                 };
@@ -120,20 +110,20 @@
                 return {
                     summary: [
                         { label: 'Total Registrations', value: '24,310' },
-                        { label: 'Approved', value: '21,460' },
+                        { label: 'Accepted', value: '21,460' },
                         { label: 'Pending', value: '892' },
                         { label: 'Rejected', value: '1,958' }
                     ],
                     chart: {
                         type: 'bar',
-                        labels: ['Approved', 'Pending', 'Rejected'],
+                        labels: ['Accepted', 'Pending', 'Rejected'],
                         datasets: [{ label: 'Registrations', data: [21460, 892, 1958] }]
                     },
                     table: {
                         headers: ['Target', 'Type', 'Status', 'Date'],
                         rows: [
                             ['AI Innovation Challenge', 'Competition', 'Pending', '2026-09-04'],
-                            ['EVENTIFY Demo Day', 'Event', 'Approved', '2026-09-04'],
+                            ['EVENTIFY Demo Day', 'Event', 'Accepted', '2026-09-04'],
                             ['Cyber Sentinel CTF', 'Competition', 'Rejected', '2026-09-03']
                         ]
                     }
@@ -152,43 +142,21 @@
                         datasets: [{ label: 'Opportunities published', data: [5, 3, 1] }]
                     },
                     table: {
-                        headers: ['Organization', 'Type', 'Verified', 'Applicants Reached'],
+                        headers: ['Organization', 'Type', 'Verified', 'Events'],
                         rows: [
-                            ['TechGenius Labs', 'Company', 'Yes', 1900],
-                            ['DevCommunity Hub', 'Company', 'Yes', 1210],
-                            ['DesignHub Amman', 'Student Club', 'No', 438]
-                        ]
-                    }
-                };
-            case 'AI Matching':
-                return {
-                    summary: [
-                        { label: 'Match Usage', value: '91%' },
-                        { label: 'Avg Match Score', value: '84%' },
-                        { label: 'Applications Matched', value: '1,168' },
-                        { label: 'Top Skill', value: 'Python' }
-                    ],
-                    chart: {
-                        type: 'doughnut',
-                        labels: ['High match (80%+)', 'Medium match', 'Low match'],
-                        datasets: [{ data: [58, 31, 11] }]
-                    },
-                    table: {
-                        headers: ['Skill', 'Applications', 'Match Rate'],
-                        rows: [
-                            ['Python', 412, '89%'],
-                            ['React', 298, '82%'],
-                            ['Machine Learning', 264, '86%']
+                            ['TechGenius Labs', 'Company', 'Yes', 12],
+                            ['DevCommunity Hub', 'Company', 'Yes', 8],
+                            ['DesignHub Amman', 'Student Club', 'No', 4]
                         ]
                     }
                 };
             default: // Platform Performance
                 return {
                     summary: [
-                        { label: 'Uptime', value: '99.95%' },
-                        { label: 'Avg Response', value: '212ms' },
-                        { label: 'Active Sessions', value: '1,340' },
-                        { label: 'Error Rate', value: '0.08%' }
+                        { label: 'Uptime (Availability)', value: '99.95%' },
+                        { label: 'Avg Latency (Response)', value: '212ms' },
+                        { label: 'Active Concurrent Sessions', value: '1,340' },
+                        { label: 'System Error Rate', value: '0.08%' }
                     ],
                     chart: {
                         type: 'line',
@@ -196,11 +164,11 @@
                         datasets: [{ label: 'Avg response (ms)', data: [198, 205, 232, 212] }]
                     },
                     table: {
-                        headers: ['Service', 'Status', 'Uptime'],
+                        headers: ['Service Component', 'Health Status', 'Uptime SLA'],
                         rows: [
-                            ['API Gateway', 'Healthy', '99.98%'],
-                            ['Search Index', 'Healthy', '99.91%'],
-                            ['Notifications', 'Degraded', '98.60%']
+                            ['Core REST API Gateway', 'Healthy (Operational)', '99.98%'],
+                            ['Search & Filtering Index', 'Healthy (Operational)', '99.91%'],
+                            ['Notification & Socket Service', 'Healthy (Operational)', '99.85%']
                         ]
                     }
                 };
