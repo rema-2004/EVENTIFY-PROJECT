@@ -5,6 +5,7 @@ const BOTTOM_LINKS = [
     { to: '/app', icon: 'home', label: 'appNav.home' },
     { to: '/app/explore', icon: 'emoji_events', label: 'appNav.explore' },
     { to: '/app/posts', icon: 'campaign', label: 'appNav.posts' },
+    { to: '/app/rafeeq', icon: 'smart_toy', label: 'appNav.rafeeq' },
     { to: '/app/profile', icon: 'person', label: 'appNav.profile' },
 ]
 
