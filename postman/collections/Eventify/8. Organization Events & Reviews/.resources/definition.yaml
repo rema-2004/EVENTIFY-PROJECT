@@ -1,0 +1,9 @@
+$kind: collection
+description: Manage organization events and review student applicants & teams. Uses {{org_token}}, {{event_slug}}, {{competition_slug}}, {{registration_id}}, and {{team_id}}.
+auth:
+  - id: 58da0b58-bfa5-4363-a6e6-d8e7264e4386
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{org_token}}"
+order: 8000

@@ -4,8 +4,9 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { teamSizeOptions } from './team-limits'
-import { readSessionJSON } from '../../utils/storage'
+import { TEAM_LIMITS } from './team-limits'
+import { teamService } from '../../services/user/teamService.js'
+import { readSelected, toastApiError } from './studentApi.js'
 
 const QUICK_SKILL_SUGGESTIONS = ['React', 'Python', 'Tailwind', 'AI / LLMs', 'UI/UX Design', 'Node.js', 'PyTorch']
 
@@ -14,7 +15,14 @@ export default function CreateTeam() {
     const ar = language === 'ar'
     const navigate = useNavigate()
     const { state } = useLocation()
-    const comp = state?.competition || readSessionJSON('eventify_selected_competition', {})
+    const comp = state?.competition || readSelected() || {}
+
+    // Team size limits set by the organizer for this competition (API: min/max_team_size).
+    // The API accepts 2..20 members per team.
+    const sizeMin = Math.max(2, Number(comp.minTeamSize) || TEAM_LIMITS.min)
+    const sizeMax = Math.min(20, Math.max(sizeMin, Number(comp.maxTeamSize) || TEAM_LIMITS.max))
+    const teamSizeOptions = () => Array.from({ length: sizeMax - sizeMin + 1 }, (_, i) => sizeMin + i)
+    const [submitting, setSubmitting] = useState(false)
 
     // Team formation mode: 'ready' (جاهز ومكتمل) vs 'recruiting' (ناقص العدد ويبحث عن أعضاء)
     const [teamMode, setTeamMode] = useState('ready')
@@ -24,7 +32,7 @@ export default function CreateTeam() {
     const [teamDesc, setTeamDesc] = useState('')
 
     // Member capacity & explore visibility
-    const [maxMembers, setMaxMembers] = useState(4)
+    const [maxMembers, setMaxMembers] = useState(() => Math.min(sizeMax, Math.max(sizeMin, 4)))
     const [visible, setVisible] = useState(false)
 
     // Existing / Invited members (email or username)
@@ -33,7 +41,7 @@ export default function CreateTeam() {
     const [memberError, setMemberError] = useState('')
 
     // Required skills (for recruiting mode)
-    const [skills, setSkills] = useState(['React', 'Tailwind', 'AI / LLMs'])
+    const [skills, setSkills] = useState([])
     const [skillInput, setSkillInput] = useState('')
 
     // Switch modes and set default sensible states
@@ -100,19 +108,37 @@ export default function CreateTeam() {
 
     const removeSkill = (s) => setSkills((prev) => prev.filter((x) => x !== s))
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault()
-        navigate('/app/registration-success', {
-            state: {
-                type: 'create',
-                team: teamName.trim(),
-                mode: teamMode,
-                members: invitedMembers,
-                maxMembers,
-                visible,
-                competition: comp,
-            },
-        })
+        if (submitting || !comp.slug) return
+        setSubmitting(true)
+        try {
+            // Creates the team, the leader membership and the leader's (pending) registration.
+            const res = await teamService.create(comp.slug, {
+                name: teamName.trim(),
+                description: teamDesc.trim() || null,
+                max_members: maxMembers,
+                is_recruiting: visible,
+                skills,
+            })
+            navigate('/app/registration-success', {
+                state: {
+                    type: 'create',
+                    team: res.data?.name || teamName.trim(),
+                    teamId: res.data?.id,
+                    mode: teamMode,
+                    members: invitedMembers,
+                    maxMembers,
+                    visible,
+                    competition: comp,
+                    registration: { status: 'pending' },
+                },
+            })
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setSubmitting(false)
+        }
     }
 
     // Current members: 1 (leader) + invited
@@ -621,6 +647,7 @@ export default function CreateTeam() {
                                     className="px-9 py-3.5 rounded-full font-bold text-sm text-white shadow-xl shadow-[#FF4D2E]/25 hover:shadow-2xl hover:shadow-[#FF4D2E]/40 active:scale-95 transition-all flex items-center gap-2 group"
                                     style={{ backgroundColor: '#FF4D2E' }}
                                     type="submit"
+                                    disabled={submitting}
                                 >
                                     <span>
                                         {teamMode === 'ready'

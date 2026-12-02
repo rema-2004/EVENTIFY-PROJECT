@@ -1,0 +1,7 @@
+$kind: http-request
+description: Retrieve paginated security & activity audit logs.
+url: "{{base_url}}/admin/audit-logs"
+method: GET
+headers:
+  Accept: application/json
+order: 15000

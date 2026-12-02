@@ -1,66 +1,108 @@
 import AppPageHead from '../../components/app/AppPageHead'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { clearSession } from '../../services/api.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import '../../styles/org/sidebar.css'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
+import { OrgNotifMenu, OrgProfileMenu } from '../../components/org/OrgTopbarMenus'
+import ReasonDialog from '../../components/org/ReasonDialog'
+import ApplicantProfileDialog from '../../components/org/ApplicantProfileDialog'
+
 import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-applicants.css'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import { useLanguage } from '../../hooks/useLanguage'
-import { getDisplayName, loadAllOpportunities } from './org-opportunities-data.js'
+import { fetchAllOrgEvents, fetchApplicantCounts, eventToOpportunity } from './org-events-api.js'
+import { applicantService } from '../../services/organization/applicantService.js'
+import { teamService } from '../../services/organization/teamService.js'
+import { eventService } from '../../services/organization/eventService.js'
+import { toast } from '../../utils/toast.js'
 
-// الفرص المنشورة فقط (قادم / مباشر / منتهي) لها متقدمون؛ المعلقة والمرفوضة غير ظاهرة للطلاب.
-// استبعاد بدل تعداد صريح، حتى يبقى متوافقاً مع toAdminStatus بـadmin-events.jsx ومع أي حالة معتمدة
-// جديدة (مثل الاسم القديم 'Active') بدون الحاجة لتحديث قائمة ثانية بكل مكان.
-function loadPublishedEvents() {
-    return loadAllOpportunities()
-        .filter(o => o.status !== 'pending' && o.status !== 'rejected')
-        .map(o => ({ id: o.id, opp: o, all: Number(o.applicants) || 0 }))
-}
+// الفرص المنشورة فقط (قادم / مباشر / منتهي) لها متقدمون؛ المسودات والمعلقة والمرفوضة غير ظاهرة للطلاب.
+const UNPUBLISHED = ['draft', 'pending', 'rejected']
 
-const APPLICANTS = [
-    { id: 'app-1',  name: 'Alex Rivera',      headline: '3 yrs experience · Computer Vision', avatar: 'A', match: 94, matchTier: 'strong',   skills: ['Python', 'PyTorch', 'React'] },
-    { id: 'app-2',  name: 'Nadia Farouk',     headline: 'Final-year CS student',               avatar: 'N', match: 88, matchTier: 'strong',   skills: ['Python', 'ML'] },
-    { id: 'app-3',  name: 'Marcus Lee',        headline: 'Product Designer',                    avatar: 'M', match: 76, matchTier: 'moderate', skills: ['UI/UX', 'Three.js'] },
-    { id: 'app-4',  name: 'Elena Rodriguez',   headline: 'Data Analyst',                        avatar: 'E', match: 81, matchTier: 'strong',   skills: ['Python', 'Data Viz'] },
-    { id: 'app-5',  name: 'Kevin Park',        headline: 'Mobile Developer',                    avatar: 'K', match: 55, matchTier: 'neutral',  skills: ['Flutter'] },
-    { id: 'app-6',  name: 'Sara Ahmed',        headline: 'Backend Engineer · 5 yrs',            avatar: 'S', match: 91, matchTier: 'strong',   skills: ['Node.js', 'PostgreSQL'] },
-    { id: 'app-7',  name: 'Liam Chen',         headline: 'Full-stack Developer',                avatar: 'L', match: 79, matchTier: 'moderate', skills: ['React', 'Django'] },
-    { id: 'app-8',  name: 'Mia Torres',        headline: 'DevOps Engineer',                     avatar: 'M', match: 84, matchTier: 'strong',   skills: ['Docker', 'Kubernetes'] },
-    { id: 'app-9',  name: 'Omar Hassan',       headline: 'AI/ML Researcher',                    avatar: 'O', match: 97, matchTier: 'strong',   skills: ['TensorFlow', 'Python'] },
-    { id: 'app-10', name: 'Priya Nair',        headline: 'UX Researcher',                       avatar: 'P', match: 68, matchTier: 'moderate', skills: ['Figma', 'User Research'] },
-    { id: 'app-11', name: 'James Okafor',      headline: 'Cloud Architect',                     avatar: 'J', match: 86, matchTier: 'strong',   skills: ['AWS', 'Terraform'] },
-    { id: 'app-12', name: 'Yuna Kim',          headline: 'Frontend Developer · 2 yrs',          avatar: 'Y', match: 73, matchTier: 'moderate', skills: ['Vue.js', 'TypeScript'] },
-]
-
-const INITIAL_STATUSES = {
-    'app-1': 'pending',  'app-2': 'pending',  'app-3': 'accepted', 'app-4': 'accepted',
-    'app-5': 'rejected', 'app-6': 'accepted', 'app-7': 'pending',  'app-8': 'accepted',
-    'app-9': 'pending',  'app-10': 'rejected','app-11': 'accepted','app-12': 'pending',
-}
+// API registration status -> the words this page shows ("confirmed" is "accepted").
+const UI_STATUS = { pending: 'pending', confirmed: 'accepted', rejected: 'rejected', cancelled: 'cancelled' }
 
 // Uses the shared .badge classes (they carry the dark-mode colors, unlike inline styles).
-const BADGE_CLASS = { pending: 'badge--pending', accepted: 'badge--approved', rejected: 'badge--rejected' }
+const BADGE_CLASS = { pending: 'badge--pending', accepted: 'badge--approved', rejected: 'badge--rejected', cancelled: 'badge--cancelled', submitted: 'badge--pending', approved: 'badge--approved' }
 
-function StatusBadge({ status }) {
+const TEAM_TABS = [
+    { key: 'submitted', label: 'Submitted', labelAr: 'بانتظار المراجعة' },
+    { key: 'approved', label: 'Approved', labelAr: 'مقبولة' },
+    { key: 'rejected', label: 'Rejected', labelAr: 'مرفوضة' },
+]
+
+const STATUS_LABELS = {
+    pending: { en: 'Pending', ar: 'قيد المراجعة' },
+    submitted: { en: 'Submitted', ar: 'بانتظار المراجعة' },
+    accepted: { en: 'Accepted', ar: 'مقبول' },
+    approved: { en: 'Approved', ar: 'مقبول' },
+    rejected: { en: 'Rejected', ar: 'مرفوض' },
+    cancelled: { en: 'Cancelled', ar: 'ملغى' },
+}
+
+function StatusBadge({ status, isRtl }) {
+    const label = STATUS_LABELS[status]
     return (
         <span className={`badge ${BADGE_CLASS[status] || BADGE_CLASS.pending}`}>
-            {status.charAt(0).toUpperCase() + status.slice(1)}
+            {label ? (isRtl ? label.ar : label.en) : status.charAt(0).toUpperCase() + status.slice(1)}
         </span>
     )
 }
 
-function DecisionCell({ applicant, status, onDecision, locked, isRtl }) {
+function initials(name) {
+    return String(name || '?').trim().charAt(0).toUpperCase() || '?'
+}
+
+// Registration (GET /org/events/{slug}/registrations) -> table row.
+function toApplicant(r) {
+    const u = r.user || {}
+    return {
+        id: r.id,
+        name: u.name || '—',
+        headline: u.headline || u.email || '',
+        avatar: initials(u.name),
+        avatarUrl: u.avatar || null,
+        skills: Array.isArray(u.skills) ? u.skills : [],
+        status: UI_STATUS[r.status] || r.status,
+        rejectionReason: r.rejection_reason,
+        registeredAt: r.registered_at,
+        // The full student profile, shown in the applicant profile window.
+        user: u,
+        // Registered through a team: the organization decides on the whole team
+        // (Teams section), the API refuses a decision on one member (422).
+        teamName: r.team ? (r.team.name || '') : null,
+    }
+}
+
+async function fetchAllRegistrations(slug) {
+    const rows = []
+    let page = 1
+    let last = 1
+    let counts = null
+    do {
+        // Individuals only: team members are reviewed with their team (Teams section).
+        const res = await applicantService.listApplicants(slug, { page, scope: 'individuals' })
+        rows.push(...(res.data || []))
+        counts = res.meta?.counts || counts
+        last = res.meta?.last_page || 1
+        page += 1
+    } while (page <= last)
+    return { rows: rows.map(toApplicant), counts }
+}
+
+function DecisionCell({ applicant, status, onDecision, locked, full, isRtl }) {
     const [exiting, setExiting] = useState(null)
 
     function decide(decision) {
-        if (locked) return
+        // Ignore repeated clicks while the first one is still being sent
+        if (locked || exiting) return
+        if (decision === 'accepted' && full) return
         setExiting(decision)
         setTimeout(() => {
-            onDecision(applicant.id, decision)
+            onDecision(applicant, decision)
             setExiting(null)
         }, 220)
     }
@@ -74,24 +116,38 @@ function DecisionCell({ applicant, status, onDecision, locked, isRtl }) {
         )
     }
 
+    if (status === 'pending' && applicant.teamName !== null) {
+        return (
+            <span className="decision-state">
+                <span className="material-symbols-outlined">groups</span>
+                {isRtl
+                    ? `ضمن فريق ${applicant.teamName} — القرار من قسم الفرق`
+                    : `In team ${applicant.teamName} — decide in Teams`}
+            </span>
+        )
+    }
+
     if (status === 'pending') {
         return (
             <div className="decision-actions">
                 <button
                     type="button"
                     className={`btn-accept${exiting === 'accepted' ? ' btn--exiting' : ''}`}
-                    aria-label={`Accept ${applicant.name}`}
+                    aria-label={`${isRtl ? 'قبول' : 'Accept'} ${applicant.name}`}
+                    title={full ? (isRtl ? 'الفعالية ممتلئة' : 'This event is full') : undefined}
+                    disabled={Boolean(exiting) || full}
                     onClick={() => decide('accepted')}
                 >
-                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check</span> Accept
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check</span> {isRtl ? 'قبول' : 'Accept'}
                 </button>
                 <button
                     type="button"
                     className={`btn-reject${exiting === 'rejected' ? ' btn--exiting' : ''}`}
-                    aria-label={`Reject ${applicant.name}`}
+                    aria-label={`${isRtl ? 'رفض' : 'Reject'} ${applicant.name}`}
+                    disabled={Boolean(exiting)}
                     onClick={() => decide('rejected')}
                 >
-                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span> Reject
+                    <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span> {isRtl ? 'رفض' : 'Reject'}
                 </button>
             </div>
         )
@@ -100,7 +156,7 @@ function DecisionCell({ applicant, status, onDecision, locked, isRtl }) {
     return (
         <span className="decision-state">
             <span className="material-symbols-outlined">{status === 'accepted' ? 'check_circle' : 'cancel'}</span>
-            {status === 'accepted' ? 'Accepted' : 'Rejected'}
+            {status === 'accepted' ? (isRtl ? 'مقبول' : 'Accepted') : status === 'cancelled' ? (isRtl ? 'ملغى' : 'Cancelled') : (isRtl ? 'مرفوض' : 'Rejected')}
         </span>
     )
 }
@@ -109,38 +165,64 @@ export default function OrgApplicants() {
     useOrgPageControls({ mobileNavigation: true })
     const { isRtl } = useLanguage()
 
-    const [events, setEvents] = useState(loadPublishedEvents)
+    const [events, setEvents] = useState([])
+    const [eventsState, setEventsState] = useState({ loading: true, error: null })
     const [searchParams] = useSearchParams()
     const requestedEventId = searchParams.get('event')
-    const [currentEventId, setCurrentEventId] = useState(() =>
-        events.some(e => e.id === requestedEventId) ? requestedEventId : events[0]?.id
-    )
+    const [currentEventId, setCurrentEventId] = useState(null)
 
-    // إعادة تحميل الفعاليات المنشورة عند العودة لهذه الصفحة بعد تعديلها من مكان آخر
+    // The organization's published events (GET /org/events) with their applicant numbers.
     useEffect(() => {
-        const refresh = () => setEvents(loadPublishedEvents())
-        window.addEventListener('focus', refresh)
-        document.addEventListener('visibilitychange', refresh)
-        return () => {
-            window.removeEventListener('focus', refresh)
-            document.removeEventListener('visibilitychange', refresh)
-        }
+        let cancelled = false
+        fetchAllOrgEvents()
+            .then((raw) => {
+                if (cancelled) return
+                const published = raw
+                    .map((e) => eventToOpportunity(e))
+                    .filter((o) => !UNPUBLISHED.includes(o.status))
+                    .map((o) => ({ id: o.id, opp: o, all: null }))
+                setEvents(published)
+                setCurrentEventId((cur) => cur
+                    || (published.some((e) => e.id === requestedEventId) ? requestedEventId : published[0]?.id)
+                    || null)
+                setEventsState({ loading: false, error: null })
+                // Applicant numbers for the event picker arrive afterwards (slower calls).
+                fetchApplicantCounts(raw)
+                    .then((counts) => {
+                        if (!cancelled) setEvents((list) => list.map((ev) => ({ ...ev, all: counts[ev.id] ?? 0 })))
+                    })
+                    .catch(() => {})
+            })
+            .catch((err) => {
+                if (!cancelled) setEventsState({ loading: false, error: err?.message || (isRtl ? 'تعذّر تحميل فعالياتك.' : 'Could not load your events.') })
+            })
+        return () => { cancelled = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
 
     // فتح الفرصة المطلوبة عند الوصول من زر "المتقدمون" أثناء وجودك في الصفحة
-    // (يعتمد فقط على تغيّر معرّف الرابط نفسه، وليس على تحديث قائمة الفعاليات في الخلفية،
-    // حتى لا يلغي اختيار المنظم اليدوي لفرصة أخرى عند عودة التبويب للتركيز)
     useEffect(() => {
         if (requestedEventId && events.some(e => e.id === requestedEventId)) setCurrentEventId(requestedEventId)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [requestedEventId])
     const [activeFilter, setActiveFilter] = useState('all')
-    const [statuses, setStatuses] = useState(INITIAL_STATUSES)
+    const [applicants, setApplicants] = useState([])
+    const [serverCounts, setServerCounts] = useState(null)
+    const [listError, setListError] = useState(null)
     const [eventPanelOpen, setEventPanelOpen] = useState(false)
     const [currentPage, setCurrentPage] = useState(1)
     const [isLoading, setIsLoading] = useState(false)
+    const [rejecting, setRejecting] = useState(null) // { kind: 'applicant' | 'team', item }
+    const [profileOf, setProfileOf] = useState(null) // applicant whose profile window is open
+    const [busy, setBusy] = useState(false)
+    const [teamTab, setTeamTab] = useState('submitted')
+    const [teams, setTeams] = useState([])
+    const [teamsLoading, setTeamsLoading] = useState(false)
     const loadingTimer = useRef(null)
+    const approving = useRef(new Set()) // registration ids whose approval is being sent
     const ITEMS_PER_PAGE = 5
+
+    useEffect(() => () => clearTimeout(loadingTimer.current), [])
 
     useEffect(() => {
         if (!eventPanelOpen) return
@@ -160,41 +242,182 @@ export default function OrgApplicants() {
         }
     }, [eventPanelOpen])
 
+    // Registrations of the selected event: GET /org/events/{slug}/registrations (all pages).
+    useEffect(() => {
+        if (!currentEventId) return
+        let cancelled = false
+        setIsLoading(true)
+        setListError(null)
+        fetchAllRegistrations(currentEventId)
+            .then(({ rows, counts }) => {
+                if (cancelled) return
+                setApplicants(rows)
+                setServerCounts(counts)
+            })
+            .catch((err) => {
+                if (cancelled) return
+                setApplicants([])
+                setServerCounts(null)
+                setListError(err?.message || (isRtl ? 'تعذّر تحميل المتقدمين.' : 'Could not load applicants.'))
+            })
+            .finally(() => { if (!cancelled) setIsLoading(false) })
+        return () => { cancelled = true }
+    }, [currentEventId])
+
+    const currentEvent = events.find(e => e.id === currentEventId) || { opp: null, all: 0 }
+    const isTeamEvent = Boolean(currentEvent.opp?.isTeamCompetition)
+    // Team-only competition: people join as teams, so the organization reviews
+    // teams only (a member's registration can't be decided on its own).
+    const isTeamOnly = isTeamEvent && currentEvent.opp?.participationType === 'team'
+
+    // Teams of a team competition: GET /org/events/{slug}/teams?status=...
+    // A request token so a slow response for a previously-selected event/tab
+    // can't overwrite the teams of whatever is selected now.
+    const teamsRequestRef = useRef(0)
+    const loadTeams = useCallback(() => {
+        if (!currentEventId || !isTeamEvent) { setTeams([]); return Promise.resolve() }
+        const requestId = ++teamsRequestRef.current
+        setTeamsLoading(true)
+        // The API pages the teams (15 per page): read every page so none is missed.
+        const fetchAll = async () => {
+            const first = await teamService.listTeams(currentEventId, { status: teamTab, page: 1 })
+            let rows = first.data || []
+            const last = Number(first.meta?.last_page) || 1
+            for (let page = 2; page <= last; page += 1) {
+                const res = await teamService.listTeams(currentEventId, { status: teamTab, page })
+                rows = rows.concat(res.data || [])
+            }
+            return rows
+        }
+        return fetchAll()
+            .then((rows) => { if (requestId === teamsRequestRef.current) setTeams(rows) })
+            .catch((err) => {
+                if (requestId !== teamsRequestRef.current) return
+                setTeams([])
+                toast(err?.message || (isRtl ? 'تعذّر تحميل الفرق.' : 'Could not load teams.'), 'error')
+            })
+            .finally(() => { if (requestId === teamsRequestRef.current) setTeamsLoading(false) })
+    }, [currentEventId, isTeamEvent, teamTab])
+
+    useEffect(() => { loadTeams() }, [loadTeams])
+
     function handleEventChange(eventId) {
         if (eventId === currentEventId) { setEventPanelOpen(false); return }
         setEventPanelOpen(false)
-        setIsLoading(true)
-        clearTimeout(loadingTimer.current)
-        loadingTimer.current = setTimeout(() => {
-            setCurrentEventId(eventId)
-            setActiveFilter('all')
-            setCurrentPage(1)
-            setIsLoading(false)
-        }, 600)
+        setCurrentEventId(eventId)
+        setActiveFilter('all')
+        setTeamTab('submitted')
+        setCurrentPage(1)
     }
 
-    const currentEvent = events.find(e => e.id === currentEventId) || { opp: null, all: 0 }
     // الفعالية بعد ما تصير مباشرة، الروستر النهائي يتجمّد — القرارات ما عاد يُسمح بتعديلها
     const isEventLive = currentEvent.opp?.status === 'live'
 
-    function handleDecision(id, decision) {
-        if (isEventLive) return
-        if (statuses[id] === decision) return
-        setStatuses(s => ({ ...s, [id]: decision }))
+    // Seats: capacity, accepted and left (GET /org/events/{slug}); refreshed after every decision
+    const capacity = Number(currentEvent.opp?.capacity) || 0
+    const seatsLeft = currentEvent.opp?.seatsLeft ?? (capacity ? Math.max(0, capacity - (Number(currentEvent.opp?.approvedCount) || 0)) : null)
+    const isFull = Boolean(currentEvent.opp?.isFull) || (capacity > 0 && seatsLeft === 0)
+    const refreshSeats = useCallback(() => {
+        if (!currentEventId) return
+        eventService.showEvent(currentEventId)
+            .then((res) => {
+                const o = eventToOpportunity(res.data)
+                setEvents((list) => list.map((ev) => (ev.id === o.id
+                    ? { ...ev, opp: { ...ev.opp, capacity: o.capacity, approvedCount: o.approvedCount, seatsLeft: o.seatsLeft, isFull: o.isFull } }
+                    : ev)))
+            })
+            .catch(() => {})
+    }, [currentEventId])
+
+    function applyReviewed(updated) {
+        const row = toApplicant(updated)
+        setApplicants((list) => list.map((a) => (a.id === row.id ? { ...a, status: row.status, rejectionReason: row.rejectionReason } : a)))
+        setServerCounts(null) // recount from the rows
     }
 
-    // الاسم يُعرض من بيانات الفرص بلغة الواجهة، ليطابق اسمها في صفحة الفرص
-    const eventName = ev => ev.opp ? getDisplayName(ev.opp, isRtl) : (isRtl ? 'لا توجد فرص منشورة' : 'No published opportunities')
-    // بيانات المتقدمين تجريبية ومشتركة بين الفرص؛ الفرصة بلا متقدمين تظهر فارغة
-    const eventApplicants = currentEvent.all > 0 ? APPLICANTS : []
-    const visibleApplicants = eventApplicants.filter(a =>
-        activeFilter === 'all' || statuses[a.id] === activeFilter
+    // PATCH .../registrations/{id}/approve — reject asks for confirmation first (no reason needed).
+    async function handleDecision(applicant, decision) {
+        if (isEventLive) return
+        if (applicant.status === decision) return
+        if (decision === 'rejected') {
+            setRejecting({ kind: 'applicant', item: applicant })
+            return
+        }
+        if (approving.current.has(applicant.id)) return
+        approving.current.add(applicant.id)
+        try {
+            const res = await applicantService.approveApplicant(currentEventId, applicant.id)
+            applyReviewed(res.data)
+            toast(isRtl ? 'تم قبول المتقدم' : 'Applicant approved', 'success')
+        } catch (err) {
+            toast(err?.message || (isRtl ? 'تعذّر قبول المتقدم.' : 'Could not approve this applicant.'), 'error')
+        } finally {
+            approving.current.delete(applicant.id)
+            refreshSeats()
+        }
+    }
+
+    async function handleTeamApprove(team) {
+        setBusy(true)
+        try {
+            await teamService.approveTeam(currentEventId, team.id)
+            toast(isRtl ? 'تم قبول الفريق' : 'Team approved', 'success')
+            await loadTeams()
+            // Approving a team confirms its members' registrations.
+            fetchAllRegistrations(currentEventId).then(({ rows }) => { setApplicants(rows); setServerCounts(null) }).catch(() => {})
+        } catch (err) {
+            toast(err?.message || (isRtl ? 'تعذّر قبول الفريق.' : 'Could not approve this team.'), 'error')
+        } finally {
+            setBusy(false)
+            refreshSeats()
+        }
+    }
+
+    // Called after the organization confirms the rejection in the dialog.
+    // The reason is optional: sent only when written, and shown to the student.
+    async function confirmReject(reason) {
+        if (!rejecting) return false
+        const target = rejecting
+        const body = reason ? { reason } : {}
+        // The dialog stays open (showing "Rejecting...") until the server answers,
+        // so a failed attempt keeps the reason that was typed.
+        setBusy(true)
+        try {
+            if (target.kind === 'team') {
+                await teamService.rejectTeam(currentEventId, target.item.id, body)
+                toast(isRtl ? 'تم رفض الفريق' : 'Team rejected', 'success')
+                setRejecting(null)
+                await loadTeams()
+            } else {
+                const res = await applicantService.rejectApplicant(currentEventId, target.item.id, body)
+                applyReviewed(res.data)
+                toast(isRtl ? 'تم رفض المتقدم' : 'Applicant rejected', 'success')
+                setRejecting(null)
+            }
+            return true
+        } catch (err) {
+            const msgs = err?.errors ? Object.values(err.errors).flat() : []
+            toast(msgs[0] || err?.message || (isRtl ? 'تعذّر الرفض.' : 'Could not reject.'), 'error')
+            return false
+        } finally {
+            setBusy(false)
+            refreshSeats()
+        }
+    }
+
+    const eventName = ev => ev.opp
+        ? ev.opp.name
+        : eventsState.loading
+            ? (isRtl ? 'جارِ التحميل...' : 'Loading...')
+            : (isRtl ? 'لا توجد فرص منشورة' : 'No published opportunities')
+    const visibleApplicants = applicants.filter(a =>
+        activeFilter === 'all' || a.status === activeFilter
     )
     const counts = {
-        all:      eventApplicants.length,
-        pending:  eventApplicants.filter(a => statuses[a.id] === 'pending').length,
-        accepted: eventApplicants.filter(a => statuses[a.id] === 'accepted').length,
-        rejected: eventApplicants.filter(a => statuses[a.id] === 'rejected').length,
+        all:      serverCounts ? serverCounts.all : applicants.length,
+        pending:  applicants.filter(a => a.status === 'pending').length,
+        accepted: applicants.filter(a => a.status === 'accepted').length,
+        rejected: applicants.filter(a => a.status === 'rejected').length,
     }
     const totalPages = Math.max(1, Math.ceil(visibleApplicants.length / ITEMS_PER_PAGE))
     const safePage = Math.min(currentPage, totalPages)
@@ -219,91 +442,29 @@ export default function OrgApplicants() {
 
     return (
         <>
-            <AppPageHead title="Applicants | EVENTIFY" />
+            <AppPageHead title={isRtl ? `المتقدمون · ${eventName(currentEvent)} | EVENTIFY` : `Applicants · ${eventName(currentEvent)} | EVENTIFY`} />
             <OrgMobileHeader />
             <div className="flex min-h-screen">
                 <OrgSidebar />
                 <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                     {/* Global Top Header */}
                     <div className="org-topbar">
-                        <h1 className="org-topbar__title">Applicants · {eventName(currentEvent)}</h1>
+                        <h1 className="org-topbar__title">{isRtl ? 'المتقدمون' : 'Applicants'} · {eventName(currentEvent)}</h1>
                         <div className="org-topbar__right">
-                            <div className="org-dropdown">
-                                <button className="icon-btn" id="org-notif-toggle" type="button" aria-label="Notifications (3 unread)" aria-expanded="false">
-                                    <span className="material-symbols-outlined">notifications</span>
-                                    <span className="icon-btn__dot" />
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--notif" id="org-notif-panel" hidden role="menu" aria-label="Notifications">
-                                    <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <span className="font-semibold text-xs text-on-surface">Notifications</span>
-                                        <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">3 unread</span>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Link className="org-dropdown__item" to="/org/applicants">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">Ahmed Ali applied to Global AI Innovation Challenge</span>
-                                                <span className="org-dropdown__meta">2 hours ago</span>
-                                            </span>
-                                        </Link>
-                                        <Link className="org-dropdown__item" to="/org/opportunities">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">hourglass_top</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">DevOps Masterclass is awaiting approval</span>
-                                                <span className="org-dropdown__meta">Yesterday</span>
-                                            </span>
-                                        </Link>
-                                        <Link className="org-dropdown__item" to="/org/applicants">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">Frontend Wizards received a new 5-star rating</span>
-                                                <span className="org-dropdown__meta">2 days ago</span>
-                                            </span>
-                                        </Link>
-                                    </div>
-                                    <div className="pt-2 mt-1 border-t border-outline-variant/40">
-                                        <Link to="/org/applicants" className="block text-center text-xs font-semibold text-primary hover:underline py-1">View all activity →</Link>
-                                    </div>
-                                </div>
-                            </div>
+                            <OrgNotifMenu />
                             <LangToggleBtn />
-                            <button className="theme-toggle icon-btn" type="button" title="Switch theme" aria-label="Switch theme">
+                            <button className="theme-toggle icon-btn" type="button" title={isRtl ? 'تبديل المظهر' : 'Switch theme'} aria-label={isRtl ? 'تبديل المظهر' : 'Switch theme'}>
                                 <span className="material-symbols-outlined icon-dark">dark_mode</span><span className="material-symbols-outlined icon-light">light_mode</span>
                             </button>
-                            <div className="org-dropdown">
-                                <button className="dash-profile" id="org-profile-toggle" type="button" aria-label="Organization menu" aria-expanded="false">
-                                    <span className="dash-profile__avatar">TG</span>
-                                    <span style={{ fontSize: 13, fontWeight: 600 }}>TechGenius Labs</span>
-                                    <span className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-muted)" }}>expand_more</span>
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--profile" id="org-profile-panel" hidden role="menu" aria-label="Organization menu">
-                                    <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <p className="font-semibold text-xs text-on-surface">TechGenius Labs</p>
-                                        <p className="text-[11px] text-on-surface-variant truncate">Verified organizer since 2024</p>
-                                    </div>
-                                    <Link className="org-dropdown__item" to="/org/profile"><span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">apartment</span><span>Organization Profile</span></Link>
-                                    <Link className="org-dropdown__item" to="/org/settings"><span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">settings</span><span>Settings</span></Link>
-                                    <div className="my-1 border-t border-outline-variant/40" />
-                                    <Link className="org-dropdown__item text-error hover:bg-error/10" to="/auth/login" onClick={clearSession}>
-                                        <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>
-                                        <span className="text-error font-medium">Sign out</span>
-                                    </Link>
-                                </div>
-                            </div>
+                            <OrgProfileMenu />
                         </div>
                     </div>
                     {/* Page Header */}
                     <div className="org-page-header">
-                        <nav className="breadcrumb-nav" aria-label="Breadcrumb">
-                            <Link to="/org/dashboard">Dashboard</Link>
+                        <nav className="breadcrumb-nav" aria-label={isRtl ? 'مسار التنقل' : 'Breadcrumb'}>
+                            <Link to="/org/dashboard">{isRtl ? 'لوحة التحكم' : 'Dashboard'}</Link>
                             <span className="breadcrumb-sep">/</span>
-                            <span className="breadcrumb-current">Applicants</span>
+                            <span className="breadcrumb-current">{isRtl ? 'المتقدمون' : 'Applicants'}</span>
                         </nav>
                         <div className="org-page-header__actions">
                             <div className="org-event-dropdown">
@@ -313,14 +474,14 @@ export default function OrgApplicants() {
                                     type="button"
                                     aria-haspopup="listbox"
                                     aria-expanded={eventPanelOpen}
-                                    aria-label="Switch selected opportunity"
+                                    aria-label={isRtl ? 'تبديل الفعالية المختارة' : 'Switch selected opportunity'}
                                     onClick={(e) => { e.stopPropagation(); setEventPanelOpen(o => !o) }}
                                 >
                                     <span className="event-icon"><span className="material-symbols-outlined" aria-hidden="true">event_note</span></span>
                                     <span className="org-event-btn__name">{eventName(currentEvent)}</span>
                                     <span className="material-symbols-outlined chevron-icon" aria-hidden="true">expand_more</span>
                                 </button>
-                                <div className="org-event-panel" id="org-event-panel" hidden={!eventPanelOpen} role="listbox" aria-label="Select opportunity">
+                                <div className="org-event-panel" id="org-event-panel" hidden={!eventPanelOpen} role="listbox" aria-label={isRtl ? 'اختيار فعالية' : 'Select opportunity'}>
                                     {events.map(({ id, ...ev }) => (
                                         <button
                                             key={id}
@@ -332,12 +493,12 @@ export default function OrgApplicants() {
                                             onClick={(e) => { e.stopPropagation(); handleEventChange(id) }}
                                         >
                                             <span className="item-name">{eventName(ev)}</span>
-                                            <span className="item-meta">{ev.all} applicants</span>
+                                            <span className="item-meta">{ev.all ?? '…'} {isRtl ? 'متقدم' : 'applicants'}</span>
                                         </button>
                                     ))}
                                 </div>
                             </div>
-                            <span className="badge badge--pending" style={{ fontSize: 12 }}>Review applicants</span>
+                            <span className="badge badge--pending" style={{ fontSize: 12 }}>{isRtl ? 'راجع المتقدمين' : 'Review applicants'}</span>
                         </div>
                     </div>
                     {/* تنبيه: الفعالية انطلقت والروستر النهائي صار مجمّداً */}
@@ -359,8 +520,28 @@ export default function OrgApplicants() {
                             </div>
                         </div>
                     )}
+                    {/* المقاعد: كم مقبول من السعة وكم بقي — وتنبيه إذا الفعالية ممتلئة */}
+                    {currentEvent.opp && capacity > 0 && (
+                        <div
+                            className={`rounded-xl border p-3.5 flex items-center gap-3 mb-4 ${isFull ? 'border-error/30 bg-error/10' : 'border-outline-variant/50 bg-surface-container-lowest'}`}
+                            role="status"
+                        >
+                            <span className={`material-symbols-outlined text-[20px] flex-shrink-0 ${isFull ? 'text-error' : 'text-primary'}`}>{isFull ? 'event_busy' : 'event_seat'}</span>
+                            <div className="text-xs text-on-surface-variant flex-1 min-w-0">
+                                <span className={`font-bold ${isFull ? 'text-error' : 'text-on-surface'}`}>
+                                    {isFull
+                                        ? (isRtl ? 'الفعالية ممتلئة — لا يمكن قبول متقدمين جدد' : 'This event is full — no more applicants can be accepted')
+                                        : (isRtl ? `متبقٍ ${seatsLeft} من ${capacity} مقعداً` : `${seatsLeft} of ${capacity} seats left`)}
+                                </span>
+                                <div className="mt-1.5 h-1.5 rounded-full bg-surface-container overflow-hidden" aria-hidden="true">
+                                    <div className={`h-full rounded-full ${isFull ? 'bg-error' : 'bg-primary'}`} style={{ width: `${Math.min(100, Math.round(((capacity - (seatsLeft ?? 0)) / capacity) * 100))}%` }} />
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                    {!isTeamOnly && (<>
                     {/* Status Filter Tabs */}
-                    <div className="applicants-filters" role="group" aria-label="Filter applicants by review status">
+                    <div className="applicants-filters" role="group" aria-label={isRtl ? 'فلترة المتقدمين حسب حالة المراجعة' : 'Filter applicants by review status'}>
                         {['all', 'pending', 'accepted', 'rejected'].map(f => (
                             <button
                                 key={f}
@@ -370,15 +551,17 @@ export default function OrgApplicants() {
                                 aria-pressed={activeFilter === f}
                                 onClick={() => handleFilterChange(f)}
                             >
-                                {f.charAt(0).toUpperCase() + f.slice(1)}{' '}
+                                {f === 'all'
+                                    ? (isRtl ? 'الكل' : 'All')
+                                    : (isRtl ? STATUS_LABELS[f]?.ar : STATUS_LABELS[f]?.en) || (f.charAt(0).toUpperCase() + f.slice(1))}{' '}
                                 <span className="filter-count">{counts[f] ?? 0}</span>
                             </button>
                         ))}
                     </div>
                     {/* Applicants Table Panel */}
                     <section className="applicants-panel">
-                        {isLoading ? (
-                            <div className="table-skeleton" aria-label="Loading applicants" aria-busy="true">
+                        {(isLoading || eventsState.loading) ? (
+                            <div className="table-skeleton" aria-label={isRtl ? 'جارٍ تحميل المتقدمين' : 'Loading applicants'} aria-busy="true">
                                 {Array.from({ length: ITEMS_PER_PAGE }).map((_, i) => (
                                     <div key={i} className="skeleton-row" style={{ animationDelay: `${i * 60}ms` }}>
                                         <div className="skeleton-avatar" />
@@ -395,35 +578,61 @@ export default function OrgApplicants() {
                                     </div>
                                 ))}
                             </div>
+                        ) : (eventsState.error || listError || !currentEventId) ? (
+                            <div className="applicants-empty fade-in">
+                                <div className="applicants-empty__icon">
+                                    <span className="material-symbols-outlined" style={{ fontSize: 26 }} aria-hidden="true">{eventsState.error || listError ? 'error' : 'event_busy'}</span>
+                                </div>
+                                <h3 className="applicants-empty__title">
+                                    {eventsState.error || listError
+                                        ? (isRtl ? 'تعذّر تحميل المتقدمين' : 'Could not load applicants')
+                                        : (isRtl ? 'لا توجد فرص منشورة بعد' : 'No published opportunities yet')}
+                                </h3>
+                                <p className="applicants-empty__desc">
+                                    {eventsState.error || listError || (isRtl
+                                        ? 'يظهر المتقدمون هنا بعد اعتماد إحدى فعالياتك ونشرها.'
+                                        : 'Applicants appear here once one of your events is approved and published.')}
+                                </p>
+                            </div>
                         ) : visibleApplicants.length > 0 ? (
                             <div className="table-scroll">
                                 <table className="applicants-table" id="applicants-table">
-                                    <caption className="sr-only">Applicants for selected opportunity</caption>
+                                    <caption className="sr-only">{isRtl ? 'المتقدمون للفرصة المختارة' : 'Applicants for selected opportunity'}</caption>
                                     <thead>
                                         <tr>
-                                            <th>Applicant</th>
-                                            <th>AI Match</th>
-                                            <th>Skills</th>
-                                            <th>Status</th>
-                                            <th style={{ textAlign: "right" }}>Decision</th>
+                                            <th>{isRtl ? 'المتقدم' : 'Applicant'}</th>
+                                            <th>{isRtl ? 'التوافق' : 'AI Match'}</th>
+                                            <th>{isRtl ? 'المهارات' : 'Skills'}</th>
+                                            <th>{isRtl ? 'الحالة' : 'Status'}</th>
+                                            <th style={{ textAlign: 'end' }}>{isRtl ? 'القرار' : 'Decision'}</th>
                                         </tr>
                                     </thead>
                                     <tbody key={currentEventId + '-' + activeFilter + '-' + safePage} className="fade-in">
                                         {paginatedApplicants.map(a => (
-                                            <tr key={a.id} className="applicant-row" data-status={statuses[a.id]} data-id={a.id}>
+                                            <tr key={a.id} className="applicant-row" data-status={a.status} data-id={a.id}>
                                                 <td>
                                                     <div className="applicant-entity">
-                                                        <div className="applicant-avatar">{a.avatar}</div>
+                                                        <div className="applicant-avatar" style={a.avatarUrl ? { overflow: 'hidden' } : undefined}>
+                                                            {a.avatarUrl
+                                                                ? <img src={a.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                                : a.avatar}
+                                                        </div>
                                                         <div>
-                                                            <Link className="applicant-name" to="/org/applicants">{a.name}</Link>
+                                                            <button
+                                                                type="button"
+                                                                className="applicant-name"
+                                                                title={isRtl ? 'عرض الملف الشخصي' : 'View profile'}
+                                                                onClick={() => setProfileOf(a)}
+                                                            >
+                                                                {a.name}
+                                                            </button>
                                                             <p className="applicant-headline">{a.headline}</p>
                                                         </div>
                                                     </div>
                                                 </td>
                                                 <td>
-                                                    <span className={`match-score match-score--${a.matchTier}`} title={`AI Match Score: ${a.match}%`}>
-                                                        {a.match}% match
-                                                    </span>
+                                                    {/* No AI match score in the API yet */}
+                                                    <span className="match-score match-score--neutral" title={isRtl ? 'درجة التوافق غير متاحة بعد' : 'AI match score not available yet'}>—</span>
                                                 </td>
                                                 <td>
                                                     <div className="skills-list">
@@ -431,10 +640,10 @@ export default function OrgApplicants() {
                                                     </div>
                                                 </td>
                                                 <td className="status-cell">
-                                                    <StatusBadge status={statuses[a.id]} />
+                                                    <StatusBadge status={a.status} isRtl={isRtl} />
                                                 </td>
-                                                <td className="decision-cell" style={{ textAlign: "right" }}>
-                                                    <DecisionCell applicant={a} status={statuses[a.id]} onDecision={handleDecision} locked={isEventLive} isRtl={isRtl} />
+                                                <td className="decision-cell" style={{ textAlign: 'end' }}>
+                                                    <DecisionCell applicant={a} status={a.status} onDecision={handleDecision} locked={isEventLive} full={isFull} isRtl={isRtl} />
                                                 </td>
                                             </tr>
                                         ))}
@@ -446,9 +655,9 @@ export default function OrgApplicants() {
                                 <div className="applicants-empty__icon">
                                     <span className="material-symbols-outlined" style={{ fontSize: 26 }} aria-hidden="true">group_off</span>
                                 </div>
-                                <h3 className="applicants-empty__title">No applicants in this category</h3>
-                                <p className="applicants-empty__desc">There are no applicants matching the selected status filter.</p>
-                                <button type="button" className="btn-secondary mt-2" onClick={() => handleFilterChange('all')}>Show all applicants</button>
+                                <h3 className="applicants-empty__title">{isRtl ? 'لا يوجد متقدمون في هذه الفئة' : 'No applicants in this category'}</h3>
+                                <p className="applicants-empty__desc">{isRtl ? 'لا يوجد متقدمون يطابقون الحالة المختارة.' : 'There are no applicants matching the selected status filter.'}</p>
+                                <button type="button" className="btn-secondary mt-2" onClick={() => handleFilterChange('all')}>{isRtl ? 'عرض كل المتقدمين' : 'Show all applicants'}</button>
                             </div>
                         )}
                         {!isLoading && visibleApplicants.length > 0 && totalPages > 1 && (
@@ -459,7 +668,7 @@ export default function OrgApplicants() {
                                     disabled={safePage === 1}
                                     onClick={() => setCurrentPage(p => p - 1)}
                                 >
-                                    Prev
+                                    {isRtl ? 'السابق' : 'Prev'}
                                 </button>
                                 {getPageNumbers(safePage, totalPages).map((n, i) =>
                                     n === '...'
@@ -480,13 +689,162 @@ export default function OrgApplicants() {
                                     disabled={safePage === totalPages}
                                     onClick={() => setCurrentPage(p => p + 1)}
                                 >
-                                    Next
+                                    {isRtl ? 'التالي' : 'Next'}
                                 </button>
                             </div>
                         )}
                     </section>
+                    </>)}
+                    {/* Teams of a team competition: reviewed as a whole (a member's own
+                        registration is confirmed by approving the team, never one by one). */}
+                    {isTeamEvent && (
+                        <>
+                            <div className="org-page-header" style={{ marginTop: isTeamOnly ? 0 : 32 }}>
+                                <h2 className="org-topbar__title" style={{ fontSize: 18 }}>{isRtl ? 'الفرق' : 'Teams'}</h2>
+                            </div>
+                            <div className="applicants-filters" role="group" aria-label="Filter teams by review status">
+                                {TEAM_TABS.map(tab => (
+                                    <button
+                                        key={tab.key}
+                                        className={`filter-btn${teamTab === tab.key ? ' active' : ''}`}
+                                        type="button"
+                                        aria-pressed={teamTab === tab.key}
+                                        onClick={() => setTeamTab(tab.key)}
+                                    >
+                                        {isRtl ? tab.labelAr : tab.label}
+                                        {teamTab === tab.key && !teamsLoading && <>{' '}<span className="filter-count">{teams.length}</span></>}
+                                    </button>
+                                ))}
+                            </div>
+                            <section className="applicants-panel">
+                                {teamsLoading ? (
+                                    <div className="table-skeleton" aria-label="Loading teams" aria-busy="true">
+                                        {Array.from({ length: 2 }).map((_, i) => (
+                                            <div key={i} className="skeleton-row" style={{ animationDelay: `${i * 60}ms` }}>
+                                                <div className="skeleton-avatar" />
+                                                <div className="skeleton-lines">
+                                                    <div className="skeleton-line skeleton-line--name" />
+                                                    <div className="skeleton-line skeleton-line--sub" />
+                                                </div>
+                                                <div className="skeleton-badge" />
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : teams.length > 0 ? (
+                                    <div className="table-scroll">
+                                        <table className="applicants-table">
+                                            <caption className="sr-only">{isRtl ? 'فرق المسابقة المختارة' : 'Teams for selected competition'}</caption>
+                                            <thead>
+                                                <tr>
+                                                    <th>{isRtl ? 'الفريق' : 'Team'}</th>
+                                                    <th>{isRtl ? 'الأعضاء' : 'Members'}</th>
+                                                    <th>{isRtl ? 'المهارات' : 'Skills'}</th>
+                                                    <th>{isRtl ? 'الحالة' : 'Status'}</th>
+                                                    <th style={{ textAlign: 'end' }}>{isRtl ? 'القرار' : 'Decision'}</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody key={currentEventId + '-teams-' + teamTab} className="fade-in">
+                                                {teams.map(t => (
+                                                    <tr key={t.id} className="applicant-row" data-status={t.submission_status}>
+                                                        <td>
+                                                            <div className="applicant-entity">
+                                                                <div className="applicant-avatar">{initials(t.name)}</div>
+                                                                <div>
+                                                                    <span className="applicant-name">{t.name}</span>
+                                                                    <p className="applicant-headline">
+                                                                        {isRtl ? 'القائد: ' : 'Leader: '}{t.leader?.name || '—'}
+                                                                    </p>
+                                                                    {t.submission_status === 'approved' && Number(t.reserved_seats) > 0 && (
+                                                                        <p className="applicant-headline">
+                                                                            {isRtl ? `مقاعد محجوزة للفريق: ${t.reserved_seats}` : `Seats reserved for the team: ${t.reserved_seats}`}
+                                                                        </p>
+                                                                    )}
+                                                                    {t.is_below_minimum && (
+                                                                        <p className="applicant-headline text-amber-700 dark:text-amber-400">
+                                                                            {isRtl
+                                                                                ? '⚠ الفريق أقل من الحد الأدنى، وقد يُلغى إذا لم يكتمل قبل إغلاق التسجيل.'
+                                                                                : '⚠ Below the minimum team size; it may be cancelled if not completed before registration closes.'}
+                                                                        </p>
+                                                                    )}
+                                                                    {t.rejection_reason && (
+                                                                        <p className="applicant-headline">{isRtl ? 'السبب: ' : 'Reason: '}{t.rejection_reason}</p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                        <td>
+                                                            <p className="mono">{t.approved_members_count ?? (t.members || []).length}{t.max_members ? ` / ${t.max_members}` : ''}</p>
+                                                            <p className="applicant-headline">{(t.members || []).map(m => m.name).join(', ')}</p>
+                                                        </td>
+                                                        <td>
+                                                            <div className="skills-list">
+                                                                {(t.skills || []).map(s => <span key={s} className="skill-chip">{s}</span>)}
+                                                            </div>
+                                                        </td>
+                                                        <td className="status-cell">
+                                                            <StatusBadge status={t.submission_status === 'rejected' ? 'rejected' : t.submission_status} isRtl={isRtl} />
+                                                        </td>
+                                                        <td className="decision-cell" style={{ textAlign: 'end' }}>
+                                                            {t.submission_status === 'submitted' ? (
+                                                                <div className="decision-actions">
+                                                                    <button type="button" className="btn-accept" disabled={busy || isEventLive || isFull} title={isFull ? (isRtl ? 'الفعالية ممتلئة' : 'This event is full') : undefined} aria-label={`${isRtl ? 'قبول الفريق' : 'Approve team'} ${t.name}`} onClick={() => handleTeamApprove(t)}>
+                                                                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check</span> {isRtl ? 'قبول' : 'Approve'}
+                                                                    </button>
+                                                                    <button type="button" className="btn-reject" disabled={busy || isEventLive} aria-label={`${isRtl ? 'رفض الفريق' : 'Reject team'} ${t.name}`} onClick={() => setRejecting({ kind: 'team', item: t })}>
+                                                                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span> {isRtl ? 'رفض' : 'Reject'}
+                                                                    </button>
+                                                                </div>
+                                                            ) : (
+                                                                <span className="decision-state">
+                                                                    <span className="material-symbols-outlined">{t.submission_status === 'approved' ? 'check_circle' : 'cancel'}</span>
+                                                                    {t.submission_status === 'approved' ? (isRtl ? 'مقبول' : 'Approved') : (isRtl ? 'مرفوض' : 'Rejected')}
+                                                                </span>
+                                                            )}
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div className="applicants-empty fade-in">
+                                        <div className="applicants-empty__icon">
+                                            <span className="material-symbols-outlined" style={{ fontSize: 26 }} aria-hidden="true">groups</span>
+                                        </div>
+                                        <h3 className="applicants-empty__title">{isRtl ? 'لا توجد فرق هنا' : 'No teams in this category'}</h3>
+                                        <p className="applicants-empty__desc">
+                                            {isRtl ? 'تظهر الفرق هنا بعد أن يرسلها قائد الفريق للمراجعة.' : 'Teams show up here once their leader submits them for review.'}
+                                        </p>
+                                    </div>
+                                )}
+                            </section>
+                        </>
+                    )}
                 </main>
             </div>
+            <ReasonDialog
+                open={Boolean(rejecting)}
+                busy={busy}
+                isRtl={isRtl}
+                optional
+                title={rejecting
+                    ? <>{isRtl ? (rejecting.kind === 'team' ? 'رفض الفريق ' : 'رفض ') : 'Reject '}<bdi>«{rejecting.item.name}»</bdi></>
+                    : ''}
+                subtitle={isRtl
+                    ? (rejecting?.kind === 'team'
+                        ? 'لا يمكن التراجع عن هذا القرار، ولن يتمكن أعضاء الفريق من التسجيل في هذه الفعالية مرة أخرى.'
+                        : 'لا يمكن التراجع عن هذا القرار، ولن يتمكن المتقدم من التسجيل في هذه الفعالية مرة أخرى.')
+                    : (rejecting?.kind === 'team'
+                        ? 'This cannot be undone, and the team members cannot register for this event again.'
+                        : 'This cannot be undone, and the applicant cannot register for this event again.')}
+                note={isRtl
+                    ? (rejecting?.kind === 'team' ? 'يصل السبب لأعضاء الفريق في إشعار الرفض.' : 'يصل السبب للمتقدم في إشعار الرفض وفي صفحة طلباته.')
+                    : (rejecting?.kind === 'team' ? 'The members see the reason in the rejection notification.' : 'The applicant sees the reason in the rejection notification and on their applications page.')}
+                noteIcon="notifications"
+                onCancel={() => setRejecting(null)}
+                onConfirm={confirmReject}
+            />
+            <ApplicantProfileDialog applicant={profileOf} isRtl={isRtl} onClose={() => setProfileOf(null)} />
             {/* Mobile Navigation Drawer */}
             
         </>

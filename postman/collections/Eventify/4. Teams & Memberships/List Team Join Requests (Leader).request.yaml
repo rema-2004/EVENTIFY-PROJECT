@@ -1,0 +1,16 @@
+$kind: http-request
+description: Team leader views pending join requests. Updates {{join_request_id}} and {{student2_id}}.
+url: "{{base_url}}/teams/{{team_id}}/requests"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) {
+        pm.environment.set('join_request_id', json.data[0].id);
+        if (json.data[0].user && json.data[0].user.id) pm.environment.set('student2_id', json.data[0].user.id);
+      }
+    language: text/javascript
+order: 6000

@@ -1,0 +1,13 @@
+$kind: http-request
+description: Update course details or set completion date.
+url: "{{base_url}}/my/courses/{{course_id}}"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "completed_at": "2026-10-01"
+    }
+order: 3000

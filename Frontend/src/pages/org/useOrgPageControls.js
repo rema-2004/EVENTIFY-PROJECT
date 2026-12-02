@@ -13,19 +13,9 @@ export function useOrgPageControls({ mobileNavigation = true } = {}) {
         const drawer = document.getElementById('org-mobile-drawer')
         const overlay = document.getElementById('org-mobile-overlay')
         const closeButton = document.getElementById('org-nav-close')
-        const settingsForm = document.getElementById('org-name')?.closest('form')
-
-        if (settingsForm) {
-            try {
-                const savedSettings = JSON.parse(localStorage.getItem('eventify:org-settings') || '{}')
-                Object.entries(savedSettings).forEach(([name, value]) => {
-                    const field = document.getElementById(name)
-                    if (field) field.value = value
-                })
-            } catch {
-                localStorage.removeItem('eventify:org-settings')
-            }
-        }
+        // The settings form is a React form saved through the API (PATCH /org/profile);
+        // its old localStorage copy is no longer used.
+        try { localStorage.removeItem('eventify:org-settings') } catch { /* ignore */ }
 
         const setPanelOpen = (toggle, panel, open) => {
             if (!toggle || !panel) return
@@ -71,14 +61,6 @@ export function useOrgPageControls({ mobileNavigation = true } = {}) {
             listen(hamburger, 'click', openDrawer)
             listen(closeButton, 'click', closeDrawer)
             listen(overlay, 'click', closeDrawer)
-            listen(settingsForm, 'submit', event => {
-                event.preventDefault()
-                const settings = Object.fromEntries(
-                    [...settingsForm.querySelectorAll('[id]')].map(field => [field.id, field.value]),
-                )
-                localStorage.setItem('eventify:org-settings', JSON.stringify(settings))
-                if (window.EventifyUI) window.EventifyUI.toast('Organization settings saved', 'success')
-            })
         }
         listen(document, 'keydown', event => {
             if (event.key !== 'Escape') return

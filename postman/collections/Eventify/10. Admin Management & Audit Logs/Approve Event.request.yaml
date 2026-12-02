@@ -1,0 +1,7 @@
+$kind: http-request
+description: Approve and publish a submitted event/competition so it becomes visible to students.
+url: "{{base_url}}/admin/events/{{competition_slug}}/approve"
+method: PATCH
+headers:
+  Accept: application/json
+order: 9000

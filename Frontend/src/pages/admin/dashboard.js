@@ -4,7 +4,6 @@
 
 // Chart with the app's language plugin registered (loaded only by chart pages)
 import Chart from '../../i18n/chartLocalization'
-import { translateDisplayLabel } from '../../i18n/labelTranslator'
 import './dashboard-data.js'
 import { toast as showToast } from '../../utils/toast'
 
@@ -23,15 +22,6 @@ import { toast as showToast } from '../../utils/toast'
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const icon = name => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
     const toast = (msg, tone) => showToast(msg, tone);
-
-    function relativeTime(iso) {
-        const diff = (Date.now() - new Date(iso)) / 1000;
-        if (diff < 60) return 'just now';
-        if (diff < 3600) return `${Math.round(diff / 60)} min ago`;
-        if (diff < 86400) return `${Math.round(diff / 3600)} h ago`;
-        const days = Math.round(diff / 86400);
-        return days === 1 ? 'yesterday' : `${days} days ago`;
-    }
 
     function themeColors() {
         const dark = document.documentElement.classList.contains('dark');
@@ -56,14 +46,12 @@ import { toast as showToast } from '../../utils/toast'
                 <div class="skeleton skeleton-line"></div>
             </div>`).join('')}</div>`;
 
-        ['#top-competitions', '#upcoming-events', '#recent-activity', '#status-overview',
-            '#pending-actions', '#events-overview', '#registration-overview', '#funnel',
-            '#users-overview', '#users-breakdown', '#ai-matching', '#insights'].forEach(sel => {
-                const el = $(sel);
-                if (el) el.innerHTML = Array.from({ length: 4 }, () =>
-                    '<div class="skeleton skeleton-line" style="height:38px;margin-bottom:12px"></div>').join('');
-            });
-        ['#registrations-body', '#top-organizations', '#performance-summary'].forEach(sel => {
+        ['#top-competitions', '#pending-actions', '#funnel', '#users-overview'].forEach(sel => {
+            const el = $(sel);
+            if (el) el.innerHTML = Array.from({ length: 4 }, () =>
+                '<div class="skeleton skeleton-line" style="height:38px;margin-bottom:12px"></div>').join('');
+        });
+        ['#top-organizations'].forEach(sel => {
             const el = $(sel);
             if (el) el.innerHTML = Array.from({ length: 5 }, () =>
                 `<tr><td colspan="5"><div class="skeleton skeleton-line" style="height:20px"></div></td></tr>`).join('');
@@ -280,57 +268,6 @@ import { toast as showToast } from '../../utils/toast'
         });
     }
 
-    function renderEventsOverview(events) {
-        const rows = [
-            { label: 'Approved', value: events.approved, tone: 'active' },
-            { label: 'Pending', value: events.pending, tone: 'pending' },
-            { label: 'Rejected', value: events.rejected, tone: 'cancelled' },
-            { label: 'Active', value: events.active, tone: 'active' },
-            { label: 'Completed', value: events.completed, tone: 'completed' }
-        ];
-        renderStatusOverviewInto('#events-overview', rows);
-
-        const c = themeColors();
-        draw('eventsOverview', 'chart-events-overview', {
-            type: 'doughnut',
-            data: {
-                labels: rows.map(r => r.label),
-                datasets: [{ data: rows.map(r => r.value), backgroundColor: c.series, borderColor: c.surface, borderWidth: 2, hoverOffset: 6 }]
-            },
-            options: {
-                responsive: true, maintainAspectRatio: false, cutout: '62%',
-                plugins: { legend: { position: 'right', labels: { color: c.muted, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'circle', font: { size: 11, family: 'Inter' } } } }
-            }
-        });
-    }
-
-    function renderRegistrationOverview(overview, trend) {
-        const rows = [
-            { label: 'Accepted', value: overview.accepted, tone: 'active' },
-            { label: 'Pending', value: overview.pending, tone: 'pending' },
-            { label: 'Rejected', value: overview.rejected, tone: 'cancelled' },
-            { label: 'Cancelled', value: overview.cancelled, tone: 'cancelled' }
-        ];
-        renderStatusOverviewInto('#registration-overview', rows);
-
-        const c = themeColors();
-        const canvas = document.getElementById('chart-registration-overview');
-        if (!canvas) return;
-        const ctx = canvas.getContext('2d');
-        draw('registrationOverview', 'chart-registration-overview', {
-            type: 'line',
-            data: {
-                labels: trend.labels,
-                datasets: [
-                    { label: 'Approved', data: trend.approved, borderColor: c.series[1], backgroundColor: fill(ctx, c.series[1]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Pending', data: trend.pending, borderColor: c.series[4], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Rejected', data: trend.rejected, borderColor: c.series[7] || c.series[3], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
-                ]
-            },
-            options: baseOptions(c)
-        });
-    }
-
     function renderFunnel(stages) {
         const max = stages[0].value;
         const el = $('#funnel');
@@ -391,46 +328,6 @@ import { toast as showToast } from '../../utils/toast'
             </tr>`).join('');
     }
 
-    function renderAIMatching(ai) {
-        const el = $('#ai-matching');
-        if (!el) return;
-        el.innerHTML = `
-            <div style="display:flex; flex-direction:column; gap: 16px; height: 100%;">
-                <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                    <div class="stat-card" style="padding: 16px; gap: 6px;">
-                        <p class="stat-card__label">Matching Requests</p>
-                        <p class="stat-card__value" style="font-size: 24px;">${num(ai.requests)}</p>
-                    </div>
-                    <div class="stat-card" style="padding: 16px; gap: 6px; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 4%, var(--surface));">
-                        <p class="stat-card__label" style="color: var(--accent-dark);">Successful Matches</p>
-                        <p class="stat-card__value" style="font-size: 24px; color: var(--accent);">${num(ai.successfulMatches)}</p>
-                    </div>
-                </div>
-                <div class="stat-card" style="padding: 16px; gap: 12px;">
-                    <div style="display:flex; justify-content: space-between; align-items: center;">
-                        <p class="stat-card__label">Match Rate</p>
-                        <p class="stat-card__value" style="font-size: 20px;">${ai.matchRate}%</p>
-                    </div>
-                    <div class="meter meter--lg"><span style="width:${ai.matchRate}%"></span></div>
-                </div>
-                <div class="status-row" style="margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);">
-                    <span class="status-row__left" style="display:flex; align-items:center; gap:6px;">${icon('category')} Most Matched Category</span>
-                    <span class="status-row__value">${esc(ai.topCategory)}</span>
-                </div>
-            </div>`;
-    }
-
-    function renderInsights(list) {
-        const el = $('#insights');
-        if (!el) return;
-        const icons = ['trending_up', 'category', 'pending_actions', 'apartment', 'bolt'];
-        el.innerHTML = list.map((text, i) => `
-            <div class="insight-item row-animated" style="--stagger-idx:${i}">
-                <span class="insight-item__icon">${icon(icons[i % icons.length])}</span>
-                <p class="insight-item__text">${esc(text)}</p>
-            </div>`).join('');
-    }
-
     function renderPendingActions(rows) {
         const el = $('#pending-actions');
         if (!el) return;
@@ -449,37 +346,11 @@ import { toast as showToast } from '../../utils/toast'
             </article>`).join('');
     }
 
-    function renderPerformanceSummary(kpis) {
-        const body = $('#performance-summary');
-        if (!body) return;
-        const metrics = [kpis.users[0], kpis.organizations[0], kpis.events[0], kpis.registrations[0]];
-        body.innerHTML = metrics.map(m => {
-            const up = m.change >= 0;
-            const previous = Math.round(m.value / (1 + m.change / 100));
-            return `
-            <tr>
-                <td style="font-weight:600">${esc(m.label)}</td>
-                <td class="mono">${num(m.value)}</td>
-                <td class="mono">${num(previous)}</td>
-                <td class="trend trend--${up ? 'up' : 'down'}">${up ? '+' : ''}${m.change}%</td>
-                <td>${icon(up ? 'trending_up' : 'trending_down')}</td>
-            </tr>`;
-        }).join('');
-    }
-
     /* ---- lists ---------------------------------------------------------- */
     function renderStatusOverviewInto(sel, rows) {
         const el = $(sel);
         if (!el) return;
         el.innerHTML = rows.map(row => `
-            <div class="status-row">
-                <span class="status-row__left"><span class="status-row__dot dot--${row.tone}"></span>${esc(row.label)}</span>
-                <span class="status-row__value">${num(row.value)}</span>
-            </div>`).join('');
-    }
-
-    function renderStatusOverview(rows) {
-        $('#status-overview').innerHTML = rows.map(row => `
             <div class="status-row">
                 <span class="status-row__left"><span class="status-row__dot dot--${row.tone}"></span>${esc(row.label)}</span>
                 <span class="status-row__value">${num(row.value)}</span>
@@ -505,143 +376,6 @@ import { toast as showToast } from '../../utils/toast'
         }).join('');
     }
 
-    function renderUpcomingEvents(rows) {
-        $('#upcoming-events').innerHTML = rows.map((row, i) => {
-            const d = new Date(row.date);
-            return `
-            <div class="event-row row-animated" style="--stagger-idx:${i}">
-                <div class="event-row__date">
-                    <span class="event-row__day">${d.getDate()}</span>
-                    <span class="event-row__month">${d.toLocaleDateString('en-GB', { month: 'short' })}</span>
-                </div>
-                <div style="flex:1;min-width:0">
-                    <p class="rank-row__name">${esc(row.name)}</p>
-                    <p class="rank-row__meta">${row.time} &middot; ${esc(row.location)} &middot; ${num(row.registered)}/${num(row.capacity)} registered</p>
-                </div>
-                <span class="badge badge--${row.status}">${row.status}</span>
-                <a class="btn-secondary" style="padding:.45rem .9rem" href="/admin/event-review-details">View</a>
-            </div>`;
-        }).join('');
-    }
-
-    function renderActivity(rows) {
-        $('#recent-activity').innerHTML = `<div class="timeline">${rows.map((row, i) => `
-            <div class="timeline__item row-animated" style="--stagger-idx:${i}">
-                <p class="timeline__text"><strong>${esc(row.actor)}</strong> ${esc(row.action)} <strong>${esc(row.target)}</strong></p>
-                <p class="timeline__time">${relativeTime(row.at)}</p>
-            </div>`).join('')}</div>`;
-    }
-
-    function renderRegistrations(rows) {
-        const body = $('#registrations-body');
-        if (!rows.length) {
-            body.innerHTML = `<tr><td colspan="5">
-                <div class="empty-state" style="border:none;background:none">
-                    <span class="empty-state__icon">${icon('how_to_reg')}</span>
-                    <h3>No registrations in this period</h3>
-                    <p>Change the date filter, or wait for the next registration to come in.</p>
-                </div></td></tr>`;
-            return;
-        }
-
-        body.innerHTML = rows.map((row, i) => `
-            <tr data-id="${row.id}" class="row-animated" style="--stagger-idx:${i}">
-                <td>
-                    <p style="font-weight:600">${esc(row.participant)}</p>
-                    <p class="rank-row__meta">${esc(row.email)}</p>
-                </td>
-                <td>
-                    <p>${esc(row.target)}</p>
-                    <p class="rank-row__meta">${esc(row.type)}</p>
-                </td>
-                <td class="mono">${new Date(row.date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })} ${new Date(row.date).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}</td>
-                <td><span class="badge badge--${row.status}" data-status>${row.status}</span></td>
-                <td>
-                    <div class="row-actions">
-                        <button type="button" data-act="view" title="View registration" aria-label="View registration ${row.id}">${icon('visibility')}</button>
-                        <button type="button" data-act="approve" title="Approve" aria-label="Approve registration ${row.id}" ${row.status === 'approved' ? 'disabled' : ''}>${icon('check')}</button>
-                        <button type="button" data-act="reject" title="Reject" aria-label="Reject registration ${row.id}" ${row.status === 'rejected' ? 'disabled' : ''}>${icon('close')}</button>
-                        <button type="button" data-act="delete" title="Delete" aria-label="Delete registration ${row.id}">${icon('delete')}</button>
-                    </div>
-                </td>
-            </tr>`).join('');
-    }
-
-    /* ---- table actions -------------------------------------------------- */
-    function confirmAction({ title, body, confirmLabel }) {
-        return new Promise(resolve => {
-            const dialog = $('#confirm-dialog');
-            dialog.querySelector('h3').textContent = title;
-            dialog.querySelector('p').textContent = body;
-            dialog.querySelector('[data-confirm]').textContent = confirmLabel;
-
-            const close = value => {
-                dialog.close();
-                dialog.removeEventListener('close', onClose);
-                resolve(value);
-            };
-            const onClose = () => resolve(false);
-
-            dialog.querySelector('[data-confirm]').onclick = () => close(true);
-            dialog.querySelector('[data-cancel]').onclick = () => close(false);
-            dialog.addEventListener('close', onClose, { once: true });
-            dialog.showModal();
-        });
-    }
-
-    async function handleRowAction(button) {
-        const row = button.closest('tr');
-        const id = row.dataset.id;
-        const act = button.dataset.act;
-        const badge = row.querySelector('[data-status]');
-
-        if (act === 'view') {
-            toast(`Opening ${id}`, 'success');
-            return;
-        }
-
-        if (act === 'delete') {
-            const ok = await confirmAction({
-                title: 'Delete this registration?',
-                body: `${id} will be removed for the participant and the organizer. This cannot be undone.`,
-                confirmLabel: 'Delete registration'
-            });
-            if (!ok) return;
-            row.style.opacity = '.4';
-            try {
-                await (getApi() || window.EventifyAdminAPI).deleteRegistration(id);
-                row.remove();
-                toast(`${id} deleted`, 'error');
-                if (!$('#registrations-body').children.length) renderRegistrations([]);
-            } catch {
-                row.style.opacity = '';
-                toast('Could not delete the registration', 'error');
-            }
-            return;
-        }
-
-        const status = act === 'approve' ? 'approved' : 'rejected';
-        if (act === 'reject') {
-            const ok = await confirmAction({
-                title: 'Reject this registration?',
-                body: `The participant is notified that ${id} was not accepted.`,
-                confirmLabel: 'Reject registration'
-            });
-            if (!ok) return;
-        }
-
-        try {
-            await (getApi() || window.EventifyAdminAPI).updateRegistration(id, status);
-            badge.className = `badge badge--${status}`;
-            badge.textContent = status;
-            row.querySelector('[data-act="approve"]').disabled = status === 'approved';
-            row.querySelector('[data-act="reject"]').disabled = status === 'rejected';
-            toast(`${id} ${status}`, status === 'approved' ? 'success' : 'error');
-        } catch {
-            toast('Could not update the registration', 'error');
-        }
-    }
-
     /* ---- load ----------------------------------------------------------- */
     async function load() {
         if (!isActive) return;
@@ -655,14 +389,13 @@ import { toast as showToast } from '../../utils/toast'
             state.data = data;
             renderStats(data.kpis);
             renderCharts(data);
-            if ($('#status-overview')) renderStatusOverview(data.statusOverview);
             renderTopCompetitions(data.topCompetitions);
             renderPendingActions(data.pendingActions);
             renderFunnel(data.funnel);
             renderUsersOverview(data.kpis.users, data.participants);
             renderOrganizations(data.topOrganizations);
             await loadPlatformGrowth(state.growthPeriod);
-            $('#dash-updated').textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+            $('#dash-updated').textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Amman', hour: '2-digit', minute: '2-digit' })}`;
         } catch (error) {
             showError(error.message || 'The dashboard data could not be loaded.');
         }
@@ -681,22 +414,7 @@ import { toast as showToast } from '../../utils/toast'
         // global range filter
         $('#range-select')?.addEventListener('change', event => {
             state.range = event.target.value;
-            const customRange = $('#custom-range');
-            if (customRange) customRange.hidden = state.range !== 'custom';
-            if (state.range !== 'custom') load();
-        }, { signal });
-
-        $('#custom-apply')?.addEventListener('click', () => {
-            state.from = $('#custom-from')?.value;
-            state.to = $('#custom-to')?.value;
-            if (!state.from || !state.to) { toast('Pick both dates first', 'error'); return; }
-            if (state.from > state.to) { toast('The start date is after the end date', 'error'); return; }
             load();
-        }, { signal });
-
-        $('#registrations-body')?.addEventListener('click', event => {
-            const button = event.target.closest('button[data-act]');
-            if (button) handleRowAction(button);
         }, { signal });
 
         $('#dash-retry')?.addEventListener('click', load, { signal });
@@ -734,9 +452,7 @@ import { toast as showToast } from '../../utils/toast'
         themeObserver = new MutationObserver(() => {
             if (!state.data) return;
             renderCharts(state.data);
-            renderEventsOverview(state.data.events);
-            renderRegistrationOverview(state.data.registrationOverview, state.data.registrationsChart);
-            renderUsersOverview(state.data.kpis.users, state.data.participants, state.data.roleDistribution);
+            renderUsersOverview(state.data.kpis.users, state.data.participants);
             loadPlatformGrowth(state.growthPeriod);
         });
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });

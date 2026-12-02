@@ -1,0 +1,22 @@
+$kind: collection
+description: |-
+  Production-ready API collection for Eventify (89 routes across 11 modules).
+
+  ### Setup & Prerequisites
+  1. Import `Eventify_Local.postman_environment.json` and select **Eventify Local**.
+  2. **Admin Account:** Platform admins cannot self-register via API. Seed or create an admin user (`role = admin`) via `php artisan db:seed` or Tinker (e.g. `postman.admin@example.com` / `{{admin_password}}`).
+  3. **Role Dependencies:**
+     - New organizations start as `pending` and cannot create events until approved by Admin (`10. Admin Management -> Approve Organization`).
+     - New events/competitions start as `pending` until approved by Admin (`10. Admin Management -> Approve Event`).
+     - Solo registrations use `{{event_slug}}` (regular event/workshop), while team creation/joining uses `{{competition_slug}}` (competition).
+  4. **Destructive Actions:** Logout, Change Password, and Delete User are isolated in `11. Session Cleanup & Destructive Tests` so running folders sequentially never breaks active tokens or test records.
+scripts:
+  - type: http:beforeRequest
+    code: "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });"
+    language: text/javascript
+auth:
+  - id: affe9512-9d10-46fd-9267-eaf020f99260
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{token}}"

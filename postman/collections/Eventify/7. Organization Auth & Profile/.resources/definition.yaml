@@ -1,0 +1,9 @@
+$kind: collection
+description: "Organization registration, login (saves {{org_token}}), profile updates, and logo/license file uploads. Note: Newly registered organizations require Admin approval before creating events."
+auth:
+  - id: f0c54527-cc57-4b37-9ac1-d97981dafb41
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{org_token}}"
+order: 7000

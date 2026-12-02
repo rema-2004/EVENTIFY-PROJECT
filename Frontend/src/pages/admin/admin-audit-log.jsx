@@ -196,19 +196,6 @@ export default function AdminAuditLog() {
                                 </div>
                                 <button
                                     type="button"
-                                    id="btn-advanced-toggle"
-                                    className="btn-secondary"
-                                >
-                                    <span
-                                        className="material-symbols-outlined"
-                                        style={{ fontSize: 18 }}
-                                    >
-                                        tune
-                                    </span>{" "}
-                                    Advanced Filters
-                                </button>
-                                <button
-                                    type="button"
                                     id="btn-reset-filters"
                                     className="btn-secondary"
                                 >
@@ -220,53 +207,6 @@ export default function AdminAuditLog() {
                                     </span>{" "}
                                     Clear Filters
                                 </button>
-                            </div>
-                            <div className="advanced-filters-panel" id="audit-advanced-panel" hidden={true}>
-                                <label>
-                                    IP Address{" "}
-                                    <input
-                                        type="text"
-                                        id="audit-adv-ip"
-                                        className="input-primary"
-                                        placeholder="e.g. 192.168.1.100"
-                                    />
-                                </label>
-                                <label>
-                                    Device{" "}
-                                    <input
-                                        type="text"
-                                        id="audit-adv-device"
-                                        className="input-primary"
-                                        placeholder="e.g. Windows Desktop"
-                                    />
-                                </label>
-                                <label>
-                                    Browser{" "}
-                                    <input
-                                        type="text"
-                                        id="audit-adv-browser"
-                                        className="input-primary"
-                                        placeholder="e.g. Chrome"
-                                    />
-                                </label>
-                                <label>
-                                    OS{" "}
-                                    <input
-                                        type="text"
-                                        id="audit-adv-os"
-                                        className="input-primary"
-                                        placeholder="e.g. Windows 11"
-                                    />
-                                </label>
-                                <label>
-                                    Session ID{" "}
-                                    <input
-                                        type="text"
-                                        id="audit-adv-session"
-                                        className="input-primary"
-                                        placeholder="e.g. SESS-000123"
-                                    />
-                                </label>
                             </div>
                         </div>
                         <div className="mb-4 flex items-center justify-between">

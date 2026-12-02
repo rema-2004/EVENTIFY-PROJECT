@@ -1,0 +1,9 @@
+$kind: http-request
+description: Filter notifications by comma-separated `kind` values.
+url: "{{base_url}}/notifications?kind=team_approved,registration_confirmed"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  kind: team_approved,registration_confirmed
+order: 3000

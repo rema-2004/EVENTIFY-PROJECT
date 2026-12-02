@@ -1,0 +1,15 @@
+$kind: http-request
+description: Upload cover banner (JPG/PNG/WEBP). Select a local image file in form-data 'image' field before sending.
+url: "{{base_url}}/profile/cover"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src:
+        - ""
+      description: Select a local JPG/PNG banner file
+order: 7000

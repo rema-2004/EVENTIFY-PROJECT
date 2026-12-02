@@ -1,0 +1,33 @@
+$kind: http-request
+description: Update student headline, location, bio, skills, interests, and experience.
+url: "{{base_url}}/profile"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "headline": "Computer Science Student",
+      "location": "Amman, Jordan",
+      "about": "Interested in AI and web development.",
+      "open_to_opportunities": true,
+      "skills": [
+        "Python",
+        "React",
+        "Laravel"
+      ],
+      "interests": [
+        "AI",
+        "Web"
+      ],
+      "experience": [
+        {
+          "title": "Intern",
+          "organization": "TechGenius Labs",
+          "period": "2025",
+          "description": "Built REST APIs."
+        }
+      ]
+    }
+order: 3000

@@ -1,0 +1,15 @@
+$kind: http-request
+description: Upload student CV (PDF/DOC/DOCX). Select a local file in form-data 'cv' field before sending.
+url: "{{base_url}}/profile/cv"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content:
+    - type: file
+      key: cv
+      src:
+        - ""
+      description: Select a local PDF/DOCX resume file
+order: 9000

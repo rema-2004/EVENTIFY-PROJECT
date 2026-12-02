@@ -1,0 +1,7 @@
+$kind: http-request
+description: Approve a pending organization so it can log in and publish events.
+url: "{{base_url}}/admin/organizations/{{organization_id}}/approve"
+method: PATCH
+headers:
+  Accept: application/json
+order: 5000

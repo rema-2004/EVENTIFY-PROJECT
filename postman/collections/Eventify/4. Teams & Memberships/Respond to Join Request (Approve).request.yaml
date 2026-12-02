@@ -1,0 +1,13 @@
+$kind: http-request
+description: "Leader approves or rejects a join request (`action`: `approve` or `reject`)."
+url: "{{base_url}}/teams/{{team_id}}/requests/{{join_request_id}}"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "action": "approve"
+    }
+order: 7000

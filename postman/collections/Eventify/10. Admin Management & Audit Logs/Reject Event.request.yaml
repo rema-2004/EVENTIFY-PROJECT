@@ -1,0 +1,13 @@
+$kind: http-request
+description: Reject a submitted event with admin notes.
+url: "{{base_url}}/admin/events/{{competition_slug}}/reject"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "admin_notes": "Please clarify event schedule and prizes."
+    }
+order: 10000

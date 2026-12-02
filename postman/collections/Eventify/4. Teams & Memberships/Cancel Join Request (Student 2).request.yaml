@@ -1,0 +1,11 @@
+$kind: http-request
+description: Student 2 cancels their pending join request (re-send Join Request afterwards if continuing sequential flow).
+url: "{{base_url}}/teams/{{team_id}}/join"
+method: DELETE
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{token2}}"
+order: 5000

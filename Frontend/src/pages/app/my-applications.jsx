@@ -1,116 +1,118 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { toast } from '../../utils/toast.js'
-import { loadTeamRoster, saveTeamRoster } from './teamRoster.js'
+import { useAuth } from '../../hooks/useAuth'
+import { eventService } from '../../services/user/eventService.js'
+import { teamService } from '../../services/user/teamService.js'
+import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage, toastApiError } from './studentApi.js'
 
-const STORAGE_KEY = 'eventify_my_applications'
+// API registration status -> this page's tab keys.
+const STATUS_TO_TAB = { pending: 'pending', confirmed: 'accepted', rejected: 'rejected', cancelled: 'cancelled' }
 
-const INITIAL_APPLICATIONS = [
-    {
-        id: 1, eventId: 1, status: 'pending',
-        isCompetition: true,
-        category: 'competition',
-        icon: 'emoji_events', iconBg: 'bg-primary/10', iconColor: 'text-primary',
-        title: { en: 'Global AI Innovation Challenge', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي' },
-        sub:   { en: 'TechGenius Labs • Applied Jul 12, 2026', ar: 'TechGenius Labs • تقدّمت في 12 يوليو 2026' },
-        badge: { en: 'Pending Review', ar: 'قيد المراجعة' },
-        badgeCls: 'bg-tertiary/10 text-tertiary',
-        competitionDetails: {
-            competitionName: { en: 'Global AI Innovation Challenge 2026', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي 2026' },
-            track: { en: 'Generative AI & Autonomous Agents Track', ar: 'مسار الذكاء الاصطناعي التوليدي والوكلاء المستقلين' },
-            team: {
-                name: { en: 'AI Pioneers', ar: 'رواد الذكاء الاصطناعي' },
-                isLeader: true,
-                role: { en: 'Team Leader', ar: 'قائد الفريق' },
-                membersCount: 4,
-                members: [
-                    { id: 1, name: { en: 'Sarah Chen (You)', ar: 'سارة تشن (أنت)' }, role: { en: 'Team Lead', ar: 'قائد الفريق' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCsk7muPFHYbZe7Z-rUcABeLlGKC3fPcjQvlSlvDR2xQmsCdjD_N5AhN_FIpOxnBOoRFJLYbLp_sbVgThwqN61SNeKujEibFe8f5cuALXg14FqDKFra6QXhkb_QkJ9MaFs2NquGZyYUmOcXHcAxpytMjpzKqzdgt8y-bygB6f3e9Hwuc70pexiu63M8y-FeeoRKHQRbBWOnbK7Om1NIZFjccFbJeTi4Dct6x19p9enOjySz-zAc7WDkeiz2b5Zkyv7hciqBciIkhsI7' },
-                    { id: 2, name: { en: 'Marcus Thorne', ar: 'ماركوس ثورن' }, role: { en: 'Data Engineering', ar: 'هندسة البيانات' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCmxDoxVMYKdjLBI4LTyACovkoA7uosdPqmrae8x1N8ktTZL_u2lHHqBKZVBUlQBcWdpSUiUZd3cTPzyRjLO_jFUxCdutbIhy1pj8kvFx02gnLTAAPaQ4VlgTElAkYkQPBlfxbJrrgVrkg_9-VOh8rufjYPqqj7l23exRU5rNDr7p90wCxB5Eiex3SBJcTbCtAcZVDbubo4OWdf-lwjVcf-g8Uzrut7uEWkt3AR_S4ZeTb4nLPvdegGx8tz56WWbDgXgs38QzCGKN92' },
-                    { id: 3, name: { en: 'Elena Rodriguez', ar: 'إيلينا رودريغيز' }, role: { en: 'Product Design', ar: 'تصميم المنتج' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAOV34IwdMrDUOuFd5cGHQYtCTtgkIj993EGhm9-yJWSvP8ysLpA36Eyx10SBESZ7PtNZ-jqAbctO84uEIXhN0ulGxY-MOal6nmIYo5CfFgxE2WHVy7JW4In6iX9VVmzMp6QU-rDqAbEYHywag67SFhv5TYwuu0VpHZSoNoqW9izgBggdmllvvhSLRJFcvdWDoxZYzArX5GFZZjZwfUw8QpsUlD2QUbx9Z5sXxCExbF2yOaUnRHtdNtnevMhuEzcADkOnLt0KDTiIJm' },
-                    { id: 4, name: { en: 'James Wilson', ar: 'جيمس ويلسون' }, role: { en: 'Cloud Infrastructure', ar: 'البنية السحابية' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDcTN_fBBPE7UutBfaFRRZX5sFqx7xFgBTx1xJWZiRZiervLaW8j6fXApyz-lC37L-9-e9zem29PdBNnzmcyQAyN5BXQRnQZJU4F-9qCLTVZICagRsqbzn0oDsZ1XJSE-X-4ntW4ODtewcEdOgt43G-kCdMWu9kE6aos01MOOH6bJajd7IsUooiOCYCt-wEDO8yZ-33jR5Li1s7yFFOes26hwW7mokDuPDIY25dtmumzZGDKBW6lmLtnkANsucN6c9xEoLszP2it_hF' },
-                ]
-            },
-            prize: { en: '$50,000 Total Prizes', ar: '50,000$ جوائز نقدية' },
-            deadline: { en: 'Aug 20, 2026', ar: '20 أغسطس 2026' },
-            rules: {
-                en: 'Teams must consist of 2-6 members. Solutions must be open source.',
-                ar: 'يتكون الفريق من 2 إلى 6 أعضاء. يجب أن تكون الحلول مفتوحة المصدر.'
-            }
-        }
+const STATUS_LOOK = {
+    pending: {
+        badge: { en: 'Pending Review', ar: 'قيد المراجعة' }, badgeCls: 'bg-tertiary/10 text-tertiary',
+        iconBg: 'bg-primary/10', iconColor: 'text-primary',
     },
-    {
-        id: 2, eventId: 2, status: 'pending',
-        isCompetition: false,
-        category: 'workshop',
-        icon: 'terminal', iconBg: 'bg-primary/10', iconColor: 'text-primary',
-        title: { en: 'DevOps Masterclass', ar: 'ماستركلاس DevOps' },
-        sub:   { en: 'TechGenius Labs • Applied Jul 9, 2026', ar: 'TechGenius Labs • تقدّمت في 9 يوليو 2026' },
-        badge: { en: 'Pending Review', ar: 'قيد المراجعة' },
-        badgeCls: 'bg-tertiary/10 text-tertiary',
-    },
-    {
-        id: 3, eventId: 3, status: 'pending',
-        isCompetition: false,
-        category: 'bootcamp',
-        icon: 'groups', iconBg: 'bg-primary/10', iconColor: 'text-primary',
-        title: { en: 'Cloud Career Bootcamp', ar: 'معسكر مسار الحوسبة السحابية' },
-        sub:   { en: 'DevCommunity Hub • Applied Jul 4, 2026', ar: 'DevCommunity Hub • تقدّمت في 4 يوليو 2026' },
-        badge: { en: 'Pending Review', ar: 'قيد المراجعة' },
-        badgeCls: 'bg-tertiary/10 text-tertiary',
-    },
-    {
-        id: 4, eventId: 4, status: 'accepted',
-        isCompetition: false,
-        category: 'workshop',
+    accepted: {
+        badge: { en: 'Accepted', ar: 'مقبول' }, badgeCls: 'bg-success/10 text-success',
         icon: 'check_circle', iconBg: 'bg-success/10', iconColor: 'text-success', iconFill: true,
-        title: { en: 'Quantum Computing Workshop', ar: 'ورشة الحوسبة الكمية' },
-        sub:   { en: 'University Research Lab • Applied Jun 28, 2026', ar: 'مختبر الجامعة البحثي • تقدّمت في 28 يونيو 2026' },
-        badge: { en: 'Accepted', ar: 'مقبول' },
-        badgeCls: 'bg-success/10 text-success',
     },
-    {
-        id: 5, eventId: 5, status: 'accepted',
-        isCompetition: true,
-        category: 'competition',
-        icon: 'check_circle', iconBg: 'bg-success/10', iconColor: 'text-success', iconFill: true,
-        title: { en: 'Frontend Wizards 2026', ar: 'معالجو الواجهة الأمامية 2026' },
-        sub:   { en: 'DevCommunity Hub • Applied Jun 20, 2026', ar: 'DevCommunity Hub • تقدّمت في 20 يونيو 2026' },
-        badge: { en: 'Accepted', ar: 'مقبول' },
-        badgeCls: 'bg-success/10 text-success',
-        competitionDetails: {
-            competitionName: { en: 'Frontend Wizards Hackathon 2026', ar: 'هاكاثون معالجو الواجهة الأمامية 2026' },
-            track: { en: 'UI/UX & Interactive Design Track', ar: 'مسار واجهات وتجربة المستخدم التفاعلية' },
+    rejected: {
+        badge: { en: 'Not Selected', ar: 'لم يتم الاختيار' }, badgeCls: 'bg-error/10 text-error',
+        icon: 'cancel', iconBg: 'bg-error/10', iconColor: 'text-error', dim: true,
+    },
+    cancelled: {
+        badge: { en: 'Cancelled', ar: 'تم الإلغاء' }, badgeCls: 'bg-outline-variant/30 text-outline',
+        icon: 'event_busy', iconBg: 'bg-outline-variant/20', iconColor: 'text-outline', dim: true,
+    },
+}
+
+// Badges for a pending TEAM registration, by where it really waits.
+const TEAM_STAGE_LOOK = {
+    join_request: { badge: { en: 'Awaiting leader approval', ar: 'بانتظار موافقة القائد' }, badgeCls: 'bg-amber-500/10 text-amber-600' },
+    forming: { badge: { en: 'Team forming', ar: 'الفريق قيد التكوين' }, badgeCls: 'bg-primary/10 text-primary' },
+    org_review: { badge: { en: 'Under organization review', ar: 'قيد مراجعة المنظمة' }, badgeCls: 'bg-tertiary/10 text-tertiary' },
+}
+
+const TYPE_ICONS = { competition: 'emoji_events', workshop: 'terminal', course: 'school', event: 'campaign' }
+
+// EventRegistrationResource (+ the full team when it has one) -> the row this page renders.
+function registrationToApp(reg, teamsById, currentUserId) {
+    const ev = reg.event || {}
+    const status = STATUS_TO_TAB[reg.status] || 'pending'
+    const look = STATUS_LOOK[status]
+    const org = ev.organization?.name || 'EVENTIFY'
+    const appliedEn = formatDate(reg.registered_at, false)
+    const appliedAr = formatDate(reg.registered_at, true)
+    const team = reg.team ? (teamsById[reg.team.id] || reg.team) : null
+    const isLeader = Boolean(team?.leader && team.leader.id === currentUserId)
+    const teamMembers = (team?.members || []).map((m) => ({
+        id: m.user_id,
+        name: { en: m.name, ar: m.name },
+        role: m.role === 'leader' ? { en: 'Team Lead', ar: 'قائد الفريق' } : { en: 'Member', ar: 'عضو' },
+        img: initialsAvatar(m.name),
+    }))
+    const rejection = reg.status === 'rejected' && reg.rejection_reason ? ` • ${reg.rejection_reason}` : ''
+
+    // A pending team registration can mean three different things (TeamResource):
+    // - not in the approved members yet -> the join request waits for the LEADER;
+    // - submission_status "draft"       -> the team is still being formed;
+    // - submission_status "submitted"   -> the ORGANIZATION reviews the team
+    //   (the roster is frozen: nobody can leave until it responds).
+    const fullTeam = Boolean(team && teamsById[team.id])
+    const isMember = Boolean(team?.members?.some((m) => m.user_id === currentUserId))
+    let teamStage = null
+    if (team && reg.status === 'pending' && fullTeam) {
+        if (!isMember && !isLeader) teamStage = 'join_request'
+        else if (team.submission_status === 'submitted') teamStage = 'org_review'
+        else if (team.submission_status === 'draft') teamStage = 'forming'
+    }
+    const stageLook = TEAM_STAGE_LOOK[teamStage]
+    return {
+        id: reg.id,
+        eventId: ev.id,
+        slug: ev.slug,
+        status,
+        teamStage,
+        // DELETE /events/{slug}/register is refused once registration has closed;
+        // a finished or cancelled event has no registration window at all.
+        registrationClosed: ev.registration_status === 'closed' || ['completed', 'cancelled'].includes(ev.status),
+        isCompetition: ev.type === 'competition',
+        category: ev.type,
+        icon: look.icon || TYPE_ICONS[ev.type] || 'event',
+        iconBg: look.iconBg,
+        iconColor: look.iconColor,
+        iconFill: look.iconFill,
+        dim: look.dim,
+        title: { en: ev.title || '', ar: ev.title || '' },
+        sub: {
+            en: `${org} • Applied ${appliedEn}${rejection}`,
+            ar: `${org} • تقدّمت في ${appliedAr}${rejection}`,
+        },
+        badge: stageLook?.badge || look.badge,
+        badgeCls: stageLook?.badgeCls || look.badgeCls,
+        competitionDetails: team ? {
+            competitionName: { en: ev.title || '', ar: ev.title || '' },
+            track: { en: team.description || ev.prize || '', ar: team.description || ev.prize || '' },
             team: {
-                name: { en: 'CodeCraft Squad', ar: 'فرقة كودكرافت' },
-                isLeader: true,
-                role: { en: 'Team Leader', ar: 'قائد الفريق' },
-                membersCount: 3,
-                members: [
-                    { id: 1, name: { en: 'Sarah Chen (You)', ar: 'سارة تشن (أنت)' }, role: { en: 'Team Lead', ar: 'قائد الفريق' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCsk7muPFHYbZe7Z-rUcABeLlGKC3fPcjQvlSlvDR2xQmsCdjD_N5AhN_FIpOxnBOoRFJLYbLp_sbVgThwqN61SNeKujEibFe8f5cuALXg14FqDKFra6QXhkb_QkJ9MaFs2NquGZyYUmOcXHcAxpytMjpzKqzdgt8y-bygB6f3e9Hwuc70pexiu63M8y-FeeoRKHQRbBWOnbK7Om1NIZFjccFbJeTi4Dct6x19p9enOjySz-zAc7WDkeiz2b5Zkyv7hciqBciIkhsI7' },
-                    { id: 10, name: { en: 'Tariq Al-Mansoor', ar: 'طارق المنصور' }, role: { en: 'CSS & Motion Designer', ar: 'مصمم حركات وCSS' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBGWZsh5hb95_nQ-ArZECm2xz51h_f0sPqc4LL8qGy875HaknSaoOd9whCqRWOAJaYYuX_cBzGsQcjj8xhc7QoTT6y-XLY-KVOPvgiItAyfXLMKLZKaqxq-GFjHKVfw11WWKJratVoYRJUJkObmjI2Yh2SRjJkQAlP4hsyT5I5aoEcEKZ39ROl9jY0CJ-u0QfL5GKPKBgrP3_N9YxnPMk2WzIaIUweEhInZGIOhHa2d9HMQ9qQi-2PEjdpX9TumFB5OCFmHAI2G_Tcl' },
-                    { id: 11, name: { en: 'Nour El-Din', ar: 'نور الدين' }, role: { en: 'React Developer', ar: 'مطور React' }, img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCmxDoxVMYKdjLBI4LTyACovkoA7uosdPqmrae8x1N8ktTZL_u2lHHqBKZVBUlQBcWdpSUiUZd3cTPzyRjLO_jFUxCdutbIhy1pj8kvFx02gnLTAAPaQ4VlgTElAkYkQPBlfxbJrrgVrkg_9-VOh8rufjYPqqj7l23exRU5rNDr7p90wCxB5Eiex3SBJcTbCtAcZVDbubo4OWdf-lwjVcf-g8Uzrut7uEWkt3AR_S4ZeTb4nLPvdegGx8tz56WWbDgXgs38QzCGKN92' },
-                ]
+                id: team.id,
+                name: { en: team.name, ar: team.name },
+                isLeader,
+                role: isLeader
+                    ? { en: 'Team Leader', ar: 'قائد الفريق' }
+                    : teamStage === 'join_request' ? { en: 'Join request', ar: 'طلب انضمام' } : { en: 'Member', ar: 'عضو' },
+                membersCount: team.approved_members_count ?? teamMembers.length ?? 1,
+                members: teamMembers,
             },
-            prize: { en: '$10,000 Prizes', ar: '10,000$ جوائز' },
-            deadline: { en: 'Jul 30, 2026', ar: '30 يوليو 2026' },
-        }
-    },
-    {
-        id: 6, eventId: 6, status: 'rejected',
-        isCompetition: false,
-        category: 'event',
-        icon: 'cancel', iconBg: 'bg-error/10', iconColor: 'text-error',
-        title: { en: 'Global Design Summit', ar: 'قمة التصميم العالمية' },
-        sub:   { en: 'Global Design Guild • Applied Jun 2, 2026', ar: 'Global Design Guild • تقدّمت في 2 يونيو 2026' },
-        badge: { en: 'Not Selected', ar: 'لم يتم الاختيار' },
-        badgeCls: 'bg-error/10 text-error',
-        dim: true,
-    },
-]
+            prize: { en: ev.prize || '', ar: ev.prize || '' },
+        } : null,
+    }
+}
 
 const TABS = [
     { key: 'all',          labelEn: 'All',           labelAr: 'الكل' },
@@ -125,27 +127,32 @@ export default function MyApplications() {
     const ar = language === 'ar'
     const navigate = useNavigate()
 
-    const [applications, setApplications] = useState(() => {
-        try {
-            const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-            if (!Array.isArray(stored) || stored.length === 0) return INITIAL_APPLICATIONS
-            const seen = new Set(stored.map(a => a.eventId ?? a.id))
-            return [...stored, ...INITIAL_APPLICATIONS.filter(a => !seen.has(a.eventId ?? a.id))]
-        } catch {
-            return INITIAL_APPLICATIONS
-        }
-    })
+    const { account } = useAuth()
+    const currentUserId = account?.id ?? null
+    const [applications, setApplications] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
 
-    // Reset withdrawal flag on fresh page reload
-    // NOTE: 'eventify_withdrawn_competitions' is deliberately NOT cleared here — team-dashboard.jsx
-    // reads it to permanently hide competitions this user withdrew from; wiping it on every mount
-    // of this page made a withdrawn team reappear there as if the user had rejoined it.
-    useEffect(() => {
+    // GET /my/registrations (+ GET /teams/{id} for team entries, to know members and the leader).
+    const loadApplications = useCallback(async () => {
         try {
-            localStorage.removeItem('eventify_team_withdrawn')
-            localStorage.removeItem('eventify_team_members')
-        } catch {}
-    }, [])
+            const { items } = await fetchAllPages(eventService.myRegistrations)
+            const teamIds = [...new Set(items.map((r) => r.team?.id).filter(Boolean))]
+            const teams = await Promise.all(teamIds.map((id) => teamService.show(id).then((r) => r.data).catch(() => null)))
+            const teamsById = Object.fromEntries(teams.filter(Boolean).map((t) => [t.id, t]))
+            setApplications(items.map((reg) => registrationToApp(reg, teamsById, currentUserId)))
+            setLoadError('')
+        } catch (err) {
+            setLoadError(apiErrorMessage(err, ar))
+        } finally {
+            setLoading(false)
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [currentUserId])
+
+    useEffect(() => {
+        if (currentUserId) loadApplications()
+    }, [currentUserId, loadApplications])
 
     const [activeFilter, setActiveFilter] = useState('all')
     const [confirmModal, setConfirmModal] = useState({ open: false, app: null, loading: false })
@@ -177,12 +184,7 @@ export default function MyApplications() {
 
         // If user is Leader and there are other members in the team (> 1), open in-modal leadership transfer
         if (app.isCompetition && isLeader && membersCount > 1) {
-            // app.id doubles as the competition id team-dashboard.jsx keys its roster by
-            // (see teamRoster.js) — read the live roster so a leadership change made there
-            // shows up here too, instead of this page's own frozen seed data.
-            const teamMembers = loadTeamRoster(app.id, team.members || [])
-
-            const candidates = teamMembers.filter(m => m.id !== 1)
+            const candidates = (team.members || []).filter(m => m.id !== currentUserId)
             const initialCandidateId = candidates[0]?.id || ''
 
             setLeaderTransferModal({
@@ -206,69 +208,37 @@ export default function MyApplications() {
 
         setLeaderTransferModal(prev => ({ ...prev, loading: true }))
 
-        // Simulate unified API call
-        setTimeout(() => {
-            const app = leaderTransferModal.app
-            const selectedMember = leaderTransferModal.members.find(
-                m => String(m.id) === String(leaderTransferModal.selectedLeaderId)
-            )
-            const selectedMemberName = selectedMember
-                ? (typeof selectedMember.name === 'object' ? (ar ? selectedMember.name.ar : selectedMember.name.en) : selectedMember.name)
-                : (ar ? 'القائد الجديد' : 'New Leader')
+        const app = leaderTransferModal.app
+        const selectedMember = leaderTransferModal.members.find(
+            m => String(m.id) === String(leaderTransferModal.selectedLeaderId)
+        )
+        const selectedMemberName = selectedMember
+            ? (typeof selectedMember.name === 'object' ? (ar ? selectedMember.name.ar : selectedMember.name.en) : selectedMember.name)
+            : (ar ? 'القائد الجديد' : 'New Leader')
 
-            // 1. Update application in state to cancelled
-            setApplications(prev => {
-                const updated = prev.map(a => a.id === app.id ? {
-                    ...a,
-                    status: 'cancelled',
-                    badge: { en: 'Cancelled', ar: 'تم الإلغاء' },
-                    badgeCls: 'bg-outline-variant/30 text-outline',
-                    icon: 'event_busy',
-                    iconBg: 'bg-outline-variant/20',
-                    iconColor: 'text-outline',
-                    dim: true,
-                } : a)
-                try {
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-                } catch { /* ignore */ }
-                return updated
-            })
-
-            // 2. Mark user as withdrawn from this specific competition's team
-            try {
-                const withdrawn = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
-                if (!withdrawn.includes(app.id)) withdrawn.push(app.id)
-                localStorage.setItem('eventify_withdrawn_competitions', JSON.stringify(withdrawn))
-                localStorage.setItem('eventify_team_withdrawn', 'true')
-            } catch {}
-
-            // 2b. Persist the new leader to the same roster store team-dashboard.jsx
-            // reads from, and drop the departing leader from it — otherwise the
-            // transfer picked here would be invisible anywhere else in the app.
-            const remainingRoster = leaderTransferModal.members.map(m => ({
-                ...m,
-                isLeader: String(m.id) === String(leaderTransferModal.selectedLeaderId),
-            }))
-            saveTeamRoster(app.id, remainingRoster)
-
-            // 3. Close modal & reset loading
-            setLeaderTransferModal({
-                open: false,
-                app: null,
-                teamName: '',
-                members: [],
-                selectedLeaderId: null,
-                loading: false,
-            })
-
-            // 4. Show success toast without ANY redirect! User stays on My Event.
+        try {
+            // 1. Hand the team to the chosen member, 2. cancel the (now former) leader's registration.
+            await teamService.transferLeadership(app.competitionDetails.team.id, { user_id: Number(leaderTransferModal.selectedLeaderId) })
+            await eventService.cancelRegistration(app.slug)
             toast(
                 ar
                     ? `تم نقل قيادة الفريق إلى "${selectedMemberName}" وإلغاء تسجيلك بنجاح.`
                     : `Leadership transferred to "${selectedMemberName}" and your registration cancelled.`,
                 'success'
             )
-        }, 600)
+        } catch (err) {
+            toastApiError(err, ar)
+        }
+
+        setLeaderTransferModal({
+            open: false,
+            app: null,
+            teamName: '',
+            members: [],
+            selectedLeaderId: null,
+            loading: false,
+        })
+        await loadApplications()
     }
 
     const confirmCancel = async () => {
@@ -276,30 +246,22 @@ export default function MyApplications() {
         setConfirmModal(prev => ({ ...prev, loading: true }))
         const app = confirmModal.app
 
-        setApplications(prev => {
-            const updated = prev.map(a => a.id === app.id ? {
-                ...a,
-                status: 'cancelled',
-                badge: { en: 'Cancelled', ar: 'تم الإلغاء' },
-                badgeCls: 'bg-outline-variant/30 text-outline',
-                icon: 'event_busy',
-                iconBg: 'bg-outline-variant/20',
-                iconColor: 'text-outline',
-                dim: true,
-            } : a)
-            try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(updated))
-            } catch { /* ignore */ }
-            return updated
-        })
+        try {
+            await eventService.cancelRegistration(app.slug)
+            toast(
+                app.teamStage === 'join_request'
+                    ? (ar ? 'تم سحب طلب الانضمام.' : 'Your join request was withdrawn.')
+                    : ar
+                    ? `تم إلغاء التسجيل في "${app.title.ar}" بنجاح.`
+                    : `Successfully cancelled registration for "${app.title.en}".`,
+                'success'
+            )
+        } catch (err) {
+            toastApiError(err, ar)
+        }
 
         setConfirmModal({ open: false, app: null, loading: false })
-        toast(
-            ar
-                ? `تم إلغاء التسجيل في "${app.title.ar}" بنجاح.`
-                : `Successfully cancelled registration for "${app.title.en}".`,
-            'success'
-        )
+        await loadApplications()
     }
 
     return (
@@ -352,7 +314,10 @@ export default function MyApplications() {
                 {/* Applications List */}
                 <div key={activeFilter} className="flex flex-col gap-4 fade-in">
                     {visible.map((app, idx) => {
-                        const canCancel = app.status === 'pending' || app.status === 'accepted'
+                        // While the organization reviews the team nobody can leave it (the API refuses).
+                        const frozen = app.teamStage === 'org_review'
+                        const canCancel = (app.status === 'pending' || app.status === 'accepted') && !app.registrationClosed && !frozen
+                        const isJoinRequest = app.teamStage === 'join_request'
 
                         return (
                             <div
@@ -391,8 +356,8 @@ export default function MyApplications() {
                                             <span>•</span>
                                             <span className="bg-surface-container-high px-2 py-0.5 rounded-md text-[11px] font-semibold text-on-surface">
                                                 {ar
-                                                    ? `فريق: ${typeof app.competitionDetails.team.name === 'object' ? app.competitionDetails.team.name.ar : app.competitionDetails.team.name} (${app.competitionDetails.team.isLeader ? 'أنت قائد الفريق' : 'عضو'} • ${app.competitionDetails.team.membersCount} أعضاء)`
-                                                    : `Team: ${typeof app.competitionDetails.team.name === 'object' ? app.competitionDetails.team.name.en : app.competitionDetails.team.name} (${app.competitionDetails.team.isLeader ? 'Team Leader' : 'Member'} • ${app.competitionDetails.team.membersCount} members)`}
+                                                    ? `فريق: ${typeof app.competitionDetails.team.name === 'object' ? app.competitionDetails.team.name.ar : app.competitionDetails.team.name} (${app.competitionDetails.team.role.ar} • ${app.competitionDetails.team.membersCount} أعضاء)`
+                                                    : `Team: ${typeof app.competitionDetails.team.name === 'object' ? app.competitionDetails.team.name.en : app.competitionDetails.team.name} (${app.competitionDetails.team.role.en} • ${app.competitionDetails.team.membersCount} members)`}
                                             </span>
                                         </div>
                                     )}
@@ -420,18 +385,38 @@ export default function MyApplications() {
                                             type="button"
                                             onClick={() => handleCancelClick(app)}
                                             className="px-3.5 py-2 rounded-full border border-error/30 text-error hover:bg-error hover:text-white font-label-sm text-label-sm transition-all whitespace-nowrap flex items-center gap-1.5 shadow-sm active:scale-95"
-                                            title={ar ? 'إلغاء التسجيل في هذه الفعالية أو المسابقة' : 'Unregister / Withdraw'}
+                                            title={isJoinRequest
+                                                ? (ar ? 'سحب طلب الانضمام إلى هذا الفريق' : 'Withdraw your request to join this team')
+                                                : (ar ? 'إلغاء التسجيل في هذه الفعالية أو المسابقة' : 'Unregister / Withdraw')}
                                         >
                                             <span className="material-symbols-outlined text-[16px]">cancel</span>
-                                            <span>{ar ? 'إلغاء التسجيل' : 'Unregister'}</span>
+                                            <span>{isJoinRequest ? (ar ? 'سحب طلب الانضمام' : 'Withdraw request') : (ar ? 'إلغاء التسجيل' : 'Unregister')}</span>
                                         </button>
+                                    )}
+                                    {frozen && !app.registrationClosed && (
+                                        <span className="text-[11px] text-on-surface-variant max-w-[200px] leading-snug">
+                                            {ar ? 'لا يمكن مغادرة الفريق أثناء مراجعة المنظمة.' : 'You cannot leave the team while the organization reviews it.'}
+                                        </span>
                                     )}
                                 </div>
                             </div>
                         )
                     })}
 
-                    {visible.length === 0 && (
+                    {loading && (
+                        <div className="text-center py-16 bg-surface-container-lowest rounded-2xl border border-dashed border-outline-variant/60 p-8">
+                            <span className="material-symbols-outlined text-4xl text-outline mb-2 animate-spin">progress_activity</span>
+                        </div>
+                    )}
+
+                    {!loading && loadError && (
+                        <div className="text-center py-16 bg-surface-container-lowest rounded-2xl border border-dashed border-outline-variant/60 p-8">
+                            <span className="material-symbols-outlined text-4xl text-error mb-2">cloud_off</span>
+                            <p className="text-on-surface-variant font-body-md text-body-md">{loadError}</p>
+                        </div>
+                    )}
+
+                    {!loading && !loadError && visible.length === 0 && (
                         <div className="text-center py-16 bg-surface-container-lowest rounded-2xl border border-dashed border-outline-variant/60 p-8">
                             <span className="material-symbols-outlined text-4xl text-outline mb-2">inbox</span>
                             <p className="text-on-surface-variant font-body-md text-body-md">
@@ -494,7 +479,7 @@ export default function MyApplications() {
                                             {typeof detailsModal.app.competitionDetails.team.name === 'object' ? (ar ? detailsModal.app.competitionDetails.team.name.ar : detailsModal.app.competitionDetails.team.name.en) : detailsModal.app.competitionDetails.team.name}
                                         </p>
                                         <p className="text-xs text-outline mt-0.5">
-                                            {ar ? `دورك في الفريق: ${detailsModal.app.competitionDetails.team.isLeader ? 'قائد الفريق (Team Leader)' : 'عضو'}` : `Your role: ${detailsModal.app.competitionDetails.team.isLeader ? 'Team Leader' : 'Member'}`}
+                                            {ar ? `دورك في الفريق: ${detailsModal.app.competitionDetails.team.role.ar}` : `Your role: ${detailsModal.app.competitionDetails.team.role.en}`}
                                         </p>
                                     </div>
                                 </>
@@ -515,9 +500,9 @@ export default function MyApplications() {
                             {detailsModal.app.competitionDetails?.team?.name && detailsModal.app.status !== 'cancelled' ? (
                                 <button
                                     onClick={() => {
-                                        const targetId = detailsModal.app.id
+                                        const targetId = detailsModal.app.competitionDetails.team.id
                                         setDetailsModal({ open: false, app: null })
-                                        navigate(`/app/team-dashboard?id=${targetId}`, { state: { competitionId: targetId } })
+                                        navigate(`/app/team-dashboard?team=${targetId}`, { state: { teamId: targetId } })
                                     }}
                                     className="flex-1 py-2.5 px-4 rounded-xl bg-[#FF4D2E] text-white font-bold text-xs hover:bg-[#e03d20] transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                                 >
@@ -679,12 +664,18 @@ export default function MyApplications() {
                             <span className="material-symbols-outlined text-3xl">event_busy</span>
                         </div>
                         <h3 className="font-headline-sm text-headline-sm text-center font-bold text-on-surface mb-2">
-                            {ar ? 'تأكيد إلغاء التسجيل' : 'Confirm Registration Cancellation'}
+                            {confirmModal.app?.teamStage === 'join_request'
+                                ? (ar ? 'سحب طلب الانضمام' : 'Withdraw Join Request')
+                                : (ar ? 'تأكيد إلغاء التسجيل' : 'Confirm Registration Cancellation')}
                         </h3>
                         <p className="font-body-md text-body-md text-center text-on-surface-variant mb-4">
-                            {ar
-                                ? 'هل أنت متأكد من رغبتك في إلغاء تسجيلك والانسحاب من هذه الفعالية؟'
-                                : 'Are you sure you want to cancel your registration for this event?'}
+                            {confirmModal.app?.teamStage === 'join_request'
+                                ? (ar
+                                    ? `هل تريد سحب طلب انضمامك إلى فريق "${confirmModal.app.competitionDetails.team.name.ar}"؟`
+                                    : `Withdraw your request to join "${confirmModal.app.competitionDetails.team.name.en}"?`)
+                                : (ar
+                                    ? 'هل أنت متأكد من رغبتك في إلغاء تسجيلك والانسحاب من هذه الفعالية؟'
+                                    : 'Are you sure you want to cancel your registration for this event?')}
                         </p>
 
                         {confirmModal.app && (
@@ -699,7 +690,9 @@ export default function MyApplications() {
                         )}
 
                         <p className="text-xs text-outline text-center mb-6">
-                            {ar
+                            {confirmModal.app?.teamStage === 'join_request'
+                                ? (ar ? '💡 يمكنك طلب الانضمام إلى فريق آخر بعد سحب الطلب.' : '💡 You can ask to join another team afterwards.')
+                                : ar
                                 ? '💡 ملاحظة: سيتم إخلاء مقعدك بالفعالية، ويمكنك التسجيل مجدداً لاحقاً ما دامت المقاعد متاحة.'
                                 : '💡 Note: Your seat will be vacated. You can register again later as long as seats remain available.'}
                         </p>
@@ -727,7 +720,9 @@ export default function MyApplications() {
                                 <span>
                                     {confirmModal.loading
                                         ? (ar ? 'جاري الإلغاء...' : 'Cancelling...')
-                                        : (ar ? 'نعم، إلغاء التسجيل' : 'Yes, Cancel')}
+                                        : confirmModal.app?.teamStage === 'join_request'
+                                            ? (ar ? 'نعم، اسحب الطلب' : 'Yes, withdraw')
+                                            : (ar ? 'نعم، إلغاء التسجيل' : 'Yes, Cancel')}
                                 </span>
                             </button>
                         </div>

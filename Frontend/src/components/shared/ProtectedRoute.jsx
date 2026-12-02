@@ -1,30 +1,40 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import { getSession, getToken } from '../../services/api'
+import { useAuth } from '../../hooks/useAuth'
 
 /**
- * ProtectedRoute: Enforces client-side role authorization for the 4 categories:
+ * ProtectedRoute: Enforces client-side role authorization for the 3 areas:
  * - 'participant': Student/App area (/app/*)
  * - 'organization': Organization area (/org/*)
  * - 'admin': Platform operations (/admin/*)
+ *
+ * The role comes from AuthContext (verified against the API on load).
+ * The real protection is server-side: every API call checks the token/role.
  */
 export default function ProtectedRoute({ allowedRoles, children }) {
     const location = useLocation()
-    const session = getSession()
-    const token = getToken()
+    const { status, role } = useAuth()
 
-    // Determine current user role (only trust the participant flag alongside a real token)
-    const participant = token && localStorage.getItem('eventify_current_participant')
-    const currentRole = session?.role || (session?.accountType === 'organization' ? 'organization' : participant ? 'participant' : null)
+    const wrongRole = role && allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(role)
 
-    // If not authenticated at all
-    if (!token && !currentRole) {
+    // Still verifying the token cookie with the server. If the stored role
+    // already can't open this area, redirect now instead of waiting.
+    if (status === 'loading' && !wrongRole) {
+        return (
+            <div className="min-h-screen flex items-center justify-center" role="status" aria-live="polite">
+                <span className="material-symbols-outlined text-[32px] text-primary animate-spin">progress_activity</span>
+            </div>
+        )
+    }
+
+    // Not authenticated at all
+    if (status === 'guest' || !role) {
         return <Navigate to="/auth/login" state={{ from: location }} replace />
     }
 
     // If roles are specified and user role doesn't match
-    if (allowedRoles && allowedRoles.length > 0 && currentRole && !allowedRoles.includes(currentRole)) {
-        if (currentRole === 'admin') return <Navigate to="/admin/dashboard" replace />
-        if (currentRole === 'organization') return <Navigate to="/org/dashboard" replace />
+    if (wrongRole) {
+        if (role === 'admin') return <Navigate to="/admin/dashboard" replace />
+        if (role === 'organization') return <Navigate to="/org/dashboard" replace />
         return <Navigate to="/app" replace />
     }
 

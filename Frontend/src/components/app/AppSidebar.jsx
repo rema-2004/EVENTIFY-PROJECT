@@ -1,6 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { toast as showGlobalToast } from '../../utils/toast'
 
 /**
  * AppSidebar - Primary Navigation (Single Source of Truth)
@@ -59,29 +58,6 @@ export default function AppSidebar() {
                 })}
             </nav>
 
-            {/* PRO PLAN Banner Card */}
-            <div className="mt-auto p-4 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200/80 dark:border-white/10 space-y-2">
-                <p className="font-label-sm text-xs font-bold text-[#FF4D2E] tracking-wider uppercase">
-                    {ar ? 'الخطة الاحترافية' : 'PRO PLAN'}
-                </p>
-                <p className="font-body-md text-xs text-slate-500 dark:text-gray-400 leading-relaxed">
-                    {ar
-                        ? 'افتح التطابق المتقدم بالذكاء الاصطناعي ورؤى Rafeeq ذات الأولوية.'
-                        : 'Unlock advanced AI matching and priority Rafeeq insights.'}
-                </p>
-                <button
-                    type="button"
-                    className="w-full py-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer shadow-sm"
-                    onClick={() =>
-                        showGlobalToast(
-                            ar ? 'ميزة الترقية قريباً!' : 'Upgrade feature coming soon!',
-                            'info'
-                        )
-                    }
-                >
-                    {ar ? 'ترقية' : 'Upgrade'}
-                </button>
-            </div>
         </aside>
     )
 }

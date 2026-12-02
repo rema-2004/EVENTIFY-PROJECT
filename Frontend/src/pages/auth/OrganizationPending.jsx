@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useMotion } from '../../hooks/useMotion'
+import { clearSession } from '../../services/api.js'
 import '../../styles/auth/auth-shell.css'
 import '../../styles/auth/auth.css'
 
@@ -12,9 +13,16 @@ export default function OrganizationPending() {
 
     const [seconds, setSeconds] = useState(10)
 
+    // The account waits for the admin's approval: sign out and go back to the
+    // visitor site. The organization logs in again once it is approved.
+    const leave = () => {
+        clearSession()
+        navigate('/', { replace: true })
+    }
+
     useEffect(() => {
         if (seconds <= 0) {
-            navigate('/org/dashboard')
+            leave()
             return
         }
         const timer = window.setTimeout(() => setSeconds((s) => s - 1), 1000)
@@ -52,7 +60,7 @@ export default function OrganizationPending() {
                     </div>
 
                     <button
-                        onClick={() => navigate('/org/dashboard')}
+                        onClick={leave}
                         className="inline-flex items-center justify-center h-14 px-10 rounded-full bg-primary text-on-primary font-label-lg text-label-lg btn-primary transition-all mt-10 w-full sm:w-auto"
                     >
                         {t('auth.orgPending.goHome')}

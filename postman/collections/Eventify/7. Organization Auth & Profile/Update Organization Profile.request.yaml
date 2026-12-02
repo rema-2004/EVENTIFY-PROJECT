@@ -1,0 +1,16 @@
+$kind: http-request
+description: Update organization details (description, website, city, country).
+url: "{{base_url}}/org/profile"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "description": "Leading tech innovation hub in Jordan.",
+      "website": "https://example.org",
+      "city": "Amman",
+      "country": "Jordan"
+    }
+order: 4000

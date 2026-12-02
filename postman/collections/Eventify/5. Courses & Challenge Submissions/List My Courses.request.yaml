@@ -1,0 +1,13 @@
+$kind: http-request
+description: Retrieve authenticated student's courses. Updates {{course_id}}.
+url: "{{base_url}}/my/courses"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) { pm.environment.set('course_id', json.data[0].id); }
+    language: text/javascript
+order: 2000

@@ -1,0 +1,7 @@
+$kind: http-request
+description: Remove current student avatar.
+url: "{{base_url}}/profile/avatar"
+method: DELETE
+headers:
+  Accept: application/json
+order: 6000

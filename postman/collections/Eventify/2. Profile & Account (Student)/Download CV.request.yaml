@@ -1,0 +1,7 @@
+$kind: http-request
+description: Download the uploaded student CV binary stream.
+url: "{{base_url}}/profile/cv"
+method: GET
+headers:
+  Accept: application/json
+order: 10000

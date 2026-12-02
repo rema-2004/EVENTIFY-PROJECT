@@ -1,0 +1,7 @@
+$kind: http-request
+description: Retrieve KPIs, applicant time-series, categories, and recent activity.
+url: "{{base_url}}/org/dashboard"
+method: GET
+headers:
+  Accept: application/json
+order: 1000

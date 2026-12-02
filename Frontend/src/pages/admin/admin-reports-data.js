@@ -6,7 +6,7 @@
 (function () {
     const TYPES = ['Users', 'Events', 'Registration', 'Organizations', 'Platform Performance'];
     const STATUSES = ['Completed', 'In Progress', 'Failed', 'Scheduled'];
-    const FORMATS = ['PDF', 'Excel', 'CSV'];
+    const FORMATS = ['PDF', 'Excel'];
     const CREATORS = ['Platform Admin', 'Admin Reviewer'];
 
     function seeded(seed) {
@@ -74,14 +74,24 @@
                     summary: [
                         { label: 'Total Users', value: '8,420' },
                         { label: 'New This Period', value: '412' },
-                        { label: 'Active Users', value: '5,180' }
+                        { label: 'Active Users', value: '5,180' },
+                        { label: 'Suspended Accounts', value: '46' }
                     ],
                     chart: {
                         type: 'line',
                         labels: ['W1', 'W2', 'W3', 'W4'],
                         datasets: [{ label: 'New users', data: [86, 104, 98, 124] }]
                     },
-                    table: null
+                    table: {
+                        headers: ['User', 'Role', 'Status', 'Joined'],
+                        rows: [
+                            ['Lara Haddad', 'Participant', 'Active', '2026-09-28'],
+                            ['Omar Fares', 'Participant', 'Active', '2026-09-25'],
+                            ['Reem Qassem', 'Participant', 'Active', '2026-09-22'],
+                            ['Hadi Younes', 'Participant', 'Suspended', '2026-09-20'],
+                            ['Zain Robotics', 'Organization', 'Active', '2026-09-18']
+                        ]
+                    }
                 };
             case 'Events':
                 return {
@@ -93,12 +103,13 @@
                     ],
                     chart: {
                         type: 'doughnut',
-                        // Must match the categories on /admin/dashboard's "By category" chart
+                        // Same categories as /admin/dashboard's "By category" chart, scaled
+                        // (same 112:96:84:56 ratio) so the slices add up to Total Events (248).
                         labels: ['Event', 'Workshop', 'Competition', 'Course'],
-                        datasets: [{ data: [112, 96, 84, 56] }]
+                        datasets: [{ data: [80, 68, 60, 40] }]
                     },
                     table: {
-                        headers: ['Event', 'Category', 'Applicants'],
+                        headers: ['Event', 'Field', 'Applicants'],
                         rows: [
                             ['AI Innovation Challenge', 'Artificial Intelligence', 1240],
                             ['Regional Programming Challenge', 'Programming', 980],
@@ -120,7 +131,7 @@
                         datasets: [{ label: 'Registrations', data: [21460, 892, 1958] }]
                     },
                     table: {
-                        headers: ['Target', 'Type', 'Status', 'Date'],
+                        headers: ['Target', 'Type', 'Application Status', 'Date'],
                         rows: [
                             ['AI Innovation Challenge', 'Competition', 'Pending', '2026-09-04'],
                             ['EVENTIFY Demo Day', 'Event', 'Accepted', '2026-09-04'],
@@ -134,7 +145,7 @@
                         { label: 'Total Organizations', value: '312' },
                         { label: 'Verified', value: '259' },
                         { label: 'Opportunities Published', value: '1,742' },
-                        { label: 'Avg Rating', value: '4.7' }
+                        { label: 'Pending Verification', value: '31' }
                     ],
                     chart: {
                         type: 'bar',
@@ -146,7 +157,7 @@
                         rows: [
                             ['TechGenius Labs', 'Company', 'Yes', 12],
                             ['DevCommunity Hub', 'Company', 'Yes', 8],
-                            ['DesignHub Amman', 'Student Club', 'No', 4]
+                            ['DesignHub Amman', 'Student Club', '', 0]
                         ]
                     }
                 };
@@ -166,9 +177,7 @@
                     table: {
                         headers: ['Service Component', 'Health Status', 'Uptime SLA'],
                         rows: [
-                            ['Core REST API Gateway', 'Healthy (Operational)', '99.98%'],
-                            ['Search & Filtering Index', 'Healthy (Operational)', '99.91%'],
-                            ['Notification & Socket Service', 'Healthy (Operational)', '99.85%']
+                            ['Core REST API Gateway', 'Healthy (Operational)', '99.98%']
                         ]
                     }
                 };

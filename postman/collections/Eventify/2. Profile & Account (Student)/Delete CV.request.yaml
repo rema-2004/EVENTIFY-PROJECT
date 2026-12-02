@@ -1,0 +1,7 @@
+$kind: http-request
+description: Delete the uploaded student CV.
+url: "{{base_url}}/profile/cv"
+method: DELETE
+headers:
+  Accept: application/json
+order: 11000

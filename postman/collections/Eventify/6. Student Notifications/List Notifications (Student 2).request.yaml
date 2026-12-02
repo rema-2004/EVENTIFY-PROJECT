@@ -1,0 +1,11 @@
+$kind: http-request
+description: Retrieve notifications for Student 2.
+url: "{{base_url}}/notifications"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{token2}}"
+order: 2000

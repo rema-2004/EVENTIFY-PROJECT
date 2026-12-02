@@ -5,7 +5,9 @@ import AppLangToggle from './AppLangToggle'
 import { useOnboarding } from '../../context/OnboardingContext'
 import { useTheme } from '../../hooks/useTheme'
 import { toast } from '../../utils/toast'
-import { clearSession } from '../../services/api.js'
+import { useAuth } from '../../hooks/useAuth'
+import { notificationService, NOTIFICATIONS_CHANGED_EVENT } from '../../services/notificationService.js'
+import { initialsAvatar } from '../../pages/app/studentApi.js'
 
 const NAV_LINKS = [
     { to: '/app', label: 'Home', labelAr: 'الرئيسية' },
@@ -15,9 +17,6 @@ const NAV_LINKS = [
     { to: '/app/notifications', label: 'Notifications', labelAr: 'الإشعارات' },
 ]
 
-const PROFILE_IMAGE =
-    'https://lh3.googleusercontent.com/aida-public/AB6AXuCaUW4ycO4zpbXU8-f7qQ8e67JQFR0kFopGobvmcyuwtb7RmtLjv8uPEEmSl-hbsk0Uo2ApZUUq0wRlZ_zn8PJ4ugNgbj5OOGiU0BEkvvm8agYRwod83fIHy3htoOWJsIvO4ldpAhRTz0oyAMispIOZSiEf-bq73m7QKJeH-ZAfVM4q8r4pOddVVra4gOVTwYxIXtrSAQ5_f0WzHxDTzUUNzi4IEbgzPPqIh4aHvXgk12witr7-3N8pVFOo07Rs0y08Ht-8bubrd2i-'
-
 export default function AppNavbar() {
     const { pathname } = useLocation()
     const navigate = useNavigate()
@@ -26,6 +25,26 @@ export default function AppNavbar() {
     const { isDark, toggleTheme } = useTheme()
     const isAr = i18n.language === 'ar'
     const isProfilePage = pathname === '/app/profile'
+    const { account, logout } = useAuth()
+    const profileImage = account?.avatar || initialsAvatar(account?.name || userProfile?.fullName)
+    const onNotificationsPage = pathname === '/app/notifications'
+
+    // Unread notifications count (meta.unread_count of GET /notifications).
+    const [unreadCount, setUnreadCount] = useState(0)
+    useEffect(() => {
+        if (!account?.id || !isProfileComplete) return undefined
+        let alive = true
+        const load = () => notificationService.list({ unread: 1 })
+            .then((res) => { if (alive) setUnreadCount(res.meta?.unread_count ?? res.meta?.total ?? 0) })
+            .catch(() => {})
+        load()
+        // The notifications page marks items as read: refresh the badge at once.
+        window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, load)
+        return () => {
+            alive = false
+            window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, load)
+        }
+    }, [account?.id, isProfileComplete, onNotificationsPage])
 
     const [dropdownOpen, setDropdownOpen] = useState(false)
     const dropdownRef = useRef(null)
@@ -114,6 +133,11 @@ export default function AppNavbar() {
                                     }
                                 >
                                     {isAr ? labelAr : label}
+                                    {to === '/app/notifications' && unreadCount > 0 && (
+                                        <span className="ms-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF4D2E] text-white text-[10px] font-bold align-top">
+                                            {unreadCount > 99 ? '99+' : unreadCount}
+                                        </span>
+                                    )}
                                 </Link>
                             )
                         })}
@@ -122,19 +146,6 @@ export default function AppNavbar() {
 
                 {/* Far Right: Utility Actions */}
                 <div className="flex items-center gap-3 shrink-0">
-                    {/* Rafeeq AI button - conditionally shown ONLY if isProfileComplete is true */}
-                    {isProfileComplete && (
-                        <Link
-                            className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 bg-[#FF4D2E]/10 hover:bg-[#FF4D2E]/15 rounded-full text-[#FF4D2E] text-xs font-bold transition-all border border-[#FF4D2E]/20"
-                            to="/app/rafeeq"
-                        >
-                            <span className="material-symbols-outlined text-[17px]">
-                                smart_toy
-                            </span>
-                            <span>{t('appNav.rafeeqAI')}</span>
-                        </Link>
-                    )}
-
                     {/* Language toggle */}
                     <AppLangToggle />
 
@@ -172,7 +183,7 @@ export default function AppNavbar() {
                                 <img
                                     className="w-full h-full object-cover"
                                     alt="Profile"
-                                    src={PROFILE_IMAGE}
+                                    src={profileImage}
                                 />
                             </div>
                             {!isProfileComplete && (
@@ -194,10 +205,10 @@ export default function AppNavbar() {
                                 {/* Current User Info */}
                                 <div className="px-3 py-2 border-b border-slate-100 dark:border-white/10">
                                     <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                                        {userProfile?.fullName || (isAr ? 'مشارك جديد' : 'John Narina')}
+                                        {account?.name || userProfile?.fullName || (isAr ? 'مشارك جديد' : 'New participant')}
                                     </p>
                                     <p className="text-xs text-slate-500 dark:text-gray-400 truncate mt-0.5">
-                                        {userProfile?.email || 'john@example.com'}
+                                        {account?.email || userProfile?.email || ''}
                                     </p>
 
                                     {/* Account Status Indicator */}
@@ -222,6 +233,16 @@ export default function AppNavbar() {
                                             <i className="fa-regular fa-user text-[13px] text-slate-500"></i>
                                             <span>{isAr ? 'الملف الشخصي' : 'My Profile'}</span>
                                         </Link>
+                                        {/* Opens the change-password dialog on the profile page */}
+                                        <Link
+                                            to="/app/profile"
+                                            state={{ openChangePassword: true }}
+                                            onClick={() => setDropdownOpen(false)}
+                                            className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors"
+                                        >
+                                            <i className="fa-solid fa-lock text-[13px] text-slate-500"></i>
+                                            <span>{isAr ? 'تغيير كلمة المرور' : 'Change Password'}</span>
+                                        </Link>
                                     </div>
                                 )}
 
@@ -231,7 +252,7 @@ export default function AppNavbar() {
                                         type="button"
                                         onClick={() => {
                                             setDropdownOpen(false)
-                                            clearSession()
+                                            logout()
                                             navigate('/auth/login')
                                         }}
                                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors text-left"

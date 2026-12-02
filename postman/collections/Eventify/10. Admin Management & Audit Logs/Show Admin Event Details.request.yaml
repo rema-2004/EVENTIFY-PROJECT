@@ -1,0 +1,7 @@
+$kind: http-request
+description: Inspect single event details as admin.
+url: "{{base_url}}/admin/events/{{competition_slug}}"
+method: GET
+headers:
+  Accept: application/json
+order: 8000

@@ -1,0 +1,18 @@
+$kind: http-request
+description: List all organizations. Captures {{organization_id}} (prefers pending org if available).
+url: "{{base_url}}/admin/organizations?status=all"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  status: all
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) {
+        const pending = json.data.find(o => o.status === 'pending');
+        pm.environment.set('organization_id', pending ? pending.id : json.data[0].id);
+      }
+    language: text/javascript
+order: 2000

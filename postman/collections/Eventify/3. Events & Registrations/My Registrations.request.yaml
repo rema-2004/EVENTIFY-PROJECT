@@ -1,0 +1,13 @@
+$kind: http-request
+description: List all registrations for authenticated student. Updates {{registration_id}}.
+url: "{{base_url}}/my/registrations"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) { pm.environment.set('registration_id', json.data[0].id); }
+    language: text/javascript
+order: 5000

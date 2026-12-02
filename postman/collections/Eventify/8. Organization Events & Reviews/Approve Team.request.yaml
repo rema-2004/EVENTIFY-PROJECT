@@ -1,0 +1,7 @@
+$kind: http-request
+description: Approve a submitted team for {{competition_slug}}.
+url: "{{base_url}}/org/events/{{competition_slug}}/teams/{{team_id}}/approve"
+method: PATCH
+headers:
+  Accept: application/json
+order: 11000

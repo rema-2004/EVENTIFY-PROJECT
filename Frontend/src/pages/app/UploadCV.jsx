@@ -2,6 +2,8 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
+import { profileService } from '../../services/user/profileService.js'
+import { toastApiError } from './studentApi.js'
 
 export default function UploadCV() {
     const navigate = useNavigate()
@@ -24,31 +26,29 @@ export default function UploadCV() {
     const [analyzingProgress, setAnalyzingProgress] = useState(0)
     const [analyzingStep, setAnalyzingStep] = useState(0)
     const fileInputRef = useRef(null)
+    // The picked CV file itself — uploaded to the API (POST /profile/cv) when the profile is saved.
+    const [selectedFile, setSelectedFile] = useState(null)
 
-    // Form state (Review & Edit Profile - exact Profile Schema)
-    const [formData, setFormData] = useState({
-        name: userProfile?.fullName || 'John Nanna',
-        headline: userProfile?.education || 'Computer Science & AI',
-        location: 'Amman, Jordan',
-        about: 'Passionate computer science student & developer focused on building smart web applications and AI-driven systems. Looking for top hackathons and tech events.',
-        skills: userProfile?.skills && userProfile.skills.length > 0
-            ? userProfile.skills
-            : ['React', 'Python', 'UI/UX', 'Node.js', 'AI', 'Tailwind CSS'],
-        experience: [
-            {
-                title: 'Fullstack Intern',
-                org: 'Tech Innovation Lab',
-                period: 'Summer 2024 • 3 months',
-                desc: 'Developed responsive interfaces and integrated REST APIs for an AI platform.',
-            },
-        ],
-        projects: [
-            {
-                title: 'Eventify AI Matcher',
-                context: 'Global AI Innovation Challenge',
-                desc: 'A recommendation engine that matches students with hackathons and competitions.',
-            },
-        ],
+    // Form state (Review & Edit Profile - exact Profile Schema).
+    // The CV is not parsed yet (no API for it), so the review starts from the
+    // student's real profile — never from sample data, which would be saved
+    // to their account if they pressed "save" without editing.
+    const [formData, setFormData] = useState(() => {
+        const experience = (userProfile?.experience || []).map((e) => ({
+            title: e.title || '',
+            org: e.organization ?? e.org ?? '',
+            period: e.period || '',
+            desc: e.description ?? e.desc ?? '',
+        }))
+        return {
+            name: userProfile?.fullName || '',
+            headline: userProfile?.headline || userProfile?.education || '',
+            location: userProfile?.location || '',
+            about: userProfile?.about || '',
+            skills: Array.isArray(userProfile?.skills) ? userProfile.skills : [],
+            experience: experience.length ? experience : [{ title: '', org: '', period: '', desc: '' }],
+            projects: [{ title: '', context: '', desc: '' }],
+        }
     })
 
     const [newSkillInput, setNewSkillInput] = useState('')
@@ -58,13 +58,14 @@ export default function UploadCV() {
 
     // Trigger analysis when a file is picked or simulated
     const startAnalysis = (fileName) => {
-        setSelectedFileName(fileName || 'resume_john_nanna.pdf')
+        setSelectedFileName(fileName || 'resume.pdf')
         setStage('analyzing')
         setAnalyzingProgress(10)
     }
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
+            setSelectedFile(e.target.files[0])
             startAnalysis(e.target.files[0].name)
         }
     }
@@ -173,13 +174,17 @@ export default function UploadCV() {
     const handleSaveAndFinish = () => {
         setIsSaving(true)
         setIsUnlocking(true)
+        if (selectedFile) {
+            profileService.uploadCv(selectedFile).catch((err) => toastApiError(err, ar))
+        }
         setTimeout(() => {
             completeProfile({
-                name: formData.name.trim() || 'John Nanna',
-                fullName: formData.name.trim() || 'John Nanna',
-                headline: formData.headline.trim() || 'Computer Science & AI',
-                education: formData.headline.trim() || 'Computer Science & AI',
-                location: formData.location.trim() || 'Amman, Jordan',
+                // An emptied name keeps the account's name (toApiProfile skips a blank one).
+                name: formData.name.trim(),
+                fullName: formData.name.trim(),
+                headline: formData.headline.trim(),
+                education: formData.headline.trim(),
+                location: formData.location.trim(),
                 about: formData.about.trim(),
                 skills: formData.skills,
                 experience: formData.experience.filter((e) => e.title.trim()),
@@ -314,14 +319,6 @@ export default function UploadCV() {
 
                     {/* Quick Demo & Alt Options */}
                     <div className="text-center space-y-3">
-                        <button
-                            type="button"
-                            onClick={() => startAnalysis('john_nanna_resume.pdf')}
-                            className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 hover:text-[#FF4D2E] underline underline-offset-4 transition-colors font-medium"
-                        >
-                            {ar ? 'أو تجربة سيرة ذاتية نموذجية تلقائياً (Demo)' : 'Or try with sample resume (Demo)'}
-                        </button>
-
                         <div className="pt-2 border-t border-black/5 dark:border-white/5">
                             <button
                                 type="button"
@@ -356,7 +353,7 @@ export default function UploadCV() {
 
                     <div className="space-y-2">
                         <h2 className="text-2xl font-bold tracking-tight text-[#0E1116] dark:text-white">
-                            Analyzing Resume
+                            {ar ? 'تحليل السيرة الذاتية' : 'Analyzing Resume'}
                         </h2>
                         <p className="text-sm text-[#FF4D2E] font-medium animate-pulse">
                             {ar ? 'جاري التحليل واستخراج البيانات...' : 'AI Extraction in progress...'}
@@ -393,7 +390,7 @@ export default function UploadCV() {
                                 <span>{ar ? 'البيانات المستخرجة بالذكاء الاصطناعي' : 'AI Extracted Profile Data'}</span>
                             </div>
                             <h2 className="text-2xl font-black text-[#0E1116] dark:text-white">
-                                Review & Edit Profile
+                                {ar ? 'مراجعة الملف الشخصي وتعديله' : 'Review & Edit Profile'}
                             </h2>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                                 {ar ? 'راجع وتأكد من بياناتك قبل حفظ الملف الشخصي وتفعيله' : 'Verify and fine-tune your details before unlocking'}
@@ -441,7 +438,7 @@ export default function UploadCV() {
                                         value={formData.name}
                                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                                         className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none"
-                                        placeholder="Full Name"
+                                        placeholder={ar ? 'الاسم الكامل' : 'Full Name'}
                                     />
                                 </div>
                                 <div className="space-y-1.5">
@@ -453,7 +450,7 @@ export default function UploadCV() {
                                         value={formData.headline}
                                         onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
                                         className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none"
-                                        placeholder="e.g. Computer Science & AI"
+                                        placeholder={ar ? 'مثال: علوم الحاسوب والذكاء الاصطناعي' : 'e.g. Computer Science & AI'}
                                     />
                                 </div>
                             </div>
@@ -474,7 +471,7 @@ export default function UploadCV() {
                             <div className="space-y-1.5">
                                 <div className="flex justify-between items-center text-xs text-gray-700 dark:text-gray-300">
                                     <label className="font-semibold">
-                                        {ar ? 'نبذة عني (About)' : 'About / Bio'}
+                                        {ar ? 'نبذة عني' : 'About / Bio'}
                                     </label>
                                     <span className="text-[11px] text-gray-500 dark:text-gray-400">{formData.about.length} / 500</span>
                                 </div>
@@ -483,7 +480,7 @@ export default function UploadCV() {
                                     value={formData.about}
                                     onChange={(e) => setFormData({ ...formData, about: e.target.value })}
                                     className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none leading-relaxed"
-                                    placeholder="Write a brief introduction about your focus and ambitions..."
+                                    placeholder={ar ? 'اكتب نبذة مختصرة عن اهتماماتك وطموحاتك...' : 'Write a brief introduction about your focus and ambitions...'}
                                 />
                             </div>
                         </div>
@@ -698,7 +695,7 @@ export default function UploadCV() {
                                     <span className="material-symbols-outlined text-[18px]">
                                         check_circle
                                     </span>
-                                    <span>{ar ? 'حفظ وتفعيل الملف الشخصي (Save & Finish)' : 'Save & Finish'}</span>
+                                    <span>{ar ? 'حفظ وتفعيل الملف الشخصي' : 'Save & Finish'}</span>
                                 </>
                             )}
                         </button>

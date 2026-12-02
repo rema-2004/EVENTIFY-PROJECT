@@ -1,0 +1,7 @@
+$kind: http-request
+description: Get full team details, skills, leader, and approved members.
+url: "{{base_url}}/teams/{{team_id}}"
+method: GET
+headers:
+  Accept: application/json
+order: 3000

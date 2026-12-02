@@ -1,0 +1,7 @@
+$kind: http-request
+description: Retrieve details of an organization's own event.
+url: "{{base_url}}/org/events/{{draft_event_slug}}"
+method: GET
+headers:
+  Accept: application/json
+order: 3000

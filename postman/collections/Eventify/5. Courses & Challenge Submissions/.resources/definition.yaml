@@ -1,0 +1,3 @@
+$kind: collection
+description: Student portfolio items (courses & challenge project submissions). Uses {{token}} and captures {{course_id}} and {{submission_id}}.
+order: 5000

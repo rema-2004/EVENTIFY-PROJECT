@@ -1,0 +1,7 @@
+$kind: http-request
+description: Reactivate user {{user_id}} after suspend/ban.
+url: "{{base_url}}/admin/users/{{user_id}}/activate"
+method: PATCH
+headers:
+  Accept: application/json
+order: 14000

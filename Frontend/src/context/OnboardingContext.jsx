@@ -1,5 +1,9 @@
-import { createContext, useContext, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { readJSON, writeJSON, removeKeys } from '../utils/storage'
+import { useAuth } from '../hooks/useAuth'
+import { profileService } from '../services/user/profileService.js'
+import { challengeService } from '../services/user/challengeService.js'
+import { toast } from '../utils/toast'
 
 const OnboardingContext = createContext(null)
 const PROFILE_KEY = 'eventify:participant-profile'
@@ -7,120 +11,201 @@ const USER_PROFILE_KEY = 'eventify_userProfile'
 const CURRENT_PARTICIPANT_KEY = 'eventify_current_participant'
 const COMPLETED_PARTICIPANTS_KEY = 'eventify_completed_participants'
 
-const INITIAL_PROFILE = {
-    fullName: 'John Nanna',
-    education: 'Computer Science & AI',
-    skills: ['UI/UX', 'Backend', 'AI', 'Flutter', 'Python'],
-    interests: ['UI/UX', 'Backend', 'AI'],
+// UI-only preferences the API has no field for (kept in this browser).
+const INITIAL_PREFS = {
     experienceLevel: 'junior',
     participationPreference: 'Both',
-    resumeFileName: '',
     setupMethod: 'resume', // 'resume' | 'wizard'
 }
 
-function isParticipantCompleted() {
-    const current = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
-    const completedUsers = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
-    return Boolean(current) && completedUsers.includes(current)
+function completedList() {
+    const list = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
+    return Array.isArray(list) ? list : []
+}
+
+// Onboarding experience item { title, org, period, desc } -> API { title, organization, period, description }
+function toApiExperience(list) {
+    return (list || [])
+        .filter((e) => e && String(e.title || '').trim())
+        .slice(0, 10)
+        .map((e) => ({
+            title: String(e.title).trim().slice(0, 150),
+            organization: String(e.org ?? e.organization ?? '').trim().slice(0, 150) || null,
+            period: String(e.period ?? '').trim().slice(0, 100) || null,
+            description: String(e.desc ?? e.description ?? '').trim().slice(0, 500) || null,
+        }))
+}
+
+function uniqueStrings(list, max, maxLen) {
+    const seen = new Set()
+    const out = []
+    for (const raw of list || []) {
+        const v = String(raw || '').trim().slice(0, maxLen)
+        const key = v.toLowerCase()
+        if (!v || seen.has(key)) continue
+        seen.add(key)
+        out.push(v)
+        if (out.length >= max) break
+    }
+    return out
+}
+
+/** Onboarding/profile data -> PATCH /profile payload (only the fields that were given). */
+function toApiProfile(data) {
+    const payload = {}
+    const name = data.name ?? data.fullName
+    if (name !== undefined && String(name).trim()) payload.name = String(name).trim().slice(0, 150)
+    const headline = data.headline ?? data.education
+    if (headline !== undefined) payload.headline = String(headline || '').trim().slice(0, 150) || null
+    if (data.location !== undefined) payload.location = String(data.location || '').trim().slice(0, 150) || null
+    if (data.about !== undefined) payload.about = String(data.about || '').trim().slice(0, 600) || null
+    if (Array.isArray(data.skills)) payload.skills = uniqueStrings(data.skills, 30, 100)
+    if (Array.isArray(data.interests)) payload.interests = uniqueStrings(data.interests, 20, 60)
+    if (Array.isArray(data.experience)) payload.experience = toApiExperience(data.experience)
+    return payload
 }
 
 export function OnboardingProvider({ children }) {
-    // Participant enters for the first time -> lock screen appears. If returning / completed, normal access.
-    // Scoped to the current participant (eventify_completed_participants), not a single global flag,
-    // so one participant unlocking their profile doesn't unlock it for everyone who logs in afterward.
-    // (USER_PROFILE_KEY is intentionally NOT checked here — it's shared across every account on this
-    // browser, so using it as a completion signal would leak one user's "done" state to the next.)
-    const [isProfileComplete, setIsProfileCompleteState] = useState(() => isParticipantCompleted())
+    const { account, accountType, role, refresh } = useAuth()
+    const isParticipant = accountType === 'user' && role === 'participant'
+    const accountId = isParticipant ? account?.id ?? null : null
 
-    // آخر معرّف مستخدم شفناه بهاي التبويبة — نرجع إله لو انمسح eventify_current_participant
-    // من تبويبة تانية (تسجيل خروج هناك) بينما المستخدم لسا بمنتصف خطوة هون.
+    // Who is "the current participant" for the local completion flag.
     const currentParticipantRef = useRef(localStorage.getItem(CURRENT_PARTICIPANT_KEY))
-    function getActiveParticipant() {
+    const accountEmail = account?.email ? String(account.email).toLowerCase() : null
+    const getActiveParticipant = useCallback(() => {
         const live = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
         if (live) currentParticipantRef.current = live
-        return currentParticipantRef.current
-    }
+        return currentParticipantRef.current || accountEmail
+    }, [accountEmail])
 
-    const [userProfile, setUserProfile] = useState(() => {
-        const saved = readJSON(USER_PROFILE_KEY, null)
-        if (saved) return { ...INITIAL_PROFILE, ...saved }
-
-        // Check if legacy profile exists
-        const legacy = readJSON(PROFILE_KEY, null)
-        if (legacy?.name) {
-            return {
-                ...INITIAL_PROFILE,
-                fullName: legacy.name,
-                education: legacy.headline || INITIAL_PROFILE.education,
-                skills: legacy.skills || INITIAL_PROFILE.skills,
-            }
-        }
-        return INITIAL_PROFILE
+    // Local completion flag (the "skip / done" button, set before the server knows),
+    // scoped per participant so one account never unlocks another.
+    const [localComplete, setLocalComplete] = useState(() => {
+        const current = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
+        return Boolean(current) && completedList().includes(current)
     })
 
-    const markParticipantCompleted = () => {
+    // "Reset Flow" (home page test button) re-locks the dashboard for this session only.
+    const [forcedIncomplete, setForcedIncomplete] = useState(false)
+
+    // Re-read the local flag when the logged-in participant changes.
+    useEffect(() => {
+        const current = getActiveParticipant()
+        setLocalComplete(Boolean(current) && completedList().includes(current))
+        setForcedIncomplete(false)
+    }, [accountId, getActiveParticipant])
+
+    // The login response has no skills, so profile_complete is missing until /me is fetched once.
+    const refreshedFor = useRef(null)
+    useEffect(() => {
+        if (!accountId || account?.profile_complete !== undefined || refreshedFor.current === accountId) return
+        refreshedFor.current = accountId
+        refresh().catch(() => {})
+    }, [accountId, account?.profile_complete, refresh])
+
+    // Server says the profile is complete (headline + at least one skill) → unlocked.
+    const serverComplete = Boolean(isParticipant && account?.profile_complete)
+    const isProfileComplete = !forcedIncomplete && (serverComplete || localComplete)
+
+    const [prefs, setPrefs] = useState(() => ({ ...INITIAL_PREFS, ...(readJSON(USER_PROFILE_KEY, null) || {}) }))
+
+    // The profile shown across the app comes from the API account (/me); a few UI prefs stay local.
+    const userProfile = useMemo(() => ({
+        ...prefs,
+        fullName: account?.name || prefs.fullName || '',
+        name: account?.name || prefs.fullName || '',
+        email: account?.email || '',
+        education: account?.headline || '',
+        headline: account?.headline || '',
+        location: account?.location || '',
+        about: account?.about || '',
+        skills: Array.isArray(account?.skills) ? account.skills : [],
+        interests: Array.isArray(account?.interests) ? account.interests : [],
+        experience: Array.isArray(account?.experience) ? account.experience : [],
+        resumeFileName: account?.cv_name || prefs.resumeFileName || '',
+        avatar: account?.avatar || null,
+    }), [account, prefs])
+
+    const markParticipantCompleted = useCallback(() => {
         const current = getActiveParticipant()
         if (!current) return
-        const completedUsers = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
+        const completedUsers = completedList()
         if (!completedUsers.includes(current)) {
             writeJSON(COMPLETED_PARTICIPANTS_KEY, [...completedUsers, current])
         }
+    }, [getActiveParticipant])
+
+    const setIsProfileComplete = useCallback((status) => {
+        const flag = Boolean(status)
+        setLocalComplete(flag)
+        if (flag) {
+            setForcedIncomplete(false)
+            markParticipantCompleted()
+        }
+    }, [markParticipantCompleted])
+
+    const savePrefs = (data) => {
+        setPrefs((prev) => {
+            const next = { ...prev }
+            ;['experienceLevel', 'participationPreference', 'setupMethod', 'resumeFileName'].forEach((k) => {
+                if (data[k] !== undefined) next[k] = data[k]
+            })
+            writeJSON(USER_PROFILE_KEY, next)
+            return next
+        })
     }
 
-    const setIsProfileComplete = (status) => {
-        const flag = Boolean(status)
-        setIsProfileCompleteState(flag)
-        if (flag) markParticipantCompleted()
+    /** Saves the profile fields to the API (PATCH /profile) and refreshes /me. Resolves to the new account. */
+    const syncToServer = async (data) => {
+        if (!accountId) return null
+        const payload = toApiProfile(data)
+        if (Object.keys(payload).length === 0) return account
+        await profileService.update(payload)
+        return refresh()
+    }
+
+    // Onboarding "projects" are saved as challenge submissions (title + description), skipping ones already there.
+    const syncProjects = async (projects) => {
+        const wanted = (projects || []).filter((p) => p && String(p.title || '').trim())
+        if (!accountId || wanted.length === 0) return
+        const existing = await challengeService.list()
+        const titles = new Set((existing.data || []).map((x) => String(x.title).toLowerCase()))
+        for (const p of wanted) {
+            const title = String(p.title).trim().slice(0, 150)
+            if (titles.has(title.toLowerCase())) continue
+            const description = [p.context, p.desc].filter(Boolean).join(' — ').slice(0, 1000) || null
+            await challengeService.create({ title, description })
+        }
     }
 
     const updateProfile = (data) => {
-        setUserProfile((prev) => {
-            const next = { ...prev, ...data }
-            writeJSON(USER_PROFILE_KEY, next)
-            syncToLegacyProfile(next)
-            return next
+        savePrefs(data)
+        return syncToServer(data).catch((error) => {
+            toast(error?.message || 'Could not save your profile', 'error')
+            throw error
         })
-    }
-
-    const syncToLegacyProfile = (data) => {
-        const legacy = readJSON(PROFILE_KEY, {})
-        const merged = {
-            ...legacy,
-            name: data.name || data.fullName || legacy.name || 'John Nanna',
-            headline: data.headline || (data.education ? `${data.education} • Eventify Participant` : (legacy.headline || 'Software Engineering & AI')),
-            location: data.location || legacy.location || 'Amman, Jordan',
-            about: data.about || legacy.about || '',
-            skills: (data.skills && data.skills.length > 0) ? data.skills : (legacy.skills || INITIAL_PROFILE.skills),
-            experience: data.experience !== undefined ? data.experience : (legacy.experience || []),
-            projects: data.projects !== undefined ? data.projects : (legacy.projects || []),
-            interests: data.interests || legacy.interests || INITIAL_PROFILE.interests,
-            experienceLevel: data.experienceLevel || legacy.experienceLevel || INITIAL_PROFILE.experienceLevel,
-            participationPreference: data.participationPreference || legacy.participationPreference || INITIAL_PROFILE.participationPreference,
-            setupMethod: data.setupMethod || legacy.setupMethod || 'resume',
-            resumeFileName: data.resumeFileName || legacy.resumeFileName || '',
-        }
-        writeJSON(PROFILE_KEY, merged)
     }
 
     const completeProfile = (data = {}) => {
-        setUserProfile((prev) => {
-            const next = { ...prev, ...data }
-            writeJSON(USER_PROFILE_KEY, next)
-            syncToLegacyProfile(next)
-            return next
-        })
-        setIsProfileCompleteState(true)
+        savePrefs(data)
+        setLocalComplete(true)
+        setForcedIncomplete(false)
         markParticipantCompleted()
+        return Promise.all([syncToServer(data), syncProjects(data.projects)]).catch((error) => {
+            const first = error?.errors ? Object.values(error.errors).flat()[0] : null
+            toast(first || error?.message || 'Could not save your profile', 'error')
+        })
     }
 
     const resetProfile = () => {
-        setUserProfile(INITIAL_PROFILE)
-        setIsProfileCompleteState(false)
+        setPrefs(INITIAL_PREFS)
+        setLocalComplete(false)
+        setForcedIncomplete(true)
         removeKeys(USER_PROFILE_KEY, PROFILE_KEY)
         const current = getActiveParticipant()
         if (current) {
-            const completedUsers = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
-            writeJSON(COMPLETED_PARTICIPANTS_KEY, completedUsers.filter((u) => u !== current))
+            writeJSON(COMPLETED_PARTICIPANTS_KEY, completedList().filter((u) => u !== current))
         }
     }
 

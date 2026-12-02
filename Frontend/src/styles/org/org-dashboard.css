@@ -5,6 +5,38 @@
 /* Top bar shell and notification/profile dropdown styling now live in
    admin/admin.css as .org-topbar / .org-dropdown* (shared across all org pages). */
 
+/* ===== Glass dashboard background (this page only — scoped under
+   .org-dash-glass so .panel/.stat-card keep their flat-paper look
+   everywhere else) ===== */
+.org-dash-glass {
+    position: relative;
+    background-color: var(--bg);
+}
+
+.org-dash-glass .panel,
+.org-dash-glass .stat-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.55));
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 20px 50px -28px rgba(14, 17, 22, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+
+html.dark .org-dash-glass .panel,
+html.dark .org-dash-glass .stat-card {
+    background: linear-gradient(135deg, rgba(28, 31, 36, 0.72), rgba(22, 24, 28, 0.5));
+    border-color: rgba(255, 255, 255, 0.1);
+    box-shadow: 0 20px 50px -28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.org-dash-glass .stat-card__icon {
+    background: rgba(255, 255, 255, 0.55);
+}
+
+html.dark .org-dash-glass .stat-card__icon {
+    background: rgba(255, 255, 255, 0.08);
+}
+
 /* ===== Action Buttons in Tables ===== */
 .org-row-actions {
     display: flex;
@@ -314,115 +346,20 @@
     transition: width 0.4s ease;
 }
 
-/* ===== Timeline Polish ===== */
-.timeline {
-    position: relative;
-    padding-left: 28px;
-}
-
-.timeline::before {
-    content: "";
-    position: absolute;
-    left: 8px;
-    top: 6px;
-    bottom: 6px;
-    width: 2px;
-    background: var(--border);
-}
-
-.timeline__item {
-    position: relative;
-    padding: 0 0 20px;
-}
-
-.timeline__item:last-child {
-    padding-bottom: 0;
-}
-
-.timeline__item::before {
-    content: "";
-    position: absolute;
-    left: -24px;
-    top: 4px;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    border: 2px solid var(--surface);
-    box-shadow: 0 0 0 1px var(--border-strong);
-}
-
-.timeline__text {
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1.5;
-    color: var(--text);
-}
-
-.timeline__time {
-    font-size: 11.5px;
-    font-family: var(--font-mono);
-    font-weight: 500;
-    color: var(--text-muted);
-    margin-top: 3px;
-}
-
-/* ===== Quick Actions Grid ===== */
-.quick-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
-}
-
-@media (min-width: 1280px) {
-    .quick-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-}
-
-.quick-action {
+/* ===== Category Demand (rank-row + meter, reused as-is) ===== */
+.category-demand-list {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 14px 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    font-size: 13.5px;
-    font-weight: 600;
-    color: var(--text);
-    text-decoration: none;
-    transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition), background-color var(--transition);
+    flex-direction: column;
+    gap: 2px;
 }
 
-.quick-action:hover {
-    transform: translateY(-2px);
-    border-color: var(--accent);
-    box-shadow: var(--shadow-card-hover);
-    background: var(--surface-2);
+/* Fixed value column: every row's bar starts and ends at the same place (14 vs 8 no longer shifts it) */
+.category-demand-list .rank-row {
+    grid-template-columns: 28px 1fr 48px;
 }
 
-.quick-action span.material-symbols-outlined {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
-    flex-shrink: 0;
-    font-size: 20px;
-    transition: transform var(--transition), background-color var(--transition), color var(--transition);
-}
-
-.quick-action:hover span.material-symbols-outlined {
-    transform: scale(1.05);
-    background: var(--accent);
-    color: #ffffff;
-}
-
-html.dark .quick-action span.material-symbols-outlined {
-    background: rgba(255, 77, 46, 0.16);
+.category-demand-list .rank-row__value {
+    text-align: end;
 }
 
 /* ===== Mobile Navigation Drawer ===== */
@@ -508,4 +445,102 @@ input:focus-visible,
 select:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+}
+
+/* ===== Needs your attention ===== */
+.attention-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+}
+.attention-count[hidden] { display: none; }
+
+.attention-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.attention-row {
+    display: grid;
+    grid-template-columns: 36px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    transition: background-color var(--transition), border-color var(--transition);
+}
+.attention-row:hover { background: var(--surface-2); }
+
+.attention-row__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 20px;
+    background: var(--surface-2);
+    color: var(--text-muted);
+}
+.attention-row--warn .attention-row__icon { background: rgba(245, 158, 11, 0.14); color: #B45309; }
+.attention-row--danger .attention-row__icon { background: rgba(220, 38, 38, 0.12); color: #B91C1C; }
+html.dark .attention-row--warn .attention-row__icon { color: #FBBF24; }
+html.dark .attention-row--danger .attention-row__icon { color: #F87171; }
+
+.attention-row__body { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.attention-row__text { font-weight: 600; font-size: 13.5px; }
+.attention-row__meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.attention-row__action {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--accent);
+    white-space: nowrap;
+}
+
+.attention-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 28px 0;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 13px;
+}
+.attention-empty .material-symbols-outlined { font-size: 32px; color: #1E7A4F; }
+.attention-empty p { max-width: none; }
+
+/* ===== Seats fill (My Events) ===== */
+.seats-meter { min-width: 84px; }
+.seats-meter__text { font-size: 12.5px; white-space: nowrap; }
+.seats-meter .meter { margin-top: 4px; }
+.seats-meter--high .meter span { background: #D97706; }
+.seats-meter--full .meter span { background: #DC2626; }
+.seats-meter--full .seats-meter__text { color: #B91C1C; font-weight: 700; }
+html.dark .seats-meter--full .seats-meter__text { color: #F87171; }
+
+/* KPI trend of 0%: neither good nor bad */
+.trend.trend--flat {
+    color: var(--text-muted);
+    background: var(--surface-2);
 }

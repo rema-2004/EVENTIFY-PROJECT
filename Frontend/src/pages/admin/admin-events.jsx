@@ -30,6 +30,7 @@ function buildAdminEvents() {
         title: getDisplayName(opp, false),
         category: formatMetaCategory(opp.category, false),
         organizer: opp.organizer || 'Event organizer',
+        organizerAr: opp.organizer || 'جهة منظمة',
         submitted: opp.createdAt ? `Submitted ${opp.createdAt.slice(0, 10)}` : 'Awaiting review',
         submittedAr: opp.createdAt ? `تم التقديم بتاريخ ${opp.createdAt.slice(0, 10)}` : 'بانتظار المراجعة',
         description: opp.descriptionEn || opp.description || getDisplayMeta(opp, false),
@@ -170,7 +171,7 @@ export default function AdminEvents() {
                                             {event.title}
                                         </h3>
                                         <p className="font-label-md text-label-md text-on-surface-variant mt-1">
-                                            {ar ? `بواسطة ${event.organizer} · ${event.submittedAr || event.submitted}` : `By ${event.organizer} · ${event.submitted}`}
+                                            {ar ? `بواسطة ${event.organizerAr || event.organizer} · ${event.submittedAr || event.submitted}` : `By ${event.organizer} · ${event.submitted}`}
                                         </p>
                                         <p className="font-body-md text-body-md text-on-surface-variant mt-3 max-w-2xl">
                                             {ar ? (event.descriptionAr || event.description) : event.description}
@@ -366,7 +367,7 @@ export default function AdminEvents() {
                                             {viewingDetailsEvent.title}
                                         </h3>
                                         <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                                            {ar ? `بواسطة: ${viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submittedAr || viewingDetailsEvent.submitted}` : `By: ${viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submitted}`}
+                                            {ar ? `بواسطة: ${viewingDetailsEvent.organizerAr || viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submittedAr || viewingDetailsEvent.submitted}` : `By: ${viewingDetailsEvent.organizer} · ${viewingDetailsEvent.submitted}`}
                                         </p>
                                     </div>
                                     <button
@@ -392,7 +393,7 @@ export default function AdminEvents() {
                                     <div className="grid grid-cols-2 gap-3 pt-2">
                                         <div className="rounded-xl bg-surface-container-low p-3.5">
                                             <p className="text-xs font-semibold text-on-surface-variant">{ar ? 'الجهة المنظمة' : 'Organizer'}</p>
-                                            <p className="font-semibold text-sm mt-0.5">{viewingDetailsEvent.organizer}</p>
+                                            <p className="font-semibold text-sm mt-0.5">{ar ? (viewingDetailsEvent.organizerAr || viewingDetailsEvent.organizer) : viewingDetailsEvent.organizer}</p>
                                         </div>
                                         <div className="rounded-xl bg-surface-container-low p-3.5">
                                             <p className="text-xs font-semibold text-on-surface-variant">{ar ? 'حالة الفعالية' : 'Status'}</p>

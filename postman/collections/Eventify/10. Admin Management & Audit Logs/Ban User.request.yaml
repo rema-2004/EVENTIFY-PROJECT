@@ -1,0 +1,13 @@
+$kind: http-request
+description: Ban user {{user_id}}.
+url: "{{base_url}}/admin/users/{{user_id}}/ban"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Repeated terms of service violations."
+    }
+order: 13000

@@ -1,0 +1,7 @@
+$kind: http-request
+description: Delete a course from student profile.
+url: "{{base_url}}/my/courses/{{course_id}}"
+method: DELETE
+headers:
+  Accept: application/json
+order: 4000

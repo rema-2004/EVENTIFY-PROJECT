@@ -15,9 +15,7 @@
     const USE_MOCK = true;
 
     const ENDPOINTS = {
-        overview: '/api/admin/overview',
-        registrations: '/api/admin/registrations',
-        activity: '/api/admin/activity'
+        overview: '/api/admin/overview'
     };
 
     const RANGES = {
@@ -58,7 +56,8 @@
         }
         if (spec.unit === 'month') {
             const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-            return months.slice(0, Math.min(now.getMonth() + 1, 12));
+            const ammanMonth = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Amman', month: 'numeric' }).format(now));
+            return months.slice(0, Math.min(ammanMonth, 12));
         }
         if (spec.unit === 'week') {
             return Array.from({ length: spec.buckets }, (_, i) => `W${i + 1}`);
@@ -69,7 +68,7 @@
         const days = Math.max(1, Math.min(60, Math.round((end - start) / 86400000) + 1));
         return Array.from({ length: days }, (_, i) => {
             const d = new Date(start.getTime() + i * 86400000);
-            return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+            return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Amman', day: '2-digit', month: 'short' });
         });
     }
 
@@ -176,7 +175,7 @@
             const now = new Date();
             labels = Array.from({ length: spec.buckets }, (_, i) => {
                 const d = new Date(now.getTime() - (spec.buckets - 1 - i) * 86400000);
-                return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+                return d.toLocaleDateString('en-GB', { timeZone: 'Asia/Amman', day: '2-digit', month: 'short' });
             });
         }
         const n = labels.length;
@@ -193,24 +192,8 @@
         return [
             // Counts match what is actually visible on each management page
             { icon: 'apartment', count: 2, label: 'Organizations pending verification', description: 'New organizations waiting on document review.', href: '/admin/verify-organizations' },
-            { icon: 'event_upcoming', count: 4, label: 'Events pending approval', description: 'Submitted events waiting for admin sign-off.', href: '/admin/events' },
-            { icon: 'flag', count: 5, label: 'Reports requiring review', description: 'Generated reports flagged for a closer look.', href: '/admin/reports' },
-            { icon: 'person_off', count: 3, label: 'Flagged users', description: 'Accounts reported by other users or organizations.', href: '/admin/users' }
+            { icon: 'event_upcoming', count: 4, label: 'Events pending approval', description: 'Submitted events waiting for admin sign-off.', href: '/admin/events' }
         ];
-    }
-
-    function eventsOverview(range) {
-        const ev = eventsBreakdown(range);
-        return { total: ev.total, approved: ev.approved, pending: ev.pending, rejected: ev.rejected, active: ev.active, completed: ev.completed };
-    }
-
-    function registrationOverview(range) {
-        const s = SCALE[range] ?? 0.5;
-        const accepted = Math.round(21460 * s + 2310);
-        const pending = Math.round(892 * s + 74);
-        const rejected = Math.round(612 * s + 58);
-        const cancelled = Math.round(146 * s + 20);
-        return { total: accepted + pending + rejected + cancelled, pending, accepted, rejected, cancelled };
     }
 
     function conversionFunnel(range) {
@@ -223,18 +206,6 @@
         ];
     }
 
-    // Participants is derived so the breakdown always sums to the Total Users KPI,
-    // instead of a fixed number that could exceed the total at smaller ranges.
-    function roleDistribution(totalUsers, totalOrganizations) {
-        const PLATFORM_ADMINS = 1;
-        const participants = Math.max(0, totalUsers - totalOrganizations - PLATFORM_ADMINS);
-        return [
-            { label: 'Participants', value: participants, tone: 'active' },
-            { label: 'Organizations', value: totalOrganizations, tone: 'upcoming' },
-            { label: 'Platform Admins', value: PLATFORM_ADMINS, tone: 'completed' }
-        ];
-    }
-
     function topOrganizations() {
         // Names match those visible on /admin/verify-organizations and /admin/events
         return [
@@ -244,29 +215,6 @@
             { name: 'Cloud Native Academy', events: 6, registrations: 168, participants: 104, status: 'pending' },
             { name: 'Zain Innovation Campus', events: 4, registrations: 96, participants: 61, status: 'pending' }
         ];
-    }
-
-    function aiMatching(range) {
-        const s = SCALE[range] ?? 0.5;
-        const requests = Math.round(1240 * s + 140);
-        const successfulMatches = Math.round(920 * s + 96);
-        return {
-            requests,
-            successfulMatches,
-            matchRate: Math.round((successfulMatches / requests) * 1000) / 10,
-            topCategory: 'Event'
-        };
-    }
-
-    function buildInsights(overview) {
-        const topCategory = overview.categories.reduce((a, b) => (b.value > a.value ? b : a), overview.categories[0]);
-        const list = [];
-        list.push(`Registrations increased by ${overview.kpis.registrations[0].change}% this period.`);
-        list.push(`${topCategory.label} events have the highest participation, with ${topCategory.value} competitions.`);
-        list.push(`${overview.pendingActions[1].count} events are waiting for approval.`);
-        list.push(`Organization activity is up ${overview.kpis.organizations[1].change}% compared with the previous period.`);
-        list.push(`AI matching success rate is ${overview.aiMatching.matchRate}%, matching most often in ${overview.aiMatching.topCategory}.`);
-        return list;
     }
 
     function competitionSeries(range, from, to) {
@@ -315,31 +263,6 @@
         });
     }
 
-    function registrationStats(range, from, to) {
-        const labels = labelsFor(range, from, to).slice(-8);
-        const n = labels.length;
-        return {
-            labels,
-            approved: seriesFor(53, n, 320, 6, 90),
-            pending: seriesFor(61, n, 74, 1.2, 34),
-            rejected: seriesFor(71, n, 26, 0.4, 14)
-        };
-    }
-
-    // The small "Competitions status" widget next to Quick actions — reuses
-    // the exact same breakdown as the Competitions KPIs, so its numbers
-    // (and their sum) always agree with "Total Competitions".
-    function statusOverview(range) {
-        const comp = competitionStatusBreakdown(range);
-        return [
-            { label: 'Active', value: comp.active, tone: 'active' },
-            { label: 'Upcoming', value: comp.upcoming, tone: 'upcoming' },
-            { label: 'Completed', value: comp.completed, tone: 'completed' },
-            { label: 'Pending review', value: comp.pendingReview, tone: 'pending' },
-            { label: 'Cancelled', value: comp.cancelled, tone: 'cancelled' }
-        ];
-    }
-
     function topCompetitions() {
         // Categories aligned with /admin/categories
         return [
@@ -348,47 +271,6 @@
             { name: 'Startup Founders Bootcamp', category: 'Workshop', participants: 760, capacity: 900, status: 'completed' },
             { name: 'Cyber Sentinel CTF', category: 'Hackathon', participants: 612, capacity: 800, status: 'completed' },
             { name: 'Product Design Sprint', category: 'Competition', participants: 438, capacity: 500, status: 'completed' }
-        ];
-    }
-
-    // Dates below are offsets from "now" (not fixed calendar dates), so an
-    // "upcoming" event never silently drifts into the past as real time passes.
-    function upcomingEvents() {
-        const DAY = 86400000;
-        const inDays = days => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
-        return [
-            { name: 'EVENTIFY Demo Day — Spring Cohort', date: inDays(2), time: '10:00', location: 'Zain Innovation Campus, Amman', registered: 318, capacity: 400, status: 'upcoming' },
-            { name: 'AI Innovation Challenge — Kickoff', date: inDays(5), time: '18:30', location: 'Online', registered: 1240, capacity: 1400, status: 'upcoming' },
-            { name: 'Design Systems Workshop', date: inDays(10), time: '13:00', location: 'DesignHub, Amman', registered: 86, capacity: 120, status: 'upcoming' },
-            { name: 'Programming Challenge — Finals', date: inDays(17), time: '09:00', location: 'University of Jordan', registered: 214, capacity: 240, status: 'pending' }
-        ];
-    }
-
-    function recentRegistrations() {
-        const MIN = 60000;
-        const anchor = Date.now() - 15 * MIN;
-        const ago = minutes => new Date(anchor - minutes * MIN).toISOString();
-        return [
-            { id: 'REG-40912', participant: 'Alex Rivera', email: 'alex.rivera@example.com', target: 'AI Innovation Challenge', type: 'Competition', date: ago(0), status: 'pending' },
-            { id: 'REG-40911', participant: 'Nadia Farouk', email: 'nadia.f@example.com', target: 'EVENTIFY Demo Day', type: 'Event', date: ago(31), status: 'approved' },
-            { id: 'REG-40908', participant: 'Marcus Lee', email: 'marcus.lee@example.com', target: 'Product Design Sprint', type: 'Competition', date: ago(847), status: 'approved' },
-            { id: 'REG-40903', participant: 'Elena Rodriguez', email: 'elena.r@example.com', target: 'Design Systems Workshop', type: 'Event', date: ago(1010), status: 'pending' },
-            { id: 'REG-40897', participant: 'Kevin Park', email: 'kevin.park@example.com', target: 'Cyber Sentinel CTF', type: 'Competition', date: ago(1274), status: 'rejected' },
-            { id: 'REG-40894', participant: 'Rana Hijazi', email: 'rana.h@example.com', target: 'Startup Founders Competition', type: 'Competition', date: ago(2218), status: 'approved' }
-        ];
-    }
-
-    function recentActivity() {
-        const MIN = 60000;
-        const anchor = Date.now() - 10 * MIN;
-        const ago = minutes => new Date(anchor - minutes * MIN).toISOString();
-        return [
-            { actor: 'Platform Admin', action: 'created a new competition', target: 'Regional Programming Challenge', at: ago(0), tone: 'create' },
-            { actor: 'Admin Reviewer', action: 'published an event', target: 'EVENTIFY Demo Day — Spring Cohort', at: ago(34), tone: 'publish' },
-            { actor: 'Alex Rivera', action: 'registered for', target: 'AI Innovation Challenge', at: ago(79), tone: 'register' },
-            { actor: 'Platform Admin', action: 'updated competition details', target: 'Cyber Sentinel CTF', at: ago(891), tone: 'update' },
-            { actor: 'Admin Reviewer', action: 'published results for', target: 'Product Design Sprint', at: ago(1109), tone: 'results' },
-            { actor: 'Platform Admin', action: 'cancelled an event', target: 'Hardware Hack Night', at: ago(2705), tone: 'cancel' }
         ];
     }
 
@@ -402,28 +284,17 @@
     }
 
     function mockOverview(range, from, to) {
-        const overview = {
+        return {
             range,
             kpis: kpis(range),
             competitions: competitionSeries(range, from, to),
             participants: participantSeries(range, from, to),
             categories: categories(competitionStatusBreakdown(range).total),
-            events: eventsOverview(range),
-            registrationsChart: registrationStats(range, from, to),
-            registrationOverview: registrationOverview(range),
-            statusOverview: statusOverview(range),
             topCompetitions: topCompetitions(),
-            upcomingEvents: upcomingEvents(),
-            recentRegistrations: recentRegistrations(),
-            recentActivity: recentActivity(),
             pendingActions: pendingActions(),
             funnel: conversionFunnel(range),
-            topOrganizations: topOrganizations(),
-            aiMatching: aiMatching(range)
+            topOrganizations: topOrganizations()
         };
-        overview.roleDistribution = roleDistribution(overview.kpis.users[0].value, overview.kpis.organizations[0].value);
-        overview.insights = buildInsights(overview);
-        return overview;
     }
 
     window.EventifyAdminAPI = {
@@ -433,16 +304,6 @@
             if (!USE_MOCK) return request(ENDPOINTS.overview, { range, from, to });
             await new Promise(resolve => setTimeout(resolve, 320)); // stand in for network latency
             return mockOverview(range, from, to);
-        },
-        async updateRegistration(id, status) {
-            if (!USE_MOCK) return request(`${ENDPOINTS.registrations}/${id}`, { status });
-            await new Promise(resolve => setTimeout(resolve, 180));
-            return { id, status };
-        },
-        async deleteRegistration(id) {
-            if (!USE_MOCK) return request(`${ENDPOINTS.registrations}/${id}`, { _method: 'DELETE' });
-            await new Promise(resolve => setTimeout(resolve, 180));
-            return { id, deleted: true };
         },
         async getPlatformGrowth(period = '30d') {
             if (!USE_MOCK) return request('/api/admin/platform-growth', { period });

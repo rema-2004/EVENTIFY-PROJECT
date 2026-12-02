@@ -2,9 +2,8 @@ import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { Link, useLocation } from 'react-router-dom'
-import { useEffect } from 'react'
 import { useLanguage } from '../../hooks/useLanguage'
-import { readSessionJSON } from '../../utils/storage'
+import { readSelected, opportunityUrl } from './studentApi.js'
 
 export default function RegistrationSuccess() {
     const { language } = useLanguage()
@@ -12,54 +11,18 @@ export default function RegistrationSuccess() {
     const { state } = useLocation()
 
     // Retrieve opportunity object from state or sessionStorage
-    const comp = state?.competition || state?.opportunity
-        || readSessionJSON('eventify_selected_competition', null)
-        || readSessionJSON('eventify_selected_opportunity', {})
+    const comp = state?.competition || state?.opportunity || readSelected() || {}
 
     const cat = comp?.cat || 'competition'
-    const opportunityTitle = comp?.title || (ar ? 'تحدي الابتكار العالمي بالذكاء الاصطناعي' : 'Global AI Innovation Challenge')
+    const opportunityTitle = comp?.title || ''
 
     const type = state?.type ?? 'solo'
     const team = state?.team || (ar ? 'فريقك' : 'your team')
     const mode = state?.mode ?? 'ready'
     const members = state?.members ?? []
-
-    // Ensure this registration is added to "My Applications"
-    useEffect(() => {
-        if (!opportunityTitle) return
-        try {
-            const STORAGE_KEY = 'eventify_my_applications'
-            const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]')
-            const titleEn = typeof comp?.title === 'object' ? comp.title.en : (typeof comp?.title === 'string' ? comp.title : opportunityTitle)
-            const titleAr = typeof comp?.title === 'object' ? comp.title.ar : (typeof comp?.title === 'string' ? comp.title : opportunityTitle)
-            // When the opportunity has a real id, dedupe strictly by id — matching by
-            // title alone would wrongly flag two different events that share a name.
-            // Title fallback only applies to legacy/mock entries with no id at all.
-            const exists = comp?.id
-                ? existing.some(item => item.eventId === comp.id || item.id === comp.id)
-                : existing.some(item => item.title?.ar === titleAr || item.title?.en === titleEn)
-
-            if (!exists) {
-                const newRegistration = {
-                    id: Date.now(),
-                    eventId: comp?.id || Date.now(),
-                    status: type === 'join' ? 'pending' : 'accepted',
-                    icon: cat === 'course' ? 'school' : cat === 'workshop' ? 'terminal' : cat === 'event' ? 'campaign' : 'emoji_events',
-                    iconBg: type === 'join' ? 'bg-primary/10' : 'bg-success/10',
-                    iconColor: type === 'join' ? 'text-primary' : 'text-success',
-                    iconFill: type !== 'join',
-                    title: { en: titleEn, ar: titleAr },
-                    sub: {
-                        en: `${comp?.org || 'Eventify Partner'} • Registered Today`,
-                        ar: `${comp?.org || 'شريك EVENTIFY'} • سُجل اليوم`,
-                    },
-                    badge: type === 'join' ? { en: 'Pending Review', ar: 'قيد المراجعة' } : { en: 'Confirmed', ar: 'مقبول ومؤكد' },
-                    badgeCls: type === 'join' ? 'bg-tertiary/10 text-tertiary' : 'bg-success/10 text-success',
-                }
-                localStorage.setItem(STORAGE_KEY, JSON.stringify([newRegistration, ...existing]))
-            }
-        } catch {}
-    }, [comp, cat, type, opportunityTitle])
+    // The registration / team the API just created (pending until the organization reviews it).
+    const registrationStatus = state?.registration?.status ?? null
+    const teamId = state?.teamId ?? null
 
     // Copy, step badge, and icons per category & registration path
     const getOutcome = () => {
@@ -74,8 +37,8 @@ export default function RegistrationSuccess() {
                     : <>You're enrolled in <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. You're all set to access the curriculum and start learning.</>,
                 label: ar ? 'دورة تدريبية (تسجيل فردي معتمد)' : 'Training Course (Certified Individual)',
                 emailNote: ar
-                    ? 'تم إرسال رابط الانضمام ومنهاج الدورة التدريبية إلى بريدك الإلكتروني.'
-                    : 'A confirmation with syllabus and course portal link has been sent to your email.',
+                    ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
+                    : 'Updates on your registration will reach you in your notifications, and you can follow it under "My applications".',
                 detailsBtn: ar ? 'تفاصيل الدورة' : 'Course Details',
             }
         }
@@ -91,8 +54,8 @@ export default function RegistrationSuccess() {
                     : <>Your seat is reserved for the workshop <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. Get ready for the live hands-on session.</>,
                 label: ar ? 'ورشة عمل تطبيقية (مقعد مؤكد)' : 'Interactive Workshop (Confirmed Seat)',
                 emailNote: ar
-                    ? 'تم إرسال تذكرة الحضور ورابط القاعة الافتراضية للورشة إلى بريدك الإلكتروني.'
-                    : 'Your workshop access pass and workspace link have been sent to your email.',
+                    ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
+                    : 'Updates on your registration will reach you in your notifications, and you can follow it under "My applications".',
                 detailsBtn: ar ? 'تفاصيل الورشة' : 'Workshop Details',
             }
         }
@@ -108,8 +71,8 @@ export default function RegistrationSuccess() {
                     : <>Your free access pass for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> has been confirmed. We look forward to seeing you!</>,
                 label: ar ? 'تذكرة حضور فعالية / مؤتمر' : 'Event / Conference Pass',
                 emailNote: ar
-                    ? 'تم إرسال تذكرة الدخول الرقمية والجدول الزمني للفعالية إلى بريدك الإلكتروني.'
-                    : 'Your digital entrance pass and schedule have been sent to your email.',
+                    ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
+                    : 'Updates on your registration will reach you in your notifications, and you can follow it under "My applications".',
                 detailsBtn: ar ? 'تفاصيل الفعالية' : 'Event Details',
             }
         }
@@ -126,8 +89,8 @@ export default function RegistrationSuccess() {
                     : <>You're registered as a solo participant for <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. You're all set to compete on your own.</>,
                 label: ar ? 'مشاركة فردية' : 'Solo competitor',
                 emailNote: ar
-                    ? 'تم إرسال إشعار تأكيد إلى بريدك الإلكتروني يتضمن التفاصيل والخطوات التالية.'
-                    : 'A confirmation has been sent to your email with next steps and deadlines.',
+                    ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
+                    : 'Updates on your registration will reach you in your notifications, and you can follow it under "My applications".',
                 detailsBtn: ar ? 'تفاصيل المسابقة' : 'Competition Details',
             },
             create: {
@@ -139,15 +102,15 @@ export default function RegistrationSuccess() {
                     : (ar ? 'تم إنشاء الفريق!' : 'Team Created!'),
                 body: ar
                     ? (mode === 'ready'
-                        ? <>سُجِّل فريقك <span className="font-bold text-on-surface">"{team}"</span> رسمياً في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> مع <span className="font-bold text-primary">{members.length}</span> من زملائك المضافين.</>
+                        ? <>سُجِّل فريقك <span className="font-bold text-on-surface">"{team}"</span> رسمياً في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> وعدد أعضائه الحالي <span className="font-bold text-primary">{members.length}</span>.</>
                         : <>أنشأت فريق <span className="font-bold text-on-surface">"{team}"</span> وسُجِّلت كقائد له في <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. فريقك الآن معروض في لوحة الاستكشاف لاستقبال المتسابقين.</>)
                     : (mode === 'ready'
-                        ? <>Your squad <span className="font-bold text-on-surface">"{team}"</span> was officially registered for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> with <span className="font-bold text-primary">{members.length}</span> linked teammates.</>
+                        ? <>Your squad <span className="font-bold text-on-surface">"{team}"</span> was officially registered for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> with <span className="font-bold text-primary">{members.length}</span> members.</>
                         : <>You created <span className="font-bold text-on-surface">"{team}"</span> as team leader in <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. Your team is now live on Explore ready to receive candidate requests.</>),
-                label: mode === 'ready' ? (ar ? 'فريق جاهز ومكتمل' : 'Full Squad') : (ar ? 'قائد فريق (يبحث عن أعضاء)' : 'Team Leader (Recruiting)'),
+                label: mode === 'ready' ? (ar ? 'فريق مسجّل' : 'Registered team') : (ar ? 'قائد فريق (يبحث عن أعضاء)' : 'Team Leader (Recruiting)'),
                 emailNote: ar
-                    ? 'تم إرسال إشعار تأكيد إلى بريدك الإلكتروني يتضمن التفاصيل والخطوات التالية.'
-                    : 'A confirmation has been sent to your email with next steps and deadlines.',
+                    ? 'ستصلك تحديثات فريقك وطلبات الانضمام إليه في إشعارات المنصة.'
+                    : 'Updates about your team and join requests will reach you in your notifications.',
                 detailsBtn: ar ? 'تفاصيل المسابقة' : 'Competition Details',
             },
             join: {
@@ -160,8 +123,8 @@ export default function RegistrationSuccess() {
                     : <>Your request to join <span className="font-bold text-on-surface">"{team}"</span> was dispatched. Your registration completes once the leader approves.</>,
                 label: ar ? 'بانتظار موافقة القائد' : 'Pending leader approval',
                 emailNote: ar
-                    ? 'تم إرسال إشعار تأكيد إلى بريدك الإلكتروني يتضمن تفاصيل طلبك.'
-                    : 'A notification has been sent to your email with your join request details.',
+                    ? 'ستصلك نتيجة طلب الانضمام في إشعارات المنصة.'
+                    : 'The result of your join request will reach you in your notifications.',
                 detailsBtn: ar ? 'تفاصيل المسابقة' : 'Competition Details',
             },
         }
@@ -169,7 +132,32 @@ export default function RegistrationSuccess() {
         return OUTCOMES[type] ?? OUTCOMES.solo
     }
 
-    const outcome = getOutcome()
+    const baseOutcome = getOutcome()
+
+    // An individual registration (course, workshop, event, solo competition) is only
+    // "pending" until the organization decides — so the texts must not say it is
+    // confirmed, or that a ticket / email was sent (the API sends neither at this point).
+    const isIndividualPending = registrationStatus === 'pending' && (cat !== 'competition' || type === 'solo')
+    const pendingCopy = isIndividualPending
+        ? {
+            stepBadge: ar
+                ? `الخطوة ${cat === 'competition' ? '3 من 3' : '2 من 2'} · بانتظار مراجعة المنظمة`
+                : `Step ${cat === 'competition' ? '3 of 3' : '2 of 2'} · Awaiting Review`,
+            title: ar ? 'تم إرسال طلب تسجيلك!' : 'Registration Request Sent!',
+            body: ar
+                ? <>أُرسل طلب تسجيلك في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> وهو الآن بانتظار مراجعة الجهة المنظمة. سنُعلمك بالقرار في الإشعارات.</>
+                : <>Your request for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> was sent and is waiting for the organizer's review. You'll be notified of the decision.</>,
+            label: ar ? 'بانتظار مراجعة المنظمة' : 'Pending organizer review',
+            emailNote: ar
+                ? 'ستصلك النتيجة في إشعارات المنصة، وتتابع حالة طلبك من صفحة «طلباتي».'
+                : 'The result will reach you in your notifications, and you can follow the status of your request under "My applications".',
+        }
+        : null
+
+    // Every new registration waits for the organization, so follow the real status when we have it.
+    const outcome = registrationStatus
+        ? { ...baseOutcome, ...pendingCopy, pending: registrationStatus === 'pending' }
+        : baseOutcome
 
     return (
         <>
@@ -282,7 +270,7 @@ export default function RegistrationSuccess() {
                         <div className={`flex flex-col sm:flex-row gap-3 justify-center pt-2 ${ar ? 'sm:flex-row-reverse' : ''}`}>
                             <Link
                                 className="w-full sm:w-auto py-3.5 px-8 rounded-full border border-outline-variant text-on-surface font-bold text-sm hover:bg-surface-container-high active:scale-95 transition-all text-center"
-                                to="/app/opportunity"
+                                to={opportunityUrl(comp?.slug)}
                                 state={{ competition: comp }}
                             >
                                 {outcome.detailsBtn}
@@ -291,7 +279,7 @@ export default function RegistrationSuccess() {
                             {cat === 'competition' && type === 'create' && mode === 'recruiting' && (
                                 <Link
                                     className="w-full sm:w-auto py-3.5 px-8 rounded-full border border-outline-variant text-on-surface font-bold text-sm hover:bg-surface-container-high active:scale-95 transition-all text-center flex items-center justify-center gap-1.5"
-                                    to="/app/team-dashboard"
+                                    to={teamId ? `/app/team-dashboard?team=${teamId}` : '/app/team-dashboard'}
                                 >
                                     <span className="material-symbols-outlined text-[18px]">group_add</span>
                                     {ar ? 'لوحة استقطاب الأعضاء' : 'Recruitment Dashboard'}

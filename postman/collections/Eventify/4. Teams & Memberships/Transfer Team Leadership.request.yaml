@@ -1,0 +1,13 @@
+$kind: http-request
+description: Transfer team leadership to an approved teammate using dynamic {{student2_id}}.
+url: "{{base_url}}/teams/{{team_id}}/leader"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "user_id": {{student2_id}}
+    }
+order: 8000

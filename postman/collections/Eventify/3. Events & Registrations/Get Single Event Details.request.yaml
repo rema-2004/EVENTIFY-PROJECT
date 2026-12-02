@@ -1,0 +1,9 @@
+$kind: http-request
+description: Fetch full details of an event using {{event_slug}}.
+url: "{{base_url}}/events/{{event_slug}}"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: noauth
+order: 2000

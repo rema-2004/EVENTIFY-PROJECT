@@ -2,100 +2,159 @@ import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import SkillFilter from '../../components/shared/SkillFilter'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { readSessionJSON } from '../../utils/storage'
+import { teamService } from '../../services/user/teamService.js'
+import { eventService } from '../../services/user/eventService.js'
+import { useAuth } from '../../hooks/useAuth'
+import { toast } from '../../utils/toast.js'
+import { readSelected, initialsAvatar, fetchAllPages, apiErrorMessage, toastApiError } from './studentApi.js'
 
-const TEAMS = [
-    {
-        id: 1, featured: true,
-        name: 'NeuroNex',
-        logo: 'https://lh3.googleusercontent.com/aida-public/AB6AXuABqnU1m7CfKkx7tOe81VT8yI0CFQm_2I7ZvpiTA4DumdAIgiS7XqO1U1aUBmSJn9g-NpN98ovqEo04AuH_D-qniLjNQWt9sOdvi76vb-8vbD3tS51NdfOgpmRw4hnGvopwUuBYsMVG2x8GRwRB7LWMquyr0bg4iPTcxWbeskgEmhobXCr8gH29lOwfCBNUUeZt-BH7j1mq56twFAxdfMzvHXhoUhhGOEJpD_Np1tJJH1MgQj1tNf0KAjLucTaGNeAAKQI8ikEoTDM4',
-        logoBg: 'bg-primary-fixed',
-        leader: { en: 'Dr. Aris Thorne', ar: 'د. أريس ثورن' },
-        status: { en: 'Recruiting', ar: 'يُجنّد' },
-        desc: {
-            en: 'Building a decentralized LLM orchestrator for sustainable edge computing. We need visionary thinkers.',
-            ar: 'نبني منسِّق LLM لامركزياً للحوسبة الحافّية المستدامة. نحتاج مفكّرين ذوي رؤية.',
-        },
-        skills: ['Python', 'PyTorch', 'UI/UX', 'AI'],
-        members: 3, max: 5,
-        avatars: [
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuDhT6Su_LJr5bDu0t_rxToc1xk8wOTZWIoQB6wS1IThyVSFhWbROhg737J79LKV-Pmc-HtsjSYdTXHbb4Yh28Vux1q1cNcpRWxovJwLO0dldJmvPXVvMd6MSUPozJbhRiwGE_RxBnhoUVj30gyMuEm4F3_b8A5v9t_FPdyVddIKf4jSzLapoE2w8Z0gQJWosGSj_UCh0xjYGLuURk35QhnQN08ua5G3699BYrDOGxYAQvKKPR9yIluBtX0j9tc3rBqY2e4E4lmjm1xA',
-            'https://lh3.googleusercontent.com/aida-public/AB6AXuDuSV1bfBO_FrWx-qTQa2gLqBTYHIDLSZpFqAFmpBQX9kmamCr_nm57FIoYWEWtRKsl9wZlUDb4TlVTaKTM4y0l-OBR-5ZJs4_Ib1fHcbDOZTlXodi3Crl9DEXFAW8nPbGeakm7igqp-uZCmK2egYkUjmB5Jiwrdo6nsZi8DHv6AU9OZkWO3p-IKjfDjB_WBUEirWkbfmS_waug6wi6YksChigukYcMs2PPfI273T7tV5KxAstCD59VP7h83fiSbvL_USnlLoKcpAz2',
-        ],
-    },
-    {
-        id: 2, featured: false,
-        name: 'CloudScale',
-        logo: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCqCYVrg0hwpqru5Fe9bAcf3hFI_HcymhazDgPmLMdQtxbpkY9eHL3TnCI0B3dMEunM0pQyLAS5lrN2DgFvg8q98c0KEMC7H9TQNXVEHZBMjPY1Mxwhz9qdGgQo5jSTZWlNCr9HLa3BkWZT5L9vIyP9OmJNH3l76N7kVsdk_8ASVSzY6E8jckg6VzjXLtFklmpYRCvWrRQbC1aIqgGR3xJpWw9q-h6T-PbFekofMk12kas89Dh14E8vCqerj_uz9csAkaDHzyGva6J-',
-        logoBg: 'bg-secondary-fixed',
-        leader: { en: 'Sarah Jenkins', ar: 'سارة جينكينز' },
-        status: null,
-        desc: {
-            en: 'Optimizing serverless architectures for heavy traffic spikes.',
-            ar: 'تحسين البنى بدون خوادم لمواجهة ارتفاعات حركة المرور الكثيفة.',
-        },
-        skills: ['AWS', 'Node.js'],
-        members: 4, max: 5,
+const LOGO_BGS = ['bg-primary-fixed', 'bg-secondary-fixed', 'bg-tertiary-fixed-dim', 'bg-surface-container-highest', 'bg-primary-container/20']
+
+// TeamResource -> the card shape this page renders.
+function teamToCard(team, idx) {
+    const description = team.description || ''
+    return {
+        id: team.id,
+        featured: idx === 0,
+        name: team.name,
+        logo: initialsAvatar(team.name),
+        logoBg: LOGO_BGS[idx % LOGO_BGS.length],
+        leader: { en: team.leader?.name || '—', ar: team.leader?.name || '—' },
+        status: team.is_recruiting ? { en: 'Recruiting', ar: 'يُجنّد' } : null,
+        desc: { en: description, ar: description },
+        skills: Array.isArray(team.skills) ? team.skills : [],
+        members: team.approved_members_count ?? 0,
+        max: team.max_members,
         avatars: [],
-    },
-    {
-        id: 3, featured: false,
-        name: 'PixelPerfect',
-        logo: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCxSqoiKhKuMhzosASWGg81635Ybgh4kl_FC3b3ssNURpqcZT0fH2Kk4mj86YC5NzjdfAg9LQfigAVcy5WPTKFO1fUX1h_ioelRwNBrwpS6wIZ76_fi1UIp3PKrmdl6gJG7ihBL_LnFZYMoFnSrTRW0jG_Kvj8LSS0HeLmYA2liTwMvufy9s0OPKUIJOLeEjnT3LsnMNqJ9yp68jjnSrBMZfnSMs-GPXDhmQzrLD9vYjuXLgOOSSE0GMYevawgA6wRU0Cz4eW1xk6bT',
-        logoBg: 'bg-tertiary-fixed-dim',
-        leader: { en: 'Marcus Lee', ar: 'ماركوس لي' },
-        status: null,
-        desc: {
-            en: 'Designing the next generation of social interaction through spatial web.',
-            ar: 'تصميم الجيل القادم من التفاعل الاجتماعي عبر الويب المكاني.',
-        },
-        skills: ['UI/UX', 'Three.js'],
-        members: 2, max: 5,
-        avatars: [],
-    },
-    {
-        id: 4, featured: false,
-        name: 'DataStream',
-        logo: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCQOtjzK7bS-lnWwGCqf2XFj_M89deQV3ailE42kVi-oPOnYyeqiwEMIkEeDJ-bb_Am0rYDwkGHKDmpHm0yDIvmlu0XMmHls8l-EWtZ1-5myAD1gkwKHFuLkZ7I9kvtv3w-P-3ooDi8WJcflJsznBzyWUxELWyrOzdbMc--8vNSybPYpjqbe9W6vVEnIXkbl-xAr2-F8_tMZOsueHVeIgibVp571Egl48PJr1rhySEGxbk9efBOEIMHygMHwkMa9jI_1pbxfvRx4kpA',
-        logoBg: 'bg-surface-container-highest',
-        leader: { en: 'Elena Rodriguez', ar: 'إيلينا رودريغيز' },
-        status: null,
-        desc: {
-            en: 'Real-time analytics for carbon footprint monitoring.',
-            ar: 'تحليلات في الوقت الفعلي لمراقبة البصمة الكربونية.',
-        },
-        skills: ['Python', 'Data Viz'],
-        members: 3, max: 5,
-        avatars: [],
-    },
-    {
-        id: 5, featured: false,
-        name: 'SwiftDev',
-        logo: 'https://lh3.googleusercontent.com/aida-public/AB6AXuD_2fjHl1PmJX5xPgzlAPmyUqD4BeGfNI8Cv7pkj-Hp4fyBI4BOhr3m5g4P9RUy60PBm61guxYOm5rEYgqrz3ey2JD2v4t2qE3i_bViZfX7BEdjuiT_bwuuP59QHXiSuXIc2MqHckc-ZdAOmKVKD2yP2bZJZ8ZG2gDMKQSosd1NkDpsnZ7w-GkUqsSKFm7TB1nof-gMsKsGSsW2h5dOm_KJ08ZL_wfiZrXWd2gH3yCZifAqfK-CWDGxdwROtZWZn_rVgvyHVkhPpTa-',
-        logoBg: 'bg-primary-container/20',
-        leader: { en: 'Kevin Park', ar: 'كيفن بارك' },
-        status: null,
-        desc: {
-            en: 'Mobile-first banking for the underbanked communities.',
-            ar: 'خدمات مصرفية تُعطي الأولوية للجوّال لخدمة المجتمعات المحرومة.',
-        },
-        skills: ['Flutter', 'AI'],
-        members: 1, max: 5,
-        avatars: [],
-    },
-]
+    }
+}
 
 export default function Teams() {
     const { language } = useLanguage()
     const ar = language === 'ar'
     const navigate = useNavigate()
-    const requestToJoin = (team) => {
-        const comp = readSessionJSON('eventify_selected_competition', {})
-        navigate('/app/registration-success', { state: { type: 'join', team: team.name, competition: comp } })
+    const { state } = useLocation()
+    const [searchParams] = useSearchParams()
+    const remembered = readSelected()
+    const comp = state?.competition || remembered || {}
+    // Teams belong to one competition, addressed by its slug (?event=<slug>).
+    const eventSlug = searchParams.get('event') || comp.slug || null
+
+    const [TEAMS, setTeams] = useState([])
+    const [loading, setLoading] = useState(Boolean(eventSlug))
+    const [loadError, setLoadError] = useState('')
+    const [joiningId, setJoiningId] = useState(null)
+
+    useEffect(() => {
+        if (!eventSlug) return undefined
+        let alive = true
+        setLoading(true)
+        fetchAllPages((params) => teamService.listForEvent(eventSlug, params))
+            .then(({ items }) => { if (alive) setTeams(items.map(teamToCard)) })
+            .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, ar)) })
+            .finally(() => { if (alive) setLoading(false) })
+        return () => { alive = false }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [eventSlug])
+
+    // The team the student asked to join and is still waiting on (null = none).
+    // A pending registration with a team_id is either a pending join request or an
+    // approved member waiting on the organization, so the roster tells them apart.
+    const { account } = useAuth()
+    const [pendingTeamId, setPendingTeamId] = useState(null)
+    const [cancellingId, setCancellingId] = useState(null)
+    useEffect(() => {
+        if (!eventSlug || !account?.id) return undefined
+        let alive = true
+        fetchAllPages(eventService.myRegistrations, { status: 'pending' })
+            .then(({ items }) => {
+                const reg = items.find((r) => r.event?.slug === eventSlug && r.team_id)
+                if (!reg) return null
+                return teamService.show(reg.team_id).then((res) => {
+                    const members = res?.data?.members || []
+                    if (alive && !members.some((m) => m.user_id === account.id)) setPendingTeamId(reg.team_id)
+                })
+            })
+            .catch(() => {})
+        return () => { alive = false }
+    }, [eventSlug, account?.id])
+
+    const cancelRequest = async (team) => {
+        if (cancellingId) return
+        setCancellingId(team.id)
+        try {
+            await teamService.cancelJoin(team.id)
+            setPendingTeamId(null)
+            toast(ar ? `تم إلغاء طلب الانضمام إلى ${team.name}` : `Join request to ${team.name} cancelled`)
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setCancellingId(null)
+        }
     }
+
+    // Join button, or "Cancel request" on the team the student is waiting on.
+    const joinButton = (team, className, joinLabel, blocked = false) => {
+        if (team.id === pendingTeamId) {
+            return (
+                <button
+                    type="button"
+                    className={`${className} border border-[#FF4D2E] disabled:opacity-50 disabled:pointer-events-none`}
+                    style={{ color: '#FF4D2E', backgroundColor: 'transparent' }}
+                    disabled={cancellingId === team.id}
+                    onClick={() => cancelRequest(team)}
+                >
+                    {cancellingId === team.id ? (ar ? 'جارٍ الإلغاء...' : 'Cancelling...') : (ar ? 'إلغاء الطلب' : 'Cancel request')}
+                </button>
+            )
+        }
+        const full = team.members >= team.max
+        return (
+            <button
+                type="button"
+                className={`${className} disabled:opacity-50 disabled:pointer-events-none`}
+                style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                disabled={full || blocked || joiningId === team.id}
+                onClick={() => requestToJoin(team)}
+            >
+                {full ? (ar ? 'مكتمل' : 'Full') : joinLabel}
+            </button>
+        )
+    }
+
+    const requestToJoin = async (team) => {
+        if (joiningId) return
+        setJoiningId(team.id)
+        try {
+            await teamService.join(team.id)
+            navigate('/app/registration-success', {
+                state: { type: 'join', team: team.name, competition: comp, registration: { status: 'pending' } },
+            })
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setJoiningId(null)
+        }
+    }
+
+    // Team details window — GET /teams/{id} is open to any student, member or not.
+    const [details, setDetails] = useState({ open: false, card: null, team: null, loading: false, error: '' })
+    const openDetails = (card) => {
+        setDetails({ open: true, card, team: null, loading: true, error: '' })
+        teamService.show(card.id)
+            .then((res) => setDetails((d) => (d.card?.id === card.id ? { ...d, team: res.data, loading: false } : d)))
+            .catch((err) => setDetails((d) => (d.card?.id === card.id ? { ...d, error: apiErrorMessage(err, ar), loading: false } : d)))
+    }
+    const closeDetails = () => setDetails({ open: false, card: null, team: null, loading: false, error: '' })
+    useEffect(() => {
+        if (!details.open) return undefined
+        const onKey = (e) => { if (e.key === 'Escape') closeDetails() }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [details.open])
 
     const [selectedSkills, setSelectedSkills] = useState([])
     const [searchQuery, setSearchQuery] = useState('')
@@ -151,6 +210,7 @@ export default function Teams() {
                             className="inline-flex items-center gap-2 px-8 py-3 rounded-full font-label-md text-label-md shadow-lg hover:opacity-90 active:scale-95 transition-all shrink-0"
                             style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
                             to="/app/create-team"
+                            state={{ competition: comp }}
                         >
                             <span className="material-symbols-outlined">add</span>
                             {ar ? 'إنشاء فريق جديد' : 'Create New Team'}
@@ -219,7 +279,7 @@ export default function Teams() {
                                                 {ar ? team.desc.ar : team.desc.en}
                                             </p>
                                             <div className="flex flex-wrap gap-2 mb-8">
-                                                {team.skills.filter(s => s !== 'AI').map((s) => (
+                                                {team.skills.map((s) => (
                                                     <span key={s} className="bg-surface-container-high px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
                                                 ))}
                                             </div>
@@ -229,25 +289,17 @@ export default function Teams() {
                                                         {team.avatars.map((src, i) => (
                                                              <img key={i} className="w-10 h-10 rounded-full border-2 border-white object-cover" src={src} alt="" />
                                                         ))}
-                                                        <div className="w-10 h-10 rounded-full border-2 border-white bg-surface-container-highest flex items-center justify-center text-label-sm">+1</div>
+                                                        <div className="w-10 h-10 rounded-full border-2 border-white bg-surface-container-highest flex items-center justify-center text-label-sm">+{team.members}</div>
                                                     </div>
                                                     <span className="text-label-md font-label-md text-on-surface-variant">
                                                         {team.members}/{team.max} {ar ? 'أعضاء' : 'Members'}
                                                     </span>
                                                 </div>
                                                 <div className="flex gap-3">
-                                                    <Link className="px-6 py-2.5 rounded-full border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all text-center" to="/app/team-dashboard">
+                                                    <button type="button" className="px-6 py-2.5 rounded-full border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all text-center" onClick={() => openDetails(team)}>
                                                         {ar ? 'عرض التفاصيل' : 'View Details'}
-                                                    </Link>
-                                                    <button
-                                                        type="button"
-                                                        className="px-6 py-2.5 rounded-full font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all text-center disabled:opacity-50 disabled:pointer-events-none"
-                                                        style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
-                                                        disabled={team.members >= team.max}
-                                                        onClick={() => requestToJoin(team)}
-                                                    >
-                                                        {team.members >= team.max ? (ar ? 'مكتمل' : 'Full') : ar ? 'طلب الانضمام' : 'Request to Join'}
                                                     </button>
+                                                    {joinButton(team, 'px-6 py-2.5 rounded-full font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all text-center', ar ? 'طلب الانضمام' : 'Request to Join')}
                                                 </div>
                                             </div>
                                         </div>
@@ -282,24 +334,29 @@ export default function Teams() {
                                         ))}
                                     </div>
                                     <div className="grid grid-cols-2 gap-3 mt-auto">
-                                        <Link className="py-2.5 rounded-xl border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all text-center" to="/app/team-dashboard">
+                                        <button type="button" className="py-2.5 rounded-xl border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all text-center" onClick={() => openDetails(team)}>
                                             {ar ? 'عرض' : 'View'}
-                                        </Link>
-                                        <button
-                                            type="button"
-                                            className="py-2.5 rounded-xl font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all text-center disabled:opacity-50 disabled:pointer-events-none"
-                                            style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
-                                            disabled={team.members >= team.max}
-                                            onClick={() => requestToJoin(team)}
-                                        >
-                                            {team.members >= team.max ? (ar ? 'مكتمل' : 'Full') : ar ? 'انضمام' : 'Join'}
                                         </button>
+                                        {joinButton(team, 'py-2.5 rounded-xl font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all text-center', ar ? 'انضمام' : 'Join')}
                                     </div>
                                 </div>
                             )
                         )}
 
-                        {visible.length === 0 && (
+                        {loading && (
+                            <div className="col-span-full flex flex-col items-center justify-center py-20 gap-4 text-center">
+                                <span className="material-symbols-outlined text-6xl text-outline animate-spin">progress_activity</span>
+                            </div>
+                        )}
+
+                        {!loading && loadError && (
+                            <div className="col-span-full flex flex-col items-center justify-center py-20 gap-4 text-center">
+                                <span className="material-symbols-outlined text-6xl text-error">cloud_off</span>
+                                <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{loadError}</p>
+                            </div>
+                        )}
+
+                        {!loading && !loadError && visible.length === 0 && (
                             <div className="col-span-full flex flex-col items-center justify-center py-20 gap-4 text-center">
                                 <span className="material-symbols-outlined text-6xl text-outline">group</span>
                                 <h3 className="font-title-lg text-title-lg">
@@ -314,6 +371,113 @@ export default function Teams() {
                 </main>
                 <AppFooter />
             </div>
+
+            {details.open && (() => {
+                const t = details.team
+                const card = details.card
+                const members = t?.members || []
+                const count = t?.approved_members_count ?? card.members
+                const max = t?.max_members ?? card.max
+                const isFull = count >= max
+                return (
+                    <div
+                        className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        onClick={(e) => { if (e.target === e.currentTarget) closeDetails() }}
+                    >
+                        <div role="dialog" aria-modal="true" aria-labelledby="team-details-title" className="bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl p-6 fade-in">
+                            <div className="flex items-start justify-between gap-4 mb-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <div className={`w-14 h-14 rounded-2xl ${card.logoBg} flex items-center justify-center overflow-hidden flex-shrink-0`}>
+                                        <img className="w-full h-full object-cover" src={card.logo} alt="" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <h2 id="team-details-title" className="text-title-lg font-title-lg truncate">{t?.name || card.name}</h2>
+                                        <p className="text-on-surface-variant text-label-md font-label-md">
+                                            {ar ? `القائد: ${t?.leader?.name || card.leader.ar}` : `Leader: ${t?.leader?.name || card.leader.en}`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button type="button" className="p-2 rounded-full hover:bg-surface-container-low" onClick={closeDetails} aria-label={ar ? 'إغلاق' : 'Close'}>
+                                    <span className="material-symbols-outlined text-on-surface-variant">close</span>
+                                </button>
+                            </div>
+
+                            {details.loading && (
+                                <div className="flex justify-center py-10">
+                                    <span className="material-symbols-outlined text-5xl text-outline animate-spin">progress_activity</span>
+                                </div>
+                            )}
+
+                            {!details.loading && details.error && (
+                                <p className="text-body-md text-error py-6 text-center">{details.error}</p>
+                            )}
+
+                            {!details.loading && t && (
+                                <>
+                                    <div className="flex flex-wrap gap-2 mb-4">
+                                        <span className="bg-surface-container px-3 py-1 rounded-full text-label-sm font-label-sm flex items-center gap-1">
+                                            <span className="material-symbols-outlined text-sm">groups</span>
+                                            {count}/{max} {ar ? 'أعضاء' : 'Members'}
+                                        </span>
+                                        {t.is_recruiting && !isFull && (
+                                            <span className="px-3 py-1 rounded-full text-label-sm font-label-sm" style={{ backgroundColor: '#FF4D2E1A', color: '#FF4D2E' }}>
+                                                {ar ? `${max - count} أماكن متاحة` : `${max - count} spots open`}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    <h3 className="font-label-md text-label-md text-on-surface-variant mb-1">{ar ? 'عن الفريق' : 'About the team'}</h3>
+                                    <p dir="auto" className="text-body-md mb-5 whitespace-pre-line">
+                                        {t.description || (ar ? 'لا يوجد وصف.' : 'No description.')}
+                                    </p>
+
+                                    {Array.isArray(t.skills) && t.skills.length > 0 && (
+                                        <>
+                                            <h3 className="font-label-md text-label-md text-on-surface-variant mb-2">{ar ? 'المهارات المطلوبة' : 'Skills needed'}</h3>
+                                            <div className="flex flex-wrap gap-2 mb-5">
+                                                {t.skills.map((s) => (
+                                                    <span key={s} className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <h3 className="font-label-md text-label-md text-on-surface-variant mb-2">{ar ? 'الأعضاء' : 'Members'}</h3>
+                                    <ul className="space-y-2 mb-6">
+                                        {members.map((m) => (
+                                            <li key={m.user_id} className="flex items-center justify-between gap-3 bg-surface-container-low rounded-xl px-3 py-2">
+                                                <span className="flex items-center gap-2 min-w-0">
+                                                    <img className="w-8 h-8 rounded-full object-cover" src={initialsAvatar(m.name)} alt="" />
+                                                    <span className="text-body-md truncate">{m.name}</span>
+                                                </span>
+                                                {m.role === 'leader' && (
+                                                    <span className="text-label-sm font-label-sm flex items-center gap-1" style={{ color: '#FF4D2E' }}>
+                                                        <span className="material-symbols-outlined text-base" style={{ fontVariationSettings: '"FILL" 1' }}>stars</span>
+                                                        {ar ? 'القائد' : 'Leader'}
+                                                    </span>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+
+                                    <div className="flex gap-3">
+                                        <button type="button" className="flex-1 py-2.5 rounded-xl border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all" onClick={closeDetails}>
+                                            {ar ? 'إغلاق' : 'Close'}
+                                        </button>
+                                        {joinButton(
+                                            { ...card, members: count, max },
+                                            'flex-1 py-2.5 rounded-xl font-label-md text-label-md hover:opacity-90 active:scale-95 transition-all',
+                                            ar ? 'طلب الانضمام' : 'Request to Join',
+                                            !t.is_recruiting,
+                                        )}
+                                    </div>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )
+            })()}
         </>
     )
 }

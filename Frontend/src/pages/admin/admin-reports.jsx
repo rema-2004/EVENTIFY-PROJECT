@@ -277,9 +277,6 @@ export default function AdminReports() {
                             <label>
                                 <input type="radio" name="format" value="Excel" /> Excel
                             </label>
-                            <label>
-                                <input type="radio" name="format" value="CSV" /> CSV
-                            </label>
                         </div>
                     </div>
                     <div className="confirm-dialog__actions">
@@ -343,14 +340,11 @@ export default function AdminReports() {
                     </table>
                 </div>
                 <div className="confirm-dialog__actions" style={{ marginTop: 18 }}>
-                    <button type="button" className="btn-secondary" id="btn-download-pdf">
-                        Download PDF
-                    </button>
                     <button type="button" className="btn-secondary" id="btn-download-excel">
                         Download Excel
                     </button>
-                    <button type="button" className="btn-primary" id="btn-download-csv">
-                        Download CSV
+                    <button type="button" className="btn-primary" id="btn-download-pdf">
+                        Download PDF
                     </button>
                 </div>
             </dialog>

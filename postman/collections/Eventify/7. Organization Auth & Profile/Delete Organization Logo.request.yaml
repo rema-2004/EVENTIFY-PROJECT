@@ -1,0 +1,7 @@
+$kind: http-request
+description: Remove organization logo.
+url: "{{base_url}}/org/profile/logo"
+method: DELETE
+headers:
+  Accept: application/json
+order: 9000

@@ -1,0 +1,13 @@
+$kind: http-request
+description: Retrieve paginated notifications for Student 1. Saves {{notification_id}}.
+url: "{{base_url}}/notifications"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0 && json.data[0].id) { pm.environment.set('notification_id', json.data[0].id); }
+    language: text/javascript
+order: 1000

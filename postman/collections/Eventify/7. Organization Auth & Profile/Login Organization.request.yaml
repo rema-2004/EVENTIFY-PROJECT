@@ -1,0 +1,23 @@
+$kind: http-request
+description: Authenticate an approved organization and save {{org_token}}.
+url: "{{base_url}}/org/login"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "org@example.com",
+      "password": "{{org_password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (pm.response.code === 200 && json.data && json.data.token) { pm.environment.set('org_token', json.data.token); }
+      if (pm.response.code === 200 && json.data && json.data.organization) { pm.environment.set('organization_id', json.data.organization.id); }
+    language: text/javascript
+order: 2000

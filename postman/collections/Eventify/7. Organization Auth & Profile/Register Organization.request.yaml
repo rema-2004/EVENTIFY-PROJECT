@@ -1,0 +1,26 @@
+$kind: http-request
+description: "Register a new organization account (starts with `status: pending` until approved by Admin). Saves {{org_token}} and {{organization_id}}."
+url: "{{base_url}}/org/register"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "New Tech Org",
+      "email": "neworg@example.com",
+      "phone": "+962790000001",
+      "password": "{{org_password}}",
+      "password_confirmation": "{{org_password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.token) { pm.environment.set('org_token', json.data.token); }
+      if (json.data && json.data.organization && json.data.organization.id) { pm.environment.set('organization_id', json.data.organization.id); }
+    language: text/javascript
+order: 1000

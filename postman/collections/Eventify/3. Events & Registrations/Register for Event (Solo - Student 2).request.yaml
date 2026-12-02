@@ -1,0 +1,17 @@
+$kind: http-request
+description: Register second student solo for {{event_slug}}.
+url: "{{base_url}}/events/{{event_slug}}/register"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{token2}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('registration2_id', json.data.id); }
+    language: text/javascript
+order: 4000

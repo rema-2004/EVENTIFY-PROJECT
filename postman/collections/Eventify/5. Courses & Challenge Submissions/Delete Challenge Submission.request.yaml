@@ -1,0 +1,7 @@
+$kind: http-request
+description: Delete a challenge submission.
+url: "{{base_url}}/my/challenge-submissions/{{submission_id}}"
+method: DELETE
+headers:
+  Accept: application/json
+order: 8000

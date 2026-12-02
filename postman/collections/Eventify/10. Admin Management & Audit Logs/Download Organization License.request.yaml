@@ -1,0 +1,7 @@
+$kind: http-request
+description: Download organization's uploaded commercial license document.
+url: "{{base_url}}/admin/organizations/{{organization_id}}/license"
+method: GET
+headers:
+  Accept: application/json
+order: 4000

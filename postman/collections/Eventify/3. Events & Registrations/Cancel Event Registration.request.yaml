@@ -1,0 +1,7 @@
+$kind: http-request
+description: Cancel student's solo registration for {{event_slug}}.
+url: "{{base_url}}/events/{{event_slug}}/register"
+method: DELETE
+headers:
+  Accept: application/json
+order: 6000

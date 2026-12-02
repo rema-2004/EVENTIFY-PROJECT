@@ -1,0 +1,21 @@
+$kind: http-request
+description: Submit a project link to student portfolio. Saves {{submission_id}}.
+url: "{{base_url}}/my/challenge-submissions"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Todo App",
+      "link": "https://github.com/test/todo-app",
+      "description": "A simple todo app built with React"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('submission_id', json.data.id); }
+    language: text/javascript
+order: 5000

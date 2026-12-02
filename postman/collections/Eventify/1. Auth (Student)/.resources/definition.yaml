@@ -1,0 +1,3 @@
+$kind: collection
+description: Student registration, login (captures {{token}}, {{token2}}, {{student_id}}, {{student2_id}}), and password recovery.
+order: 1000

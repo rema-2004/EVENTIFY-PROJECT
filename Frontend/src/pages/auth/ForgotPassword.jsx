@@ -2,9 +2,26 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import AuthLayout from '../../layouts/AuthLayout'
+import { authService } from '../../services/authService'
+import { orgAuthService } from '../../services/organization/orgAuthService.js'
+import { ApiError } from '../../services/http'
+import { errorText } from '../../utils/errorText'
+import { toast } from '../../utils/toast'
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
-const isPhone = (v) => /^[+]?([0-9][\s-()]*){7,15}$/.test(v)
+
+// Students and organizations live in separate tables, and the page has no
+// account-type switch, so ask both. The API answers the same way whether or
+// not the email exists (no account enumeration) and only the matching
+// account gets the email.
+async function requestResetLink(email) {
+    const results = await Promise.allSettled([
+        authService.forgotPassword({ email }),
+        orgAuthService.forgotPassword({ email }),
+    ])
+    if (results.some((r) => r.status === 'fulfilled')) return
+    throw results[0].reason
+}
 
 function Visual({ t }) {
     return (
@@ -43,29 +60,46 @@ export default function ForgotPassword() {
 
     function validate(value) {
         const v = value.trim()
-        if (!v) return t('auth.common.required')
-        const looksLikeEmail = v.includes('@')
-        if (looksLikeEmail && !isEmail(v)) return t('auth.common.invalidEmail')
-        if (!looksLikeEmail && !isPhone(v)) return t('auth.common.invalidPhone')
+        if (!v) return 'auth.common.required'
+        // Reset links are sent by email only (the API has no SMS reset).
+        if (!isEmail(v)) return 'auth.common.invalidEmail'
         return ''
     }
 
-    function handleSubmit(e) {
+    function describeError(err) {
+        if (err instanceof ApiError) return err.errors?.email?.[0] || err.message
+        return t('auth.common.serverUnreachable')
+    }
+
+    async function handleSubmit(e) {
         e.preventDefault()
+        if (submitting) return
         const err = validate(identifier)
         setError(err)
         if (err) return
 
         setSubmitting(true)
-        window.setTimeout(() => {
-            setSubmitting(false)
+        try {
+            await requestResetLink(identifier.trim().toLowerCase())
             setSent(true)
-        }, 800)
+        } catch (requestError) {
+            setError(describeError(requestError))
+        } finally {
+            setSubmitting(false)
+        }
     }
 
-    function handleResend() {
+    async function handleResend() {
+        if (resending) return
         setResending(true)
-        window.setTimeout(() => setResending(false), 800)
+        try {
+            await requestResetLink(identifier.trim().toLowerCase())
+            toast(t('auth.forgotPassword.checkInboxTitle'))
+        } catch (requestError) {
+            toast(describeError(requestError), 'error')
+        } finally {
+            setResending(false)
+        }
     }
 
     return (
@@ -84,21 +118,23 @@ export default function ForgotPassword() {
 
                     <form className="space-y-5" onSubmit={handleSubmit} noValidate>
                         <div className="flex flex-col gap-2">
-                            <label className="font-label-md text-label-md" htmlFor="identifier">{t('auth.login.identifierLabel')}</label>
+                            <label className="font-label-md text-label-md" htmlFor="identifier">{t('auth.forgotPassword.emailLabel')}</label>
                             <div className="relative">
                                 <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">alternate_email</span>
                                 <input
                                     className="ev-input h-12 pl-11 pr-4 w-full bg-surface-container-lowest border border-outline-variant rounded-md transition-all"
-                                    autoComplete="username"
+                                    autoComplete="email"
                                     id="identifier"
-                                    placeholder={t('auth.login.identifierPlaceholder')}
-                                    type="text"
+                                    dir="ltr"
+                                    inputMode="email"
+                                    placeholder={t('auth.forgotPassword.emailPlaceholder')}
+                                    type="email"
                                     value={identifier}
                                     onChange={(e) => setIdentifier(e.target.value)}
                                     onBlur={(e) => setError(validate(e.target.value))}
                                 />
                             </div>
-                            {error && <p className="text-sm text-error fade-in" role="alert">{error}</p>}
+                            {error && <p className="text-sm text-error fade-in" role="alert">{errorText(t, error)}</p>}
                         </div>
                         <button
                             className="w-full h-12 bg-primary text-on-primary rounded-full font-label-lg text-label-lg btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"

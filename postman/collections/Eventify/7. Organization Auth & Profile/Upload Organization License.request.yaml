@@ -1,0 +1,15 @@
+$kind: http-request
+description: Upload organization license PDF/image for admin review. Select a local file in form-data 'license' field.
+url: "{{base_url}}/org/profile/license"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content:
+    - type: file
+      key: license
+      src:
+        - ""
+      description: Select a local license PDF/image file
+order: 10000

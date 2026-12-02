@@ -1,0 +1,7 @@
+$kind: http-request
+description: Retrieve audit log summary counters (total, today, sensitive, failed).
+url: "{{base_url}}/admin/audit-logs/summary"
+method: GET
+headers:
+  Accept: application/json
+order: 16000

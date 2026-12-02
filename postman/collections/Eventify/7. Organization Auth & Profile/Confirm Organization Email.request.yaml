@@ -1,0 +1,15 @@
+$kind: http-request
+description: Confirm pending organization email change using token from storage/logs/laravel.log.
+url: "{{base_url}}/org/email/confirm"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "token": "PASTE_CONFIRM_TOKEN_FROM_LOG"
+    }
+auth:
+  type: noauth
+order: 5000

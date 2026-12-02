@@ -1,0 +1,3 @@
+$kind: collection
+description: Public events discovery and student solo registration/bookmarks. Automatically separates {{event_slug}} (non-competition) from {{competition_slug}} (competition) so solo registration never collides with team competitions.
+order: 3000

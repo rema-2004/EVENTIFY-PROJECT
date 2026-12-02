@@ -1,0 +1,23 @@
+$kind: http-request
+description: Login primary student with email or phone. Saves {{token}} and {{student_id}}.
+url: "{{base_url}}/login"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "student@example.com",
+      "password": "{{student_password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (pm.response.code === 200 && json.data && json.data.token) { pm.environment.set('token', json.data.token); }
+      if (pm.response.code === 200 && json.data && json.data.user) { pm.environment.set('student_id', json.data.user.id); }
+    language: text/javascript
+order: 2000

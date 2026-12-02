@@ -1,0 +1,10 @@
+$kind: http-request
+name: Get /me Without Token (401 Test)
+description: Negative auth check confirming missing token returns 401.
+url: "{{base_url}}/me"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: noauth
+order: 2000

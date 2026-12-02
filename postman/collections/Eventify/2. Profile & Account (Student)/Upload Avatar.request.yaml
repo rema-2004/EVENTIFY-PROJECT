@@ -1,0 +1,15 @@
+$kind: http-request
+description: Upload profile image (JPG/PNG/WEBP). Select a local image file in form-data 'image' field before sending.
+url: "{{base_url}}/profile/avatar"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content:
+    - type: file
+      key: image
+      src:
+        - ""
+      description: Select a local JPG/PNG image file
+order: 5000

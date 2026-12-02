@@ -1566,6 +1566,49 @@ html.dark .admin-badge {
     color: var(--text);
 }
 
+/* ===== Glass dashboard background (admin Overview page only — scoped under
+   .admin-dash-glass so .panel/.stat-card keep their flat-paper look
+   everywhere else) ===== */
+.admin-dash-glass {
+    position: relative;
+    background-color: var(--bg);
+    background-image:
+        radial-gradient(circle at 8% 0%, rgba(255, 77, 46, 0.18) 0%, transparent 45%),
+        radial-gradient(circle at 92% 12%, rgba(124, 166, 255, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 50% 100%, rgba(109, 219, 164, 0.12) 0%, transparent 50%);
+}
+
+html.dark .admin-dash-glass {
+    background-image:
+        radial-gradient(circle at 8% 0%, rgba(255, 77, 46, 0.28) 0%, transparent 45%),
+        radial-gradient(circle at 92% 12%, rgba(124, 166, 255, 0.22) 0%, transparent 45%),
+        radial-gradient(circle at 50% 100%, rgba(109, 219, 164, 0.18) 0%, transparent 50%);
+}
+
+.admin-dash-glass .panel,
+.admin-dash-glass .stat-card {
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.5));
+    border: 1px solid rgba(255, 255, 255, 0.55);
+    backdrop-filter: blur(22px) saturate(160%);
+    -webkit-backdrop-filter: blur(22px) saturate(160%);
+    box-shadow: 0 24px 60px -24px rgba(255, 77, 46, 0.22), 0 20px 50px -28px rgba(14, 17, 22, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+html.dark .admin-dash-glass .panel,
+html.dark .admin-dash-glass .stat-card {
+    background: linear-gradient(135deg, rgba(32, 35, 41, 0.78), rgba(22, 24, 28, 0.45));
+    border-color: rgba(255, 255, 255, 0.14);
+    box-shadow: 0 24px 60px -20px rgba(255, 77, 46, 0.25), 0 20px 50px -28px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.admin-dash-glass .stat-card__icon {
+    background: rgba(255, 255, 255, 0.65);
+}
+
+html.dark .admin-dash-glass .stat-card__icon {
+    background: rgba(255, 255, 255, 0.12);
+}
+
 /* ===== Mobile navigation drawer ----------------------------------------- */
 .mobile-nav-overlay {
     position: fixed;

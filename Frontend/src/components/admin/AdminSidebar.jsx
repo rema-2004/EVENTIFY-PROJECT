@@ -60,7 +60,7 @@ export const ADMIN_NAV_ITEMS = [
         to: '/admin/reports',
         icon: 'flag',
         label: 'Reports',
-        labelAr: 'البلاغات والتقارير',
+        labelAr: 'التقارير',
     },
     {
         to: '/admin/audit-log',

@@ -1,0 +1,7 @@
+$kind: http-request
+description: Remove an event from saved opportunities.
+url: "{{base_url}}/events/{{competition_slug}}/save"
+method: DELETE
+headers:
+  Accept: application/json
+order: 9000

@@ -1,0 +1,15 @@
+$kind: http-request
+description: Upload organization logo image. Select a local image file in form-data 'logo' field before sending.
+url: "{{base_url}}/org/profile/logo"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content:
+    - type: file
+      key: logo
+      src:
+        - ""
+      description: Select a local logo image file
+order: 8000

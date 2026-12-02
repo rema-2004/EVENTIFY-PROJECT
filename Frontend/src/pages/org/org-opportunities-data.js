@@ -2,8 +2,8 @@
 import { resolveOpportunityStatus, resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus'
 import { readJSON, writeJSON } from '../../utils/storage'
 
-// الفرص المعرفة في النظام للتعديل السريع والاختبار — مصدر وحيد للبيانات الكاملة لكل فرصة بذرية
-// (مستوردة من هون في org-create-event.jsx لتعبئة فورم التعديل، بدل نسخة منفصلة كانت موجودة هناك)
+// بيانات تجريبية ثابتة (seed) تستخدمها loadAllOpportunities كقاعدة افتراضية قبل أي تعديل
+// محفوظ بـlocalStorage — مصدرها الوحيد الآن هو هذا الملف نفسه.
 export const KNOWN_OPPORTUNITIES = {
     'evt-1': {
         id: 'evt-1',
@@ -283,17 +283,6 @@ const KNOWN_EVENT_NAMES = {
     'evt-8': { en: 'Mobile Apps Workshop', ar: 'ورشة تطوير تطبيقات الجوال' },
 }
 
-const KNOWN_EVENT_METAS = {
-    'evt-1': { en: 'Hackathon · Remote · Teams of 2-4', ar: 'هاكاثون · عن بعد · فرق من 2-4' },
-    'evt-2': { en: 'Hackathon · Web Development', ar: 'هاكاثون · تطوير الويب' },
-    'evt-3': { en: 'Competition · Entrepreneurship', ar: 'مسابقة · ريادة أعمال' },
-    'evt-4': { en: 'Workshop · Online · Cloud Engineering', ar: 'ورشة عمل · عبر الإنترنت · هندسة السحابة' },
-    'evt-5': { en: 'Course · Infrastructure', ar: 'دورة تدريبية · بنية تحتية' },
-    'evt-6': { en: 'Competition · In-person · Riyadh', ar: 'مسابقة · حضورية · الرياض' },
-    'evt-7': { en: 'Hackathon · In-person · Amman', ar: 'هاكاثون · حضوري · عمّان' },
-    'evt-8': { en: 'Workshop · Online · Flutter', ar: 'ورشة عمل · عبر الإنترنت · فلاتر' },
-}
-
 export const ARABIC_TO_ENGLISH_TERMS = {
     'مسابقة': 'Competition',
     'مسابقات': 'Competitions',
@@ -446,25 +435,37 @@ export function formatDeadline(deadline, isRtl) {
     }
 }
 
+const KNOWN_EVENT_METAS = {
+    'evt-1': { en: 'Hackathon · Remote · Teams of 2-4', ar: 'هاكاثون · عن بعد · فرق من 2-4' },
+    'evt-2': { en: 'Hackathon · Web Development', ar: 'هاكاثون · تطوير الويب' },
+    'evt-3': { en: 'Competition · Entrepreneurship', ar: 'مسابقة · ريادة أعمال' },
+    'evt-4': { en: 'Workshop · Online · Cloud Engineering', ar: 'ورشة عمل · عبر الإنترنت · هندسة السحابة' },
+    'evt-5': { en: 'Course · Infrastructure', ar: 'دورة تدريبية · بنية تحتية' },
+    'evt-6': { en: 'Competition · In-person · Riyadh', ar: 'مسابقة · حضورية · الرياض' },
+    'evt-7': { en: 'Hackathon · In-person · Amman', ar: 'هاكاثون · حضوري · عمّان' },
+    'evt-8': { en: 'Workshop · Online · Flutter', ar: 'ورشة عمل · عبر الإنترنت · فلاتر' },
+}
+
+// يستخدمها الأدمن لعرض اسم/وصف الفرصة بلغة ثابتة بغض النظر عن لغة واجهة الأدمن الحالية
 export function getDisplayName(opp, isRtl) {
     if (!opp) return ''
     const known = KNOWN_EVENT_NAMES[opp.id] || null
 
     if (isRtl) {
         // Arabic Mode: Return Arabic name
-        if (opp.titleAr && /[\u0600-\u06FF]/.test(opp.titleAr)) return opp.titleAr
-        if (opp.nameAr && /[\u0600-\u06FF]/.test(opp.nameAr)) return opp.nameAr
-        if (opp.title && /[\u0600-\u06FF]/.test(opp.title)) return opp.title
-        if (opp.name && /[\u0600-\u06FF]/.test(opp.name)) return opp.name
+        if (opp.titleAr && /[؀-ۿ]/.test(opp.titleAr)) return opp.titleAr
+        if (opp.nameAr && /[؀-ۿ]/.test(opp.nameAr)) return opp.nameAr
+        if (opp.title && /[؀-ۿ]/.test(opp.title)) return opp.title
+        if (opp.name && /[؀-ۿ]/.test(opp.name)) return opp.name
         if (known?.ar) return known.ar
         const raw = opp.title || opp.name || ''
         return translateEnglishStringToArabic(raw) || 'فرصة جديدة'
     } else {
         // English Mode: MUST NEVER return Arabic!
-        if (opp.titleEn && !/[\u0600-\u06FF]/.test(opp.titleEn)) return opp.titleEn
-        if (opp.nameEn && !/[\u0600-\u06FF]/.test(opp.nameEn)) return opp.nameEn
-        if (opp.title && !/[\u0600-\u06FF]/.test(opp.title)) return opp.title
-        if (opp.name && !/[\u0600-\u06FF]/.test(opp.name)) return opp.name
+        if (opp.titleEn && !/[؀-ۿ]/.test(opp.titleEn)) return opp.titleEn
+        if (opp.nameEn && !/[؀-ۿ]/.test(opp.nameEn)) return opp.nameEn
+        if (opp.title && !/[؀-ۿ]/.test(opp.title)) return opp.title
+        if (opp.name && !/[؀-ۿ]/.test(opp.name)) return opp.name
         if (known?.en) return known.en
         const raw = opp.title || opp.name || opp.titleAr || opp.nameAr || ''
         return translateArabicStringToEnglish(raw) || 'Opportunity'
@@ -476,13 +477,13 @@ export function getDisplayMeta(opp, isRtl) {
     const known = KNOWN_EVENT_METAS[opp.id] || null
 
     if (isRtl) {
-        if (opp.metaAr && /[\u0600-\u06FF]/.test(opp.metaAr)) return opp.metaAr
+        if (opp.metaAr && /[؀-ۿ]/.test(opp.metaAr)) return opp.metaAr
         if (known?.ar) return known.ar
-        if (opp.meta && /[\u0600-\u06FF]/.test(opp.meta)) return opp.meta
+        if (opp.meta && /[؀-ۿ]/.test(opp.meta)) return opp.meta
         const raw = opp.meta || ''
         return translateEnglishStringToArabic(raw) || `${formatMetaCategory(opp.category, true)} · عن بعد`
     } else {
-        if (opp.meta && !/[\u0600-\u06FF]/.test(opp.meta)) return opp.meta
+        if (opp.meta && !/[؀-ۿ]/.test(opp.meta)) return opp.meta
         if (known?.en) return known.en
         const raw = opp.meta || opp.metaAr || ''
         return translateArabicStringToEnglish(raw) || `${formatMetaCategory(opp.category, false)} · Remote`
@@ -648,28 +649,6 @@ export function loadAllOpportunities() {
             deadline: status === 'ended' ? 'Closed' : (opp.endDate ? formatIsoDate(opp.endDate) : opp.deadline),
         }
     })
-}
-
-// حذف فرصة معلّقة لم تُعتمد بعد (ما لها متقدمون فعلياً). الفرصة المعدَّلة ممكن تكون محفوظة
-// بالمفتاحين معاً (OPP_STORAGE_KEY دايماً + PUBLISHED_KEY إذا كانت منشورة أصلاً)، فلازم نحذفها من الاثنين،
-// وتُسجَّل بقائمة المحذوفة حتى لو كانت أصلاً من بذور INITIAL_OPPORTUNITIES الثابتة.
-export function deleteOpportunity(id) {
-    if (!id) return
-    try {
-        const stored = readJSON(OPP_STORAGE_KEY, [])
-        writeJSON(OPP_STORAGE_KEY, stored.filter(o => o.id !== id))
-
-        const published = readJSON(PUBLISHED_KEY, [])
-        writeJSON(PUBLISHED_KEY, published.filter(o => o.id !== id))
-
-        const deleted = readJSON(DELETED_KEY, [])
-        if (!deleted.includes(id)) {
-            deleted.push(id)
-            writeJSON(DELETED_KEY, deleted)
-        }
-    } catch (e) {
-        console.error('Failed to delete opportunity:', e)
-    }
 }
 
 // يستخدمها الأدمن عند قبول/رفض فرصة: تحدّث سجلها أينما كان مخزّناً (المعدّلة أو المنشورة حديثاً)

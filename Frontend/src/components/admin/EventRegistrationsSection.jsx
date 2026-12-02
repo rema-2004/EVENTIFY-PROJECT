@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../../hooks/useLanguage'
+import { APP_TIME_ZONE } from '../../utils/dateTime'
 import { loadAllOpportunities } from '../../pages/org/org-opportunities-data.js'
 
 // Read-only list of the students registered in one event, for admin
@@ -216,7 +217,7 @@ export default function EventRegistrationsSection({ eventId }) {
                                                 </td>
                                                 <td className="py-3 pe-4 text-on-surface-variant">
                                                     {r.registered_at
-                                                        ? new Date(r.registered_at).toLocaleDateString(ar ? 'ar' : 'en')
+                                                        ? new Date(r.registered_at).toLocaleDateString(ar ? 'ar' : 'en', { timeZone: APP_TIME_ZONE })
                                                         : '—'}
                                                 </td>
                                             </tr>

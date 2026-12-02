@@ -1,0 +1,7 @@
+$kind: http-request
+description: Inspect organization details before approval/rejection.
+url: "{{base_url}}/admin/organizations/{{organization_id}}"
+method: GET
+headers:
+  Accept: application/json
+order: 3000

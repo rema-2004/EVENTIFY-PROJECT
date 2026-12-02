@@ -133,19 +133,32 @@ export default function AdminVerifyOrganizations() {
     const [organizations, setOrganizations] = useState(INITIAL_ORGANIZATIONS)
     const [viewingOrg, setViewingOrg] = useState(null)
     const [downloadingLicense, setDownloadingLicense] = useState(false)
+    const [rejectingOrg, setRejectingOrg] = useState(null)
+    const [rejectReason, setRejectReason] = useState('')
 
-    const handleReject = (orgId) => {
+    const openRejectDialog = (org) => {
+        setRejectReason('')
+        setRejectingOrg(org)
+    }
+
+    const confirmReject = () => {
+        const orgId = rejectingOrg.id
+        const reason = rejectReason.trim()
+        if (reason.length < 5) {
+            toast(ar ? 'سبب الرفض يجب أن يكون 5 أحرف على الأقل' : 'The rejection reason must be at least 5 characters', 'error')
+            return
+        }
         setOrganizations((prev) =>
             prev.map((org) => {
                 if (org.id === orgId) {
-                    return { ...org, status: 'rejected' }
+                    return { ...org, status: 'rejected', rejectionReason: reason }
                 }
                 return org
             }),
         )
-        const org = organizations.find((o) => o.id === orgId)
-        toast(ar ? `تم رفض طلب "${org?.name}"` : `Application for "${org?.name}" rejected`, 'error')
+        toast(ar ? `تم رفض طلب "${rejectingOrg.name}"، وأُرسل السبب لها عبر الإيميل` : `Application for "${rejectingOrg.name}" rejected, reason emailed to them`, 'error')
         if (viewingOrg?.id === orgId) setViewingOrg(null)
+        setRejectingOrg(null)
     }
 
     const handleAccept = (orgId) => {
@@ -276,7 +289,7 @@ export default function AdminVerifyOrganizations() {
                                                 <button
                                                     type="button"
                                                     className="btn-danger-outline hover:bg-red-50 transition-colors cursor-pointer text-xs py-2 px-3.5"
-                                                    onClick={() => handleReject(org.id)}
+                                                    onClick={() => openRejectDialog(org)}
                                                 >
                                                     {ar ? 'رفض' : 'Reject'}
                                                 </button>
@@ -413,7 +426,7 @@ export default function AdminVerifyOrganizations() {
                                     <>
                                         <button
                                             type="button"
-                                            onClick={() => handleReject(viewingOrg.id)}
+                                            onClick={() => openRejectDialog(viewingOrg)}
                                             className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
                                         >
                                             {ar ? 'رفض الطلب' : 'Reject'}
@@ -435,6 +448,58 @@ export default function AdminVerifyOrganizations() {
                                     {ar ? 'إغلاق' : 'Close'}
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Reject Reason Dialog */}
+            {rejectingOrg && (
+                <div
+                    className="fixed inset-0 z-[100000] overflow-y-auto bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 min-h-screen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="reject-dialog-title"
+                    dir={ar ? 'rtl' : 'ltr'}
+                    onClick={() => setRejectingOrg(null)}
+                >
+                    <div
+                        className="relative my-auto w-full max-w-md bg-white dark:bg-[#16181c] rounded-3xl shadow-2xl border border-gray-200/90 dark:border-white/10 p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div>
+                            <h3 id="reject-dialog-title" className="text-lg font-bold text-gray-900 dark:text-white">
+                                {ar ? `رفض طلب "${rejectingOrg.name}"` : `Reject "${rejectingOrg.name}"`}
+                            </h3>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                                {ar
+                                    ? 'سبب الرفض لازم يكون 5 أحرف على الأقل، وح يُرسل للمنظمة عبر الإيميل.'
+                                    : 'The reason must be at least 5 characters, and will be emailed to the organization.'}
+                            </p>
+                        </div>
+                        <textarea
+                            className="input-primary w-full"
+                            rows={4}
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            placeholder={ar ? 'اكتبي سبب الرفض هون...' : 'Write the rejection reason here...'}
+                            autoFocus
+                        />
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setRejectingOrg(null)}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                            >
+                                {ar ? 'إلغاء' : 'Cancel'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmReject}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
+                            >
+                                {ar ? 'تأكيد الرفض' : 'Confirm Rejection'}
+                            </button>
                         </div>
                     </div>
                 </div>

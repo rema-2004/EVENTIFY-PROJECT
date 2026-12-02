@@ -1,0 +1,11 @@
+$kind: http-request
+description: Permanently delete user {{user_id}} (run only when testing user deletion).
+url: "{{base_url}}/admin/users/{{user_id}}"
+method: DELETE
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{admin_token}}"
+order: 5000

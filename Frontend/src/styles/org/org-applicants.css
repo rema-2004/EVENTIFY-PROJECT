@@ -799,3 +799,278 @@ select:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
+/* ── Applicant profile window (components/org/ApplicantProfileDialog.jsx) ── */
+button.applicant-name {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    text-align: start;
+}
+
+.applicant-profile {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 0;
+    width: calc(100% - 32px);
+    max-width: 560px;
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+    display: none;
+    flex-direction: column;
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-elevated);
+    position: fixed;
+    inset: 0;
+    margin: auto;
+}
+
+.applicant-profile[open] {
+    display: flex;
+    animation: adm-dialog-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.applicant-profile::backdrop {
+    background: rgba(14, 17, 22, 0.45);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
+.applicant-profile__scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+.applicant-profile__scroll::-webkit-scrollbar {
+    width: 6px;
+}
+
+.applicant-profile__scroll::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+.applicant-profile__cover {
+    height: 110px;
+    background-color: var(--surface-2);
+    background-image:
+        radial-gradient(circle at 15% 20%, var(--accent-soft), transparent 55%),
+        radial-gradient(circle at 90% 90%, var(--accent-soft), transparent 50%);
+    background-size: cover;
+    background-position: center;
+    border-bottom: 1px solid var(--border);
+}
+
+.applicant-profile__close {
+    position: absolute;
+    top: 12px;
+    inset-inline-end: 12px;
+    z-index: 2;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: var(--shadow-card);
+    transition: var(--transition);
+}
+
+.applicant-profile__close .material-symbols-outlined {
+    font-size: 18px;
+}
+
+.applicant-profile__close:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+}
+
+.applicant-profile__body {
+    padding: 0 24px 12px;
+}
+
+.applicant-profile__identity {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    margin-top: -40px;
+    margin-bottom: 14px;
+}
+
+.applicant-profile__avatar {
+    width: 80px;
+    height: 80px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 4px solid var(--surface);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--font-display);
+    font-size: 28px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+}
+
+.applicant-profile__avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.applicant-profile__who {
+    min-width: 0;
+    width: 100%;
+}
+
+.applicant-profile__who h3 {
+    font-family: var(--font-display);
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+}
+
+.applicant-profile__headline {
+    font-size: 13.5px;
+    color: var(--text);
+    margin: 2px 0 0;
+}
+
+.applicant-profile__meta {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin: 2px 0 0;
+}
+
+.applicant-profile__meta .material-symbols-outlined {
+    font-size: 15px;
+}
+
+.applicant-profile__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.applicant-profile__chip {
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 3px 10px;
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent);
+}
+
+.applicant-profile__chip--muted {
+    background: var(--surface-2);
+    color: var(--text-muted);
+}
+
+.applicant-profile__reason {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin: 4px 0 0;
+}
+
+.applicant-profile__section {
+    padding: 14px 0;
+    border-top: 1px solid var(--border);
+}
+
+.applicant-profile__section:first-of-type {
+    margin-top: 8px;
+}
+
+.applicant-profile__heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 700;
+    margin: 0 0 8px;
+}
+
+.applicant-profile__heading .material-symbols-outlined {
+    font-size: 17px;
+    color: var(--accent);
+}
+
+.applicant-profile__text {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+    margin: 0;
+    white-space: pre-line;
+}
+
+.applicant-profile__note,
+.applicant-profile__empty {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin: 0;
+}
+
+.applicant-profile__list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.applicant-profile__item-title {
+    font-size: 13.5px;
+    font-weight: 600;
+    margin: 0;
+}
+
+.applicant-profile__contact {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.applicant-profile__contact a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text);
+    text-decoration: none;
+    width: fit-content;
+}
+
+.applicant-profile__contact a:hover {
+    color: var(--accent);
+}
+
+.applicant-profile__contact .material-symbols-outlined {
+    font-size: 16px;
+    color: var(--text-muted);
+}
+
+.applicant-profile__footer {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: flex-end;
+    padding: 12px 24px;
+    border-top: 1px solid var(--border);
+}

@@ -1,0 +1,13 @@
+$kind: http-request
+description: Temporarily suspend user {{user_id}}.
+url: "{{base_url}}/admin/users/{{user_id}}/suspend"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Temporary policy review."
+    }
+order: 12000

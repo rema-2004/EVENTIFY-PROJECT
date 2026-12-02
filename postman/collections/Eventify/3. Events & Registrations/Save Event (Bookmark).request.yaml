@@ -1,0 +1,7 @@
+$kind: http-request
+description: Bookmark an event to student's saved opportunities.
+url: "{{base_url}}/events/{{competition_slug}}/save"
+method: POST
+headers:
+  Accept: application/json
+order: 7000

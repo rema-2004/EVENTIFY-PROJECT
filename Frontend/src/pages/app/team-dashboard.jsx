@@ -8,79 +8,19 @@ import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import RecruitMemberModal from '../../components/app/RecruitMemberModal'
 import TeamSettingsModal from '../../components/app/TeamSettingsModal'
 import { readJSON, writeJSON } from '../../utils/storage'
-import { loadTeamRoster, saveTeamRoster } from './teamRoster.js'
+import { useAuth } from '../../hooks/useAuth'
+import { teamService } from '../../services/user/teamService.js'
+import { eventService } from '../../services/user/eventService.js'
+import { fetchAllPages, initialsAvatar, relativeTime, toastApiError, readSelected } from './studentApi.js'
 
-// Pre-configured competitions with distinct team dashboards
-const COMPETITIONS_MAP = {
-    1: {
-        id: 1,
-        competitionName: { en: 'Global AI Innovation Challenge 2026', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي 2026' },
-        track: { en: 'Generative AI & Autonomous Agents Track', ar: 'مسار الذكاء الاصطناعي التوليدي والوكلاء المستقلين' },
-        teamName: { en: 'AI Pioneers', ar: 'رواد الذكاء الاصطناعي' },
-        tag: { en: 'Active Hackathon', ar: 'هاكاثون نشط' },
-        maxMembers: 6,
-        members: [
-            {
-                id: 1,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCsk7muPFHYbZe7Z-rUcABeLlGKC3fPcjQvlSlvDR2xQmsCdjD_N5AhN_FIpOxnBOoRFJLYbLp_sbVgThwqN61SNeKujEibFe8f5cuALXg14FqDKFra6QXhkb_QkJ9MaFs2NquGZyYUmOcXHcAxpytMjpzKqzdgt8y-bygB6f3e9Hwuc70pexiu63M8y-FeeoRKHQRbBWOnbK7Om1NIZFjccFbJeTi4Dct6x19p9enOjySz-zAc7WDkeiz2b5Zkyv7hciqBciIkhsI7',
-                name: { en: 'Sarah Chen (You)', ar: 'سارة تشن (أنت)' },
-                role: { en: 'Team Lead • AI Research', ar: 'قائد الفريق • بحث الذكاء الاصطناعي' },
-                isLeader: true,
-            },
-            {
-                id: 2,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCmxDoxVMYKdjLBI4LTyACovkoA7uosdPqmrae8x1N8ktTZL_u2lHHqBKZVBUlQBcWdpSUiUZd3cTPzyRjLO_jFUxCdutbIhy1pj8kvFx02gnLTAAPaQ4VlgTElAkYkQPBlfxbJrrgVrkg_9-VOh8rufjYPqqj7l23exRU5rNDr7p90wCxB5Eiex3SBJcTbCtAcZVDbubo4OWdf-lwjVcf-g8Uzrut7uEWkt3AR_S4ZeTb4nLPvdegGx8tz56WWbDgXgs38QzCGKN92',
-                name: { en: 'Marcus Thorne', ar: 'ماركوس ثورن' },
-                role: { en: 'Member • Data Engineering', ar: 'عضو • هندسة البيانات' },
-                isLeader: false,
-            },
-            {
-                id: 3,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAOV34IwdMrDUOuFd5cGHQYtCTtgkIj993EGhm9-yJWSvP8ysLpA36Eyx10SBESZ7PtNZ-jqAbctO84uEIXhN0ulGxY-MOal6nmIYo5CfFgxE2WHVy7JW4In6iX9VVmzMp6QU-rDqAbEYHywag67SFhv5TYwuu0VpHZSoNoqW9izgBggdmllvvhSLRJFcvdWDoxZYzArX5GFZZjZwfUw8QpsUlD2QUbx9Z5sXxCExbF2yOaUnRHtdNtnevMhuEzcADkOnLt0KDTiIJm',
-                name: { en: 'Elena Rodriguez', ar: 'إيلينا رودريغيز' },
-                role: { en: 'Member • Product Design', ar: 'عضو • تصميم المنتج' },
-                isLeader: false,
-            },
-            {
-                id: 4,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDcTN_fBBPE7UutBfaFRRZX5sFqx7xFgBTx1xJWZiRZiervLaW8j6fXApyz-lC37L-9-e9zem29PdBNnzmcyQAyN5BXQRnQZJU4F-9qCLTVZICagRsqbzn0oDsZ1XJSE-X-4ntW4ODtewcEdOgt43G-kCdMWu9kE6aos01MOOH6bJajd7IsUooiOCYCt-wEDO8yZ-33jR5Li1s7yFFOes26hwW7mokDuPDIY25dtmumzZGDKBW6lmLtnkANsucN6c9xEoLszP2it_hF',
-                name: { en: 'James Wilson', ar: 'جيمس ويلسون' },
-                role: { en: 'Member • Cloud Infrastructure', ar: 'عضو • البنية السحابية' },
-                isLeader: false,
-            },
-        ]
-    },
-    5: {
-        id: 5,
-        competitionName: { en: 'Frontend Wizards Hackathon 2026', ar: 'هاكاثون معالجو الواجهة الأمامية 2026' },
-        track: { en: 'UI/UX & Interactive Design Track', ar: 'مسار واجهات وتجربة المستخدم التفاعلية' },
-        teamName: { en: 'CodeCraft Squad', ar: 'فرقة كودكرافت' },
-        tag: { en: 'Accepted / Active', ar: 'مقبول / نشط' },
-        maxMembers: 4,
-        members: [
-            {
-                id: 1,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCsk7muPFHYbZe7Z-rUcABeLlGKC3fPcjQvlSlvDR2xQmsCdjD_N5AhN_FIpOxnBOoRFJLYbLp_sbVgThwqN61SNeKujEibFe8f5cuALXg14FqDKFra6QXhkb_QkJ9MaFs2NquGZyYUmOcXHcAxpytMjpzKqzdgt8y-bygB6f3e9Hwuc70pexiu63M8y-FeeoRKHQRbBWOnbK7Om1NIZFjccFbJeTi4Dct6x19p9enOjySz-zAc7WDkeiz2b5Zkyv7hciqBciIkhsI7',
-                name: { en: 'Sarah Chen (You)', ar: 'سارة تشن (أنت)' },
-                role: { en: 'Team Lead • Frontend Lead', ar: 'قائد الفريق • مطور واجهات رئيسي' },
-                isLeader: true,
-            },
-            {
-                id: 10,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBGWZsh5hb95_nQ-ArZECm2xz51h_f0sPqc4LL8qGy875HaknSaoOd9whCqRWOAJaYYuX_cBzGsQcjj8xhc7QoTT6y-XLY-KVOPvgiItAyfXLMKLZKaqxq-GFjHKVfw11WWKJratVoYRJUJkObmjI2Yh2SRjJkQAlP4hsyT5I5aoEcEKZ39ROl9jY0CJ-u0QfL5GKPKBgrP3_N9YxnPMk2WzIaIUweEhInZGIOhHa2d9HMQ9qQi-2PEjdpX9TumFB5OCFmHAI2G_Tcl',
-                name: { en: 'Tariq Al-Mansoor', ar: 'طارق المنصور' },
-                role: { en: 'Member • CSS & Motion Designer', ar: 'عضو • مصمم حركات وCSS' },
-                isLeader: false,
-            },
-            {
-                id: 11,
-                img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCmxDoxVMYKdjLBI4LTyACovkoA7uosdPqmrae8x1N8ktTZL_u2lHHqBKZVBUlQBcWdpSUiUZd3cTPzyRjLO_jFUxCdutbIhy1pj8kvFx02gnLTAAPaQ4VlgTElAkYkQPBlfxbJrrgVrkg_9-VOh8rufjYPqqj7l23exRU5rNDr7p90wCxB5Eiex3SBJcTbCtAcZVDbubo4OWdf-lwjVcf-g8Uzrut7uEWkt3AR_S4ZeTb4nLPvdegGx8tz56WWbDgXgs38QzCGKN92',
-                name: { en: 'Nour El-Din', ar: 'نور الدين' },
-                role: { en: 'Member • React Developer', ar: 'عضو • مطور React' },
-                isLeader: false,
-            },
-        ]
-    }
+const ACTIVE_STATUSES = ['pending', 'confirmed']
+
+// Team review state shown as the dashboard tag.
+const SUBMISSION_TAGS = {
+    draft: { en: 'Draft Team', ar: 'فريق قيد التشكيل' },
+    submitted: { en: 'Under Review', ar: 'قيد مراجعة المنظمة' },
+    approved: { en: 'Accepted / Active', ar: 'مقبول / نشط' },
+    rejected: { en: 'Rejected', ar: 'مرفوض' },
 }
 
 export default function TeamDashboard() {
@@ -89,34 +29,92 @@ export default function TeamDashboard() {
     const location = useLocation()
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
+    const { account } = useAuth()
+    const currentUserId = account?.id ?? null
 
-    // Determine current competition ID from query param (?id=1 or ?competitionId=1) or location state
-    const activeCompId = Number(searchParams.get('id') || searchParams.get('competitionId') || location.state?.competitionId || 1)
-    const currentComp = COMPETITIONS_MAP[activeCompId] || COMPETITIONS_MAP[1]
+    // Team to show: ?team=<id> (or navigation state); otherwise the team of the student's active registration.
+    const teamParam = searchParams.get('team') || location.state?.teamId || null
 
-    const [members, setMembers] = useState(() => loadTeamRoster(activeCompId, currentComp.members))
+    const [team, setTeam] = useState(null)
+    const [joinRequests, setJoinRequests] = useState([])
+    const [requestResults, setRequestResults] = useState({})
+    const [loadState, setLoadState] = useState('loading') // loading | ready | forbidden | error
+    const [reloadKey, setReloadKey] = useState(0)
+    const [busy, setBusy] = useState(false)
+    const reload = () => setReloadKey((k) => k + 1)
 
     useEffect(() => {
-        setMembers(loadTeamRoster(activeCompId, currentComp.members))
-    }, [activeCompId, currentComp.members])
+        if (!currentUserId) return undefined
+        let alive = true
+        ;(async () => {
+            let id = teamParam ? Number(teamParam) : null
+            // No team in the URL: use the team of the student's active registration.
+            if (!id) {
+                let regs = []
+                try {
+                    regs = (await fetchAllPages(eventService.myRegistrations)).items
+                } catch { /* handled below as "no team" */ }
+                id = regs.find((r) => r.team && ACTIVE_STATUSES.includes(r.status))?.team?.id ?? null
+            }
+            if (!id) {
+                if (alive) setLoadState('forbidden')
+                return
+            }
+            const res = await teamService.show(id)
+            const t = res.data
+            if (!alive) return
+            setTeam(t)
+            const isMember = (t.members || []).some((m) => m.user_id === currentUserId)
+            if (!isMember) {
+                setLoadState('forbidden')
+                return
+            }
+            if (t.leader?.id === currentUserId) {
+                const reqs = await teamService.joinRequests(id)
+                if (!alive) return
+                setJoinRequests(reqs.data || [])
+            } else {
+                setJoinRequests([])
+            }
+            setLoadState('ready')
+        })().catch((err) => {
+            console.error('team-dashboard load failed:', err)
+            if (alive) setLoadState('error')
+        })
+        return () => { alive = false }
+    }, [teamParam, currentUserId, reloadKey])
 
-    // Check withdrawal specifically for THIS competition
-    let withdrawnCompetitions = []
-    try {
-        withdrawnCompetitions = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
-    } catch {}
-    const isWithdrawnFromThis = withdrawnCompetitions.includes(activeCompId)
+    const teamId = team?.id ?? null
+    // GET /teams/{id} returns the team's competition: { id, slug, title, min_team_size, max_team_size }.
+    const selected = readSelected()
+    const eventInfo = team?.event || null
+    const competitionTitle = eventInfo?.title || selected?.title || ''
+    const currentComp = {
+        competitionName: { en: competitionTitle, ar: competitionTitle },
+        track: { en: team?.description || '', ar: team?.description || '' },
+        teamName: { en: team?.name || '', ar: team?.name || '' },
+        tag: SUBMISSION_TAGS[team?.submission_status] || SUBMISSION_TAGS.draft,
+    }
 
-    const currentUserId = 1
-    const currentUser = members.find((m) => m.id === currentUserId)
-    const isUserInTeam = Boolean(currentUser) && !isWithdrawnFromThis
-    const userRole = currentUser?.isLeader ? 'leader' : 'member'
-    const isLeader = userRole === 'leader'
+    const members = (team?.members || []).map((m) => {
+        const isMe = m.user_id === currentUserId
+        const isLeaderRow = m.role === 'leader'
+        return {
+            id: m.user_id,
+            img: initialsAvatar(m.name),
+            name: { en: isMe ? `${m.name} (You)` : m.name, ar: isMe ? `${m.name} (أنت)` : m.name },
+            role: isLeaderRow ? { en: 'Team Lead', ar: 'قائد الفريق' } : { en: 'Member', ar: 'عضو' },
+            isLeader: isLeaderRow,
+        }
+    })
+
+    const isUserInTeam = loadState === 'ready'
+    const isLeader = Boolean(team && team.leader?.id === currentUserId)
+    const userRole = isLeader ? 'leader' : 'member'
 
     const [teamSettingsOpen, setTeamSettingsOpen] = useState(() => Boolean(location.state?.openSettingsModal))
     const [memberLeaveModal, setMemberLeaveModal] = useState(false)
-    const [requestStatus, setRequestStatus] = useState(null)
-    const [recruitModalOpen, setRecruitModalOpen] = useState(() => isLeader && (Boolean(location.state?.openRecruitModal) || Boolean(searchParams.get('recruit'))))
+    const [recruitModalOpen, setRecruitModalOpen] = useState(() => Boolean(location.state?.openRecruitModal) || Boolean(searchParams.get('recruit')))
     const vacantRoles = location.state?.vacantRoles || [{ en: 'Product Design', ar: 'تصميم المنتج' }]
     const [alertNotice, setAlertNotice] = useState(null)
     const noticeTimerRef = useRef(null)
@@ -136,11 +134,15 @@ export default function TeamDashboard() {
         }
     }, [])
 
-    const pendingInvitesKey = `eventify:pending-invites:${activeCompId}`
+    // Invitations have no API yet: they stay in this browser, per team.
+    const pendingInvitesKey = `eventify:pending-invites:team-${teamId ?? 'none'}`
 
-    const [pendingInvites, setPendingInvites] = useState(() => readJSON(pendingInvitesKey, []))
+    const [pendingInvites, setPendingInvites] = useState([])
+    useEffect(() => {
+        setPendingInvites(teamId ? readJSON(pendingInvitesKey, []) : [])
+    }, [teamId, pendingInvitesKey])
 
-    const maxMembers = currentComp.maxMembers || 6
+    const maxMembers = team?.max_members || 0
     const totalOccupied = members.length + pendingInvites.length
     const isTeamFull = totalOccupied >= maxMembers
 
@@ -157,73 +159,124 @@ export default function TeamDashboard() {
         writeJSON(pendingInvitesKey, updated)
     }
 
-    // Handle Transfer Leadership
-    const handleTransferLeadership = (newLeaderId) => {
+    // Handle Transfer Leadership (PATCH /teams/{team}/leader)
+    const handleTransferLeadership = async (newLeaderId) => {
+        if (!teamId || busy) return
         const newLeader = members.find((m) => m.id === newLeaderId)
-        const updated = members.map((m) => {
-            const isThisNewLeader = String(m.id) === String(newLeaderId)
-            const baseEn = typeof m.role === 'object'
-                ? m.role.en.replace(/^(Team Lead|Member)\s*•\s*/i, '').replace(/^(قائد الفريق|عضو)\s*•\s*/, '')
-                : String(m.role).replace(/^(Team Lead|Member)\s*•\s*/i, '').replace(/^(قائد الفريق|عضو)\s*•\s*/, '')
-            const baseAr = typeof m.role === 'object'
-                ? m.role.ar.replace(/^(قائد الفريق|عضو)\s*•\s*/, '').replace(/^(Team Lead|Member)\s*•\s*/i, '')
-                : String(m.role).replace(/^(قائد الفريق|عضو)\s*•\s*/, '').replace(/^(Team Lead|Member)\s*•\s*/i, '')
+        setBusy(true)
+        try {
+            await teamService.transferLeadership(teamId, { user_id: newLeaderId })
+            const newLeaderName = newLeader ? (ar ? newLeader.name.ar : newLeader.name.en) : ''
+            setTeamSettingsOpen(false)
+            triggerNotice(
+                ar
+                    ? `✓ تم نقل قيادة الفريق بنجاح إلى "${newLeaderName}". أصبحت رتبتك الآن عضواً في الفريق.`
+                    : `✓ Leadership successfully transferred to "${newLeaderName}". Your role is now Team Member.`,
+                8000
+            )
+            reload()
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setBusy(false)
+        }
+    }
 
-            return {
-                ...m,
-                isLeader: isThisNewLeader,
-                role: {
-                    en: isThisNewLeader ? `Team Lead • ${baseEn}` : `Member • ${baseEn}`,
-                    ar: isThisNewLeader ? `قائد الفريق • ${baseAr}` : `عضو • ${baseAr}`,
-                },
-            }
-        })
-
-        setMembers(updated)
-        saveTeamRoster(activeCompId, updated)
-        const newLeaderName = newLeader ? (ar ? newLeader.name.ar : newLeader.name.en) : ''
-        setTeamSettingsOpen(false)
-        triggerNotice(
-            ar
-                ? `✓ تم نقل قيادة الفريق بنجاح إلى "${newLeaderName}". أصبحت رتبتك الآن عضواً في الفريق.`
-                : `✓ Leadership successfully transferred to "${newLeaderName}". Your role is now Team Member.`,
-            8000
-        )
+    // Leaving = cancelling the registration that links the student to this team.
+    const cancelMyRegistration = async () => {
+        const slug = eventInfo?.slug
+        if (!slug) {
+            toastApiError({ message: ar ? 'تعذّر تحديد المسابقة المرتبطة بهذا الفريق.' : 'Could not find the competition of this team.' }, ar)
+            return false
+        }
+        setBusy(true)
+        try {
+            await eventService.cancelRegistration(slug)
+            return true
+        } catch (err) {
+            toastApiError(err, ar)
+            return false
+        } finally {
+            setBusy(false)
+        }
     }
 
     // Handle Member Leave Team
-    const handleConfirmMemberLeave = () => {
-        const updated = members.filter((m) => m.id !== currentUserId)
-        setMembers(updated)
-        saveTeamRoster(activeCompId, updated)
-        try {
-            const list = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
-            if (!list.includes(activeCompId)) list.push(activeCompId)
-            localStorage.setItem('eventify_withdrawn_competitions', JSON.stringify(list))
-        } catch {}
+    const handleConfirmMemberLeave = async () => {
+        const ok = await cancelMyRegistration()
         setMemberLeaveModal(false)
+        if (!ok) return
         setAlertNotice(ar ? '✓ تم الانسحاب من الفريق بنجاح.' : '✓ You have left the team successfully.')
         setTimeout(() => {
             navigate('/app/my-applications')
         }, 1200)
     }
 
-    // Handle Unregister / Leave Team
-    const handleUnregisterTeam = () => {
-        setMembers([])
-        saveTeamRoster(activeCompId, [])
-        try {
-            const list = JSON.parse(localStorage.getItem('eventify_withdrawn_competitions') || '[]')
-            if (!list.includes(activeCompId)) list.push(activeCompId)
-            localStorage.setItem('eventify_withdrawn_competitions', JSON.stringify(list))
-        } catch {}
+    // Handle Unregister / Leave Team (leader alone in the team)
+    const handleUnregisterTeam = async () => {
+        const ok = await cancelMyRegistration()
+        if (!ok) return
         setAlertNotice(ar ? 'تم إلغاء تسجيل الفريق والانسحاب بنجاح.' : 'Team unregistration completed successfully.')
         setTimeout(() => {
             navigate('/app/my-applications')
         }, 1500)
     }
 
-    const hasPendingRequests = Boolean(location.state?.joinRequest) || Boolean(searchParams.get('joinRequest'))
+    // Leader answers a join request (PATCH /teams/{team}/requests/{member})
+    const respondToRequest = async (request, action) => {
+        if (!teamId || busy) return
+        setBusy(true)
+        try {
+            await teamService.respondToRequest(teamId, request.id, { action })
+            setRequestResults((prev) => ({ ...prev, [request.id]: action === 'approve' ? 'accepted' : 'rejected' }))
+            reload()
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    const shownRequests = joinRequests.filter((r) => !requestResults[r.id])
+    const answeredRequests = Object.entries(requestResults)
+    const hasPendingRequests = shownRequests.length > 0 || answeredRequests.length > 0
+
+    // Leader sends the finished team to the organization (POST /teams/{team}/submit).
+    // The server needs: no pending join requests and at least min_team_size members.
+    const minMembers = Number(eventInfo?.min_team_size) || 1
+    const canShowSubmit = isLeader && team?.submission_status === 'draft'
+    const submitBlockedReason = shownRequests.length > 0
+        ? (ar ? 'رد على طلبات الانضمام المعلّقة أولاً قبل إرسال الفريق.' : 'Respond to the pending join requests before submitting the team.')
+        : members.length < minMembers
+            ? (ar ? `يجب أن يضم الفريق ${minMembers} أعضاء على الأقل قبل إرساله.` : `Your team needs at least ${minMembers} members before it can be submitted.`)
+            : null
+
+    const handleSubmitTeam = async () => {
+        if (!teamId || busy) return
+        if (submitBlockedReason) {
+            triggerNotice(submitBlockedReason, 5000)
+            return
+        }
+        setBusy(true)
+        try {
+            await teamService.submit(teamId)
+            triggerNotice(ar ? '✓ تم إرسال الفريق للمنظمة وهو الآن قيد المراجعة.' : '✓ Team submitted to the organization for review.', 5000)
+            reload()
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    if (loadState === 'loading') {
+        return (
+            <div className="min-h-screen bg-surface flex items-center justify-center" dir={ar ? 'rtl' : 'ltr'}>
+                <AppPageHead title="EVENTIFY" />
+                <span className="material-symbols-outlined text-5xl text-outline animate-spin">progress_activity</span>
+            </div>
+        )
+    }
 
     // Access Control: Block withdrawn or non-member users from viewing the team dashboard
     if (!isUserInTeam) {
@@ -264,9 +317,11 @@ export default function TeamDashboard() {
                     </div>
 
                     <p className="font-body-md text-body-md text-on-surface-variant leading-relaxed mb-6">
-                        {ar
-                            ? 'لقد قمت بإلغاء تسجيلك والانسحاب من هذا الفريق في هذه المسابقة، وتم نقل قيادة الفريق إلى عضو آخر. وفقاً لسياسات المنصة، لا يحق للأعضاء المنسحبين الدخول أو الاطلاع على لوحة تحكم هذا الفريق.'
-                            : 'You have cancelled your registration and withdrawn from this team for this competition. Withdrawn members are forbidden from accessing this team dashboard.'}
+                        {loadState === 'error'
+                            ? (ar ? 'تعذّر تحميل بيانات الفريق. حاول مجدداً لاحقاً.' : 'Could not load this team. Please try again later.')
+                            : ar
+                            ? 'لست عضواً في هذا الفريق (أو انسحبت منه). لوحة تحكم الفريق متاحة لأعضائه المعتمدين فقط.'
+                            : 'You are not a member of this team (or you have left it). The team dashboard is only available to its approved members.'}
                     </p>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                         <Link
@@ -330,12 +385,31 @@ export default function TeamDashboard() {
                         <div className="flex items-center gap-2 mt-2 flex-wrap">
                             <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: '#FF4D2E' }} />
                             <span className="font-label-md text-label-md" style={{ color: '#FF4D2E' }}>
-                                {ar ? 'يُجنّد' : 'Recruiting'}
+                                {team?.is_recruiting ? (ar ? 'يُجنّد' : 'Recruiting') : (ar ? 'لا يستقبل أعضاء' : 'Not recruiting')}
                             </span>
                             <span className="text-outline mx-2">•</span>
                             <span className="font-label-md text-label-md text-on-surface-variant" data-count>
                                 <AnimatedCounter value={members.length} /> / {maxMembers} {ar ? 'أعضاء' : 'Members'}
                             </span>
+                            <span className="text-outline mx-2">•</span>
+                            <span className="font-label-md text-label-md text-on-surface-variant">
+                                {ar
+                                    ? `الحجم المطلوب: من ${minMembers} إلى ${maxMembers} أعضاء`
+                                    : `Required size: ${minMembers} to ${maxMembers} members`}
+                            </span>
+                            {canShowSubmit && (
+                                <span
+                                    className={`px-3 py-1 rounded-full text-xs font-bold border ${
+                                        members.length >= minMembers
+                                            ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30'
+                                            : 'bg-amber-500/10 text-amber-700 border-amber-500/30'
+                                    }`}
+                                >
+                                    {members.length >= minMembers
+                                        ? (ar ? 'جاهز للإرسال' : 'Ready to submit')
+                                        : (ar ? `ينقصه ${minMembers - members.length} للوصول للحد الأدنى` : `${minMembers - members.length} more needed to reach the minimum`)}
+                                </span>
+                            )}
                             <span className="text-outline mx-2">•</span>
                             <span className="font-label-sm text-label-sm text-outline">
                                 {ar ? currentComp.track.ar : currentComp.track.en}
@@ -345,6 +419,24 @@ export default function TeamDashboard() {
                     <div className="flex items-center gap-3">
                         {userRole === 'leader' ? (
                             <>
+                                {canShowSubmit && (
+                                    <button
+                                        type="button"
+                                        id="team-submit"
+                                        disabled={busy}
+                                        title={submitBlockedReason || undefined}
+                                        aria-disabled={Boolean(submitBlockedReason)}
+                                        onClick={handleSubmitTeam}
+                                        className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md transition-all ${
+                                            submitBlockedReason
+                                                ? 'bg-surface-container-highest text-on-surface-variant cursor-not-allowed border border-outline-variant opacity-80'
+                                                : 'shadow-md active:scale-95 text-white bg-emerald-600 hover:bg-emerald-700'
+                                        }`}
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">{submitBlockedReason ? 'lock' : 'send'}</span>
+                                        {ar ? 'إرسال الفريق للمنظمة' : 'Submit Team'}
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => setTeamSettingsOpen(true)}
                                     className="flex items-center gap-2 px-6 py-3 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-all active:scale-95"
@@ -383,29 +475,66 @@ export default function TeamDashboard() {
                                     <span className="w-2 h-2 rounded-full bg-primary" />
                                     <span>{ar ? 'رتبتك: عضو بالفريق' : 'Your Role: Team Member'}</span>
                                 </div>
+                                {/* While the organization reviews the team the roster is frozen (the API refuses to let anyone leave). */}
                                 <button
                                     onClick={() => setMemberLeaveModal(true)}
-                                    className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-error/40 text-error hover:bg-error/10 font-label-md text-xs transition-all active:scale-95"
+                                    disabled={team?.submission_status === 'submitted'}
+                                    title={team?.submission_status === 'submitted'
+                                        ? (ar ? 'لا يمكن مغادرة الفريق أثناء مراجعة المنظمة، ستتمكن من ذلك بعد ردّها.' : 'You cannot leave while the organization reviews the team. You can once it responds.')
+                                        : undefined}
+                                    className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-error/40 text-error hover:bg-error/10 font-label-md text-xs transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:scale-100"
                                 >
                                     <span className="material-symbols-outlined text-base">logout</span>
                                     {ar ? 'مغادرة الفريق' : 'Leave Team'}
                                 </button>
+                                {team?.submission_status === 'submitted' && (
+                                    <span className="text-[11px] text-on-surface-variant max-w-[220px] leading-snug">
+                                        {ar ? 'لا يمكن المغادرة أثناء مراجعة المنظمة، ستتمكن من ذلك بعد ردّها.' : 'You can leave once the organization responds.'}
+                                    </span>
+                                )}
                             </>
                         )}
                     </div>
                 </div>
 
-                {alertNotice && (
-                    <div className="mb-6 p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border border-emerald-200/80 dark:border-emerald-800/40 flex items-center justify-between animate-fade-in shadow-sm">
-                        <div className="flex items-center gap-2.5">
-                            <span className="material-symbols-outlined text-emerald-600 text-xl">check_circle</span>
-                            <span className="text-sm font-bold">{alertNotice}</span>
+                {/* An approved team that dropped under min_team_size (TeamResource.is_below_minimum):
+                    the API cancels it when registration closes unless a member is added. */}
+                {team?.is_below_minimum && (
+                    <div role="alert" className="mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 border border-amber-300/80 dark:border-amber-700/50 flex items-start gap-3 shadow-sm">
+                        <span className="material-symbols-outlined text-amber-600 text-2xl shrink-0">warning</span>
+                        <div className="text-sm leading-relaxed">
+                            <p className="font-bold mb-0.5">
+                                {ar
+                                    ? `فريقك أقل من الحد الأدنى (${members.length} من ${minMembers})`
+                                    : `Your team is under the minimum size (${members.length} of ${minMembers})`}
+                            </p>
+                            <p>
+                                {isLeader
+                                    ? (ar
+                                        ? 'أضف عضواً قبل إغلاق التسجيل، وإلا سيتم إلغاء الفريق.'
+                                        : 'Add a member before registration closes, or the team will be cancelled.')
+                                    : (ar
+                                        ? 'يحتاج الفريق إلى عضو إضافي قبل إغلاق التسجيل، وإلا سيتم إلغاؤه.'
+                                        : 'The team needs another member before registration closes, or it will be cancelled.')}
+                            </p>
                         </div>
-                        <button onClick={() => setAlertNotice(null)} className="text-emerald-600 hover:text-emerald-900">
-                            <span className="material-symbols-outlined text-base">close</span>
-                        </button>
                     </div>
                 )}
+
+                {alertNotice && (() => {
+                    const warn = alertNotice === submitBlockedReason
+                    return (
+                        <div className={`mb-6 p-4 rounded-2xl border flex items-center justify-between animate-fade-in shadow-sm ${warn ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 border-amber-300/80 dark:border-amber-700/50' : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 border-emerald-200/80 dark:border-emerald-800/40'}`}>
+                            <div className="flex items-center gap-2.5">
+                                <span className={`material-symbols-outlined text-xl ${warn ? 'text-amber-600' : 'text-emerald-600'}`}>{warn ? 'warning' : 'check_circle'}</span>
+                                <span className="text-sm font-bold">{alertNotice}</span>
+                            </div>
+                            <button onClick={() => setAlertNotice(null)} className={warn ? 'text-amber-600 hover:text-amber-900' : 'text-emerald-600 hover:text-emerald-900'}>
+                                <span className="material-symbols-outlined text-base">close</span>
+                            </button>
+                        </div>
+                    )
+                })()}
 
                 {/* Centered Main Layout */}
                 <div className="max-w-5xl mx-auto space-y-stack_gap_lg">
@@ -415,7 +544,7 @@ export default function TeamDashboard() {
                             <div className="flex items-center justify-between mb-6">
                                 <h3 className="font-headline-md text-headline-md text-on-surface flex items-center gap-2">
                                     <span>{ar ? 'طلبات الانضمام المعلّقة' : 'Pending Join Requests'}</span>
-                                    {hasPendingRequests && <span className="bg-error-container text-error text-label-sm px-2 py-0.5 rounded-full">1</span>}
+                                    {shownRequests.length > 0 && <span className="bg-error-container text-error text-label-sm px-2 py-0.5 rounded-full">{shownRequests.length}</span>}
                                 </h3>
                             </div>
 
@@ -425,129 +554,97 @@ export default function TeamDashboard() {
                                         {ar ? 'لا توجد طلبات انضمام حالياً' : 'No pending join requests'}
                                     </p>
                                 </div>
-                            ) : requestStatus === null ? (
-                                <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm relative overflow-hidden">
-                                    <div className={`absolute top-0 ${ar ? 'right-0' : 'left-0'} w-1 h-full`} style={{ backgroundColor: '#FF4D2E' }} />
-                                    <div className="flex flex-col md:flex-row gap-6">
-                                        {/* Avatar */}
-                                        <div className="flex-shrink-0 flex flex-col items-center">
-                                            <div className="w-20 h-20 rounded-2xl overflow-hidden mb-3 border-2 border-surface-container-high shadow-inner">
-                                                <img
-                                                    className="w-full h-full object-cover"
-                                                    src="https://lh3.googleusercontent.com/aida-public/AB6AXuBGWZsh5hb95_nQ-ArZECm2xz51h_f0sPqc4LL8qGy875HaknSaoOd9whCqRWOAJaYYuX_cBzGsQcjj8xhc7QoTT6y-XLY-KVOPvgiItAyfXLMKLZKaqxq-GFjHKVfw11WWKJratVoYRJUJkObmjI2Yh2SRjJkQAlP4hsyT5I5aoEcEKZ39ROl9jY0CJ-u0QfL5GKPKBgrP3_N9YxnPMk2WzIaIUweEhInZGIOhHa2d9HMQ9qQi-2PEjdpX9TumFB5OCFmHAI2G_Tcl"
-                                                    alt="Alex Rivera"
-                                                />
-                                            </div>
-                                            <div className="flex items-center gap-1 text-on-surface-variant">
-                                                <span className="material-symbols-outlined text-[16px]">work</span>
-                                                <span className="font-label-sm text-label-sm">{ar ? '3 سنوات خبرة' : '3 Years Exp'}</span>
-                                            </div>
-                                        </div>
-
-                                        {/* Details */}
-                                        <div className="flex-grow">
-                                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
-                                                <div>
-                                                    <div className="flex items-center gap-2 mb-1">
-                                                        <h4 className="font-title-lg text-title-lg text-on-surface">Alex Rivera</h4>
-                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded-full">
-                                                            <span className="material-symbols-outlined text-[13px]">emoji_events</span>
-                                                            <span>{ar ? `مسابقة: ${currentComp.competitionName.ar}` : `Competition: ${currentComp.competitionName.en}`}</span>
-                                                        </span>
-                                                    </div>
-                                                    <p className="text-xs text-on-surface-variant font-medium">
-                                                        {ar ? 'متقدم لشاغر: مهندس ذكاء اصطناعي ونظم مستقلة' : 'Applying for: AI Engineer & Autonomous Systems'}
-                                                    </p>
-                                                </div>
-                                                <div className="flex gap-4">
-                                                    {['CV', 'GitHub', 'LinkedIn'].map((lbl) => (
-                                                        <a key={lbl} className="text-on-surface-variant hover:text-primary flex items-center gap-1 font-label-sm text-label-sm transition-colors" href="#">
-                                                            <span className="material-symbols-outlined text-[18px]">
-                                                                {lbl === 'CV' ? 'description' : lbl === 'GitHub' ? 'code' : 'link'}
-                                                            </span>
-                                                            {lbl}
-                                                        </a>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            <div className="flex flex-wrap gap-2 mb-4">
-                                                {['Python', 'PyTorch', 'Computer Vision', 'React'].map((s) => (
-                                                    <span key={s} className="px-3 py-1 rounded-lg bg-surface-container text-primary font-label-sm text-label-sm">{s}</span>
-                                                ))}
-                                            </div>
-
-                                            <p className="font-body-md text-body-md text-on-surface-variant mb-4 leading-relaxed">
-                                                {ar
-                                                    ? 'شغوف ببناء حلول ذكاء اصطناعي قابلة للتطوير. عملت مؤخراً على نظام كشف الأجسام الآني للطائرات المسيّرة المستقلة.'
-                                                    : 'Passionate about building scalable AI solutions. I recently worked on a real-time object detection system for autonomous drones. Looking to join a team that values clean code and innovative problem-solving.'}
-                                            </p>
-
-                                            {/* AI Smart Match Callout inside Join Request */}
-                                            <div className="mb-5 p-4 rounded-2xl bg-gradient-to-r from-orange-500/10 via-amber-500/5 to-purple-500/10 dark:from-orange-500/15 dark:via-amber-500/10 dark:to-purple-500/15 border border-orange-500/30 shadow-sm relative overflow-hidden">
-                                                <div className="flex items-center justify-between mb-2.5">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="w-7 h-7 rounded-lg bg-[#FF4D2E]/15 text-[#FF4D2E] flex items-center justify-center">
-                                                            <span className="material-symbols-outlined text-lg" style={{ fontVariationSettings: '"FILL" 1' }}>auto_awesome</span>
-                                                        </div>
-                                                        <h5 className="font-label-md text-xs sm:text-sm font-bold text-on-surface">
-                                                            {ar ? 'توصية الذكاء الاصطناعي (مطابقة المهارات)' : 'AI Skill Match Recommendation'}
-                                                        </h5>
-                                                    </div>
-                                                    <span className="inline-flex items-center gap-1 font-mono font-black text-xs px-2.5 py-1 rounded-full bg-[#FF4D2E]/15 text-[#FF4D2E] border border-[#FF4D2E]/25 shadow-sm">
-                                                        <span>94%</span>
-                                                        <span className="text-[10px] font-medium">{ar ? 'تطابق مهارات عالي' : 'High Match'}</span>
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs text-on-surface-variant leading-relaxed mb-3">
-                                                    {ar
-                                                        ? <>بناءً على <strong>المهارات التقنية المطلوبة للفريق</strong>، خبرة Alex Rivera في <strong>PyTorch</strong> و<strong>الرؤية الحاسوبية (Computer Vision)</strong> تغطي الفجوة المهارية في فريقك بنسبة تطابق عالية جداً.</>
-                                                        : <>Based on your <strong>team's required technical skills</strong>, Alex Rivera's experience with <strong>PyTorch</strong> and <strong>Computer Vision</strong> fulfills critical skill gaps in your team.</>}
-                                                </p>
-                                                <div className="space-y-1">
-                                                    <div className="flex justify-between items-center text-[10px] font-bold text-on-surface-variant">
-                                                        <span>{ar ? 'مؤشر توافق المهارات التقنية مع احتياجات الفريق' : 'Technical Skill Alignment with Team Needs'}</span>
-                                                        <span className="text-[#FF4D2E] font-mono">94%</span>
-                                                    </div>
-                                                    <div className="h-2 w-full bg-surface-container-high rounded-full overflow-hidden">
-                                                        <div className={`h-full rounded-full ${ar ? 'bg-gradient-to-l' : 'bg-gradient-to-r'} from-amber-500 to-[#FF4D2E] shadow-sm transition-all duration-1000 ease-out`} style={{ width: '94%' }} />
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-3">
-                                                {userRole === 'leader' ? (
-                                                    <>
-                                                        <button
-                                                            className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[#FF4D2E]"
-                                                            onClick={() => setRequestStatus('accepted')}
-                                                        >
-                                                            {ar ? 'قبول الطلب' : 'Accept Request'}
-                                                        </button>
-                                                        <button
-                                                            className="flex-1 md:flex-none px-8 py-2.5 rounded-xl border border-outline text-on-surface-variant font-label-md text-label-md hover:bg-error-container hover:text-error hover:border-error transition-all active:scale-95"
-                                                            onClick={() => setRequestStatus('rejected')}
-                                                        >
-                                                            {ar ? 'رفض' : 'Reject'}
-                                                        </button>
-                                                    </>
-                                                ) : (
-                                                    <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container border border-outline-variant text-xs text-on-surface-variant">
-                                                        <span className="material-symbols-outlined text-sm text-outline">shield</span>
-                                                        <span>{ar ? 'صلاحيات قبول ورفض طلبات الانضمام متاحة لقائد الفريق فقط' : 'Only the team leader can accept or reject requests'}</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
                             ) : (
-                                <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 text-center fade-in">
-                                    <p className="font-label-md text-label-md" style={{ color: requestStatus === 'accepted' ? '#FF4D2E' : 'var(--color-on-surface-variant)' }}>
-                                        {requestStatus === 'accepted'
-                                            ? (ar ? '✓ تم قبول الطلب' : '✓ Request accepted')
-                                            : (ar ? 'تم رفض الطلب' : 'Request rejected')}
-                                    </p>
+                                <div className="space-y-4">
+                                    {shownRequests.map((req) => (
+                                        <div key={req.id} className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm relative overflow-hidden">
+                                            <div className={`absolute top-0 ${ar ? 'right-0' : 'left-0'} w-1 h-full`} style={{ backgroundColor: '#FF4D2E' }} />
+                                            <div className="flex flex-col md:flex-row gap-6">
+                                                {/* Avatar */}
+                                                <div className="flex-shrink-0 flex flex-col items-center">
+                                                    <div className="w-20 h-20 rounded-2xl overflow-hidden mb-3 border-2 border-surface-container-high shadow-inner">
+                                                        <img
+                                                            className="w-full h-full object-cover"
+                                                            src={req.user?.avatar || initialsAvatar(req.user?.name)}
+                                                            alt={req.user?.name || ''}
+                                                        />
+                                                    </div>
+                                                    <div className="flex items-center gap-1 text-on-surface-variant">
+                                                        <span className="material-symbols-outlined text-[16px]">schedule</span>
+                                                        <span className="font-label-sm text-label-sm">{relativeTime(req.requested_at, ar)}</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* Details */}
+                                                <div className="flex-grow">
+                                                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+                                                        <div>
+                                                            <div className="flex items-center gap-2 mb-1">
+                                                                <h4 className="font-title-lg text-title-lg text-on-surface">{req.user?.name}</h4>
+                                                                {competitionTitle && (
+                                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded-full">
+                                                                        <span className="material-symbols-outlined text-[13px]">emoji_events</span>
+                                                                        <span>{ar ? `مسابقة: ${currentComp.competitionName.ar}` : `Competition: ${currentComp.competitionName.en}`}</span>
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {req.user?.headline && (
+                                                                <p className="text-sm text-on-surface mb-1" dir="auto">{req.user.headline}</p>
+                                                            )}
+                                                            <p className="text-xs text-on-surface-variant font-medium">
+                                                                {ar ? `يطلب الانضمام إلى فريق ${currentComp.teamName.ar}` : `Requesting to join ${currentComp.teamName.en}`}
+                                                            </p>
+                                                        </div>
+                                                    </div>
+
+                                                    {req.user?.skills?.length > 0 && (
+                                                        <div className="flex flex-wrap gap-2 mb-4">
+                                                            {req.user.skills.map((skill) => (
+                                                                <span key={skill} className="px-2.5 py-1 rounded-full bg-surface-container text-on-surface-variant text-xs font-medium border border-outline-variant" dir="auto">
+                                                                    {skill}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    )}
+
+                                                    <div className="flex items-center gap-3">
+                                                        {userRole === 'leader' ? (
+                                                            <>
+                                                                <button
+                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[#FF4D2E] disabled:opacity-50"
+                                                                    disabled={busy}
+                                                                    onClick={() => respondToRequest(req, 'approve')}
+                                                                >
+                                                                    {ar ? 'قبول الطلب' : 'Accept Request'}
+                                                                </button>
+                                                                <button
+                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl border border-outline text-on-surface-variant font-label-md text-label-md hover:bg-error-container hover:text-error hover:border-error transition-all active:scale-95 disabled:opacity-50"
+                                                                    disabled={busy}
+                                                                    onClick={() => respondToRequest(req, 'reject')}
+                                                                >
+                                                                    {ar ? 'رفض' : 'Reject'}
+                                                                </button>
+                                                            </>
+                                                        ) : (
+                                                            <div className="flex items-center gap-2 px-4 py-2 rounded-xl bg-surface-container border border-outline-variant text-xs text-on-surface-variant">
+                                                                <span className="material-symbols-outlined text-sm text-outline">shield</span>
+                                                                <span>{ar ? 'صلاحيات قبول ورفض طلبات الانضمام متاحة لقائد الفريق فقط' : 'Only the team leader can accept or reject requests'}</span>
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                    {answeredRequests.map(([id, result]) => (
+                                        <div key={id} className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 text-center fade-in">
+                                            <p className="font-label-md text-label-md" style={{ color: result === 'accepted' ? '#FF4D2E' : 'var(--color-on-surface-variant)' }}>
+                                                {result === 'accepted'
+                                                    ? (ar ? '✓ تم قبول الطلب' : '✓ Request accepted')
+                                                    : (ar ? 'تم رفض الطلب' : 'Request rejected')}
+                                            </p>
+                                        </div>
+                                    ))}
                                 </div>
                             )}
                         </section>

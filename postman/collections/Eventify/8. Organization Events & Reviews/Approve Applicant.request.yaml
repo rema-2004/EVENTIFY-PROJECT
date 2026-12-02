@@ -1,0 +1,7 @@
+$kind: http-request
+description: Approve a student's registration for {{event_slug}}.
+url: "{{base_url}}/org/events/{{event_slug}}/registrations/{{registration_id}}/approve"
+method: PATCH
+headers:
+  Accept: application/json
+order: 8000

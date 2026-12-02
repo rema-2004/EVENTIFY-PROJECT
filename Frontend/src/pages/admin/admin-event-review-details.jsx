@@ -145,6 +145,43 @@ export default function AdminEventReviewDetails() {
                                     ))}
                                 </ul>
                             </div>
+                            <div className="mt-8">
+                                <h3 className="mb-4 text-title-lg font-semibold">{t('Review Checklist', 'قائمة المراجعة')}</h3>
+                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                    {CHECKLIST.map((item) => (
+                                        <div
+                                            key={item.en}
+                                            className="flex items-center justify-between rounded-xl bg-surface-container-low p-4"
+                                        >
+                                            <span>{tr(item)}</span>
+                                            <span className={`font-semibold ${item.className}`}>{tr(item.result)}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                            {decision === 'pending' && (
+                                <div className="mt-8">
+                                    <label className="mb-2 block text-label-sm font-semibold text-on-surface-variant">
+                                        {t('Rejection reason (required to reject)', 'سبب الرفض (مطلوب عند الرفض)')}
+                                    </label>
+                                    <textarea
+                                        ref={reasonInput}
+                                        className="input-primary w-full"
+                                        rows={3}
+                                        value={reason}
+                                        onChange={(e) => setReason(e.target.value)}
+                                        placeholder={t('Write the reason here...', 'اكتبي السبب هون...')}
+                                    />
+                                    <div className="mt-4 flex justify-end gap-3">
+                                        <button type="button" className="btn-danger-outline" onClick={reject}>
+                                            {t('Reject', 'رفض')}
+                                        </button>
+                                        <button type="button" className="btn-success" onClick={approve}>
+                                            {t('Approve', 'موافقة')}
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                         </section>
                     </div>
                 </main>

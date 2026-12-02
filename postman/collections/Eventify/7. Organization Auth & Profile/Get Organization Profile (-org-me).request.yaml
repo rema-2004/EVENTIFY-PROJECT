@@ -1,0 +1,8 @@
+$kind: http-request
+name: Get Organization Profile (/org/me)
+description: Retrieve authenticated organization profile.
+url: "{{base_url}}/org/me"
+method: GET
+headers:
+  Accept: application/json
+order: 3000

@@ -1,0 +1,14 @@
+$kind: http-request
+name: Get Current Student (/me)
+description: Retrieve authenticated student profile details. Updates {{student_id}}.
+url: "{{base_url}}/me"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('student_id', json.data.id); }
+    language: text/javascript
+order: 1000

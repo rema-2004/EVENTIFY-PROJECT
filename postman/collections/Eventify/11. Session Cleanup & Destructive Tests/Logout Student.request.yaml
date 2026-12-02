@@ -1,0 +1,7 @@
+$kind: http-request
+description: Revoke primary student token ({{token}}).
+url: "{{base_url}}/logout"
+method: POST
+headers:
+  Accept: application/json
+order: 3000

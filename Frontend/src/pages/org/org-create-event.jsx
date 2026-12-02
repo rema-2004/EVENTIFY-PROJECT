@@ -1,117 +1,27 @@
-import { Fragment, useState, useEffect, useRef, useMemo } from 'react'
+import { Fragment, useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast.js'
 import { readJSON, writeJSON, removeKeys } from '../../utils/storage'
-import { resolveOpportunityStatus, resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus.js'
-import { ARABIC_TO_ENGLISH_TERMS as SHARED_ARABIC_TO_ENGLISH_TERMS, isGibberish, OPP_STORAGE_KEY, PUBLISHED_KEY, DRAFT_KEY, KNOWN_OPPORTUNITIES, resolveLocalizedText } from './org-opportunities-data.js'
+import { DRAFT_KEY } from './org-opportunities-data.js'
+import { eventService } from '../../services/organization/eventService.js'
+import { applicantService } from '../../services/organization/applicantService.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
+import { OrgNotifMenu, OrgProfileMenu } from '../../components/org/OrgTopbarMenus'
 import '../../styles/org/sidebar.css'
 import '../../styles/admin/admin.css'
+import { ammanDateIso } from '../../utils/dateTime'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-create-event.css'
 
-/* ---------- LockedInput component (re‑usable) ---------- */
-const LockedInput = ({
-  id,
-  labelAr,
-  labelEn,
-  value,
-  onChange,
-  placeholderAr,
-  placeholderEn,
-  required = false,
-  locked,
-  ended = false,
-}) => {
-  const { language, isRtl } = useLanguage();
-  const isAr = Boolean(isRtl || language?.startsWith('ar'));
-
-  const wrapperCls = `relative flex flex-col space-y-1`;
-  const inputCls = `form-input focus:!border-[#FF4D2E] focus:!ring-2 focus:!ring-[#FF4D2E]/20 transition-all ${locked ? 'bg-gray-100 text-gray-500 cursor-not-allowed pointer-events-none pr-10' : ''}`;
-
-  const lockIcon = (
-    <span
-      className={`material-symbols-outlined text-[18px] text-gray-500 absolute inset-y-0 ${isAr ? 'right-2' : 'left-2'} flex items-center pointer-events-none`}
-    >
-      lock
-    </span>
-  );
-
-  return (
-    <div className={wrapperCls}>
-      <label className="form-label mb-0 flex items-center gap-1.5" htmlFor={id}>
-        <span>{isAr ? labelAr : labelEn}</span>
-        <span className="text-[#FF4D2E]">*</span>
-        {locked && (
-          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30">
-            <span className="material-symbols-outlined text-[14px]">lock</span>
-            {isAr ? 'مقفل' : 'Locked'}
-          </span>
-        )}
-      </label>
-      <input
-        id={id}
-        name={id}
-        type="text"
-        className={inputCls}
-        value={value}
-        onChange={onChange}
-        placeholder={isAr ? placeholderAr : placeholderEn}
-        disabled={locked}
-        readOnly={locked}
-        required={required}
-      />
-      {locked && lockIcon}
-    </div>
-  );
-};
-
-
-// قاموس العبارات والترجمات المتبادلة لضمان عدم تسرب أي لغة للأخرى
-// (مبني فوق القاموس المشترك مع صفحتي الفرص والمتقدمين، حتى تتطابق الترجمة بين كل الصفحات)
-const KNOWN_PHRASES_AR_TO_EN = {
-    // Titles already live in the shared dictionary (org-opportunities-data.js) — not
-    // repeated here, so there's one place to update them instead of two risking drift.
-    ...SHARED_ARABIC_TO_ENGLISH_TERMS,
-
-    // Locations
-    'عبر الإنترنت (Zoom Live)': 'Online Live Stream (Zoom)',
-    'عن بعد - منصة الابتكار السحابية (Virtual)': 'Remote - Cloud Innovation Hub (Virtual)',
-    'الرياض - مركز الملك عبد الله المالي': 'Riyadh - King Abdullah Financial District (KAFD)',
-    'مركز الرياض الدولي للمؤتمرات': 'Riyadh International Convention & Exhibition Center',
-    'عن بعد': 'Remote Online',
-    'الرياض - واحة الملك سلمان للعلوم': 'Riyadh - King Salman Science Oasis',
-
-    // Descriptions
-    'برنامج عملي مكثف يغطي أحدث ممارسات CI/CD و Docker و Kubernetes وأتمتة النشر السحابي.': 'Hands-on intensive masterclass covering CI/CD pipelines, Docker containers, Kubernetes clusters, and cloud automation.',
-    'هاكاثون تقني دولي يهدف لتطوير حلول مبتكرة في الذكاء الاصطناعي التوليدي والتعلم العميق لمواجهة تحديات الاستدامة ورؤية المملكة 2030.': 'An international tech hackathon dedicated to creating groundbreaking Generative AI & Deep Learning solutions for sustainability and Saudi Vision 2030.',
-    'هاكاثون متخصص في تصميم وبرمجة واجهات المستخدم التفاعلية وتطبيقات الويب الحديثة.': 'Specialized hackathon in modern web UI design, interactive frontend architectures, and reactive UX patterns.',
-    'مسابقة مكثفة لتسريع أفكار المشاريع الريادية وتحويلها إلى نماذج أعمال حقيقية قابلة للاستثمار.': 'Intensive startup accelerator hackathon transforming early-stage ideas into viable, venture-backed business models.',
-    'دورة تدريبية متقدمة في البنية التحتية السحابية.': 'Advanced engineering bootcamp covering distributed cloud-native infrastructure architectures.',
-    'مسابقة التقاط العلم السيبرانية لحماية الأنظمة الموزعة وكشف الثغرات الحرجة.': 'Capture-the-flag cybersecurity tournament focusing on defending distributed network endpoints and patching zero-day exploits.',
-
-    // Requirements
-    'معرفة أساسية بأنظمة لينكس وأوامر سطر الأوامر.': 'Foundational knowledge of Linux environments and command-line shell scripts.',
-    'إتقان لغات البرمجة (Python / JavaScript)، وفهم أساسيات نماذج الذكاء الاصطناعي ومكتبات التعلم الآلي.': 'Proficiency in Python/JavaScript, understanding of machine learning frameworks and prompt engineering.',
-    'خبرة في React و CSS المعاصر وتجربة المستخدم.': 'Demonstrated experience in React, modern Tailwind CSS, and UX micro-interactions.',
-    'فريق عمل متكامل لا يقل عن عضوين ولا يزيد عن 5 أعضاء.': 'Cross-functional team of at least 2 and at most 5 members with a working pitch deck.',
-    'معرفة بأساسيات الحوسبة السحابية.': 'Basic understanding of cloud computing and microservices architectures.',
-    'معرفة قوية بأمن المعلومات واختبار الاختراق الأخلاقي.': 'Solid background in ethical hacking, penetration testing, and network analysis.',
-
-    // Prizes
-    '100,000 ريال جوائز نقدية موزعة على المراكز الثلاثة الأولى + رعاية حاضنة أعمال': '$25,000 Cash Prize Pool for top 3 teams + Business Incubator Sponsorship',
-    '30,000 ريال جوائز للفائزين': '$8,000 Prize Pool for Winners',
-    '50,000 ريال دعم أولي لكل فريق متأهل': '$15,000 Seed Grant for each qualified team',
-    '75,000 ريال للفائزين بالمراكز الثلاثة الأولى': '$20,000 for top 3 defending teams',
-}
-
-const KNOWN_PHRASES_EN_TO_AR = Object.fromEntries(
-    Object.entries(KNOWN_PHRASES_AR_TO_EN).map(([ar, en]) => [en, ar])
-)
+// نفس حدود التحقق بالسيرفر، حتى تظهر الرسالة قبل الإرسال
+const MAX_CAPACITY = 100000
+const MAX_TEAM_SIZE = 50
+const COVER_TYPES = ['image/png', 'image/jpeg', 'image/webp']
+const COVER_MAX_BYTES = 5 * 1024 * 1024
 
 const CATEGORIES = [
     { id: 'Competition', labelEn: 'Competition', labelAr: 'مسابقات', icon: 'emoji_events' },
@@ -178,6 +88,11 @@ function dayBeforeIso(isoDate) {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
+// Today as YYYY-MM-DD in Jordan time (what <input type="date"> is compared against).
+function localTodayIso() {
+    return ammanDateIso()
+}
+
 function getSafeTeamSize(val, fallback) {
     const cleaned = normalizeDigits(val)
     if (!cleaned) return fallback
@@ -185,97 +100,101 @@ function getSafeTeamSize(val, fallback) {
     return isNaN(n) || n < 1 ? fallback : String(n)
 }
 
-function sanitizeOrEnrichOpportunity(item) {
-    if (!item) return item
+// ---------- API <-> form mapping ----------
+// Organization\EventController / StoreEventRequest / UpdateEventRequest field names.
+const TYPE_TO_CATEGORY = { competition: 'Competition', event: 'Event', workshop: 'Workshop', course: 'Course' }
+const PARTICIPATION_FROM_API = { solo: 'Solo Only', team: 'Team Only', both: 'Both / Solo & Team' }
+const PARTICIPATION_TO_API = { 'Solo Only': 'solo', 'Team Only': 'team', 'Both / Solo & Team': 'both' }
 
-    const rawTitle = (item.title || item.name || '').trim()
-    const isGenericOrArabicTitle = rawTitle === 'مسابقة' || rawTitle === 'مسابقة جديدة' || rawTitle === 'Competition' || !rawTitle || isGibberish(rawTitle)
-    const { en: titleEn, ar: titleAr } = isGenericOrArabicTitle
-        ? { en: 'Tech Innovation Challenge', ar: 'مسابقة الابتكار التقني' }
-        : resolveLocalizedText(rawTitle, item.titleEn, item.titleAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR)
+// The API sends ISO date-times (UTC); the form works with plain YYYY-MM-DD days.
+const isoDay = (iso) => (iso ? String(iso).slice(0, 10) : '')
 
-    const rawLoc = (item.location || item.locationEn || item.locationAr || '').trim()
-    const isBadLoc = isGibberish(rawLoc)
-    const { en: locationEn, ar: locationAr } = isBadLoc
-        ? { en: '', ar: '' }
-        : resolveLocalizedText(rawLoc, item.locationEn, item.locationAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR)
+// Status words the form understands (same ones the opportunities list shows).
+function formStatus(e) {
+    switch (e.status) {
+        case 'draft': return 'draft'
+        case 'pending_review': return 'pending'
+        case 'rejected': return 'rejected'
+        case 'published': return e.display_status === 'published' ? 'upcoming' : e.display_status
+        default: return 'ended' // completed / cancelled: closed, view only
+    }
+}
 
-    const rawDesc = (item.description || item.descriptionEn || item.descriptionAr || '').trim()
-    const isBadDesc = isGibberish(rawDesc)
-    const { en: descriptionEn, ar: descriptionAr } = isBadDesc
-        ? { en: '', ar: '' }
-        : resolveLocalizedText(rawDesc, item.descriptionEn, item.descriptionAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
-
-    const rawReq = (item.requirements || item.requirementsEn || item.requirementsAr || '').trim()
-    const isBadReq = isGibberish(rawReq)
-    const { en: requirementsEn, ar: requirementsAr } = isBadReq
-        ? { en: '', ar: '' }
-        : resolveLocalizedText(rawReq, item.requirementsEn, item.requirementsAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
-
-    // الجائزة اختيارية: لا نختلق جائزة إذا تركها المنظم فارغة
-    const rawPrize = (item.prize || item.prizeEn || item.prizeAr || '').trim()
-    const { en: prizeEn, ar: prizeAr } = !rawPrize
-        ? { en: '', ar: '' }
-        : resolveLocalizedText(rawPrize, item.prizeEn, item.prizeAr, KNOWN_PHRASES_AR_TO_EN, KNOWN_PHRASES_EN_TO_AR, { translateFallback: false })
-
+// API event (GET /org/events/{slug}) -> the object the form reads.
+function eventToForm(e, activeApplicants = 0) {
     return {
-        ...item,
-        titleEn,
-        titleAr,
-        title: titleEn,
-        name: titleEn,
-        nameAr: titleAr,
-        locationEn,
-        locationAr,
-        location: locationEn,
-        descriptionEn,
-        descriptionAr,
-        description: descriptionEn,
-        requirementsEn,
-        requirementsAr,
-        requirements: requirementsEn,
-        prizeEn,
-        prizeAr,
-        prize: prizeEn,
-        category: item.category || 'Competition',
-        participationType: item.participationType || 'Both / Solo & Team',
-        minTeamSize: item.minTeamSize || '2',
-        maxTeamSize: item.maxTeamSize || '4',
+        id: e.slug,
+        status: formStatus(e),
+        rejectionReason: e.admin_notes || '',
+        title: e.title || '',
+        category: TYPE_TO_CATEGORY[e.type] || 'Event',
+        location: e.location || '',
+        startDate: isoDay(e.start_date),
+        endDate: isoDay(e.end_date),
+        registrationStartDate: isoDay(e.registration_start_date),
+        registrationEndDate: isoDay(e.registration_deadline),
+        capacity: e.capacity ?? '',
+        description: e.description || '',
+        requirements: e.requirements || '',
+        prize: e.prize || '',
+        participationType: PARTICIPATION_FROM_API[e.participation_type] || 'Both / Solo & Team',
+        minTeamSize: e.min_team_size ?? '',
+        maxTeamSize: e.max_team_size ?? '',
+        coverName: e.cover_image ? decodeURIComponent(String(e.cover_image).split('/').pop()) : null,
+        isRegistrationOpen: Boolean(e.is_registration_open),
+        editPolicy: e.edit_policy || null,
+        applicantsCount: activeApplicants,
     }
 }
 
-function mergeOpportunityData(known, stored) {
-    if (!stored) return known || null
-    if (!known) return sanitizeOrEnrichOpportunity(stored)
-
-    const base = { ...known, ...stored }
-    return sanitizeOrEnrichOpportunity(base)
+// Form values -> request body fields (without action / cover image).
+function formToApi(data) {
+    const comp = data.category === 'Competition'
+    const participation = comp ? (PARTICIPATION_TO_API[data.participationType] || 'both') : null
+    const teams = comp && participation !== 'solo'
+    const int = (v) => {
+        const n = parseInt(normalizeDigits(v), 10)
+        return Number.isNaN(n) ? null : n
+    }
+    const text = (v) => (String(v ?? '').trim() === '' ? null : String(v).trim())
+    const body = {
+        title: text(data.title),
+        type: String(data.category || 'Event').toLowerCase(),
+        description: text(data.description),
+        location: text(data.location),
+        requirements: text(data.requirements),
+        start_date: data.startDate || null,
+        end_date: data.endDate || null,
+        registration_start_date: data.registrationStartDate || null,
+        registration_deadline: data.registrationEndDate || null,
+        capacity: int(data.capacity),
+    }
+    if (comp) {
+        body.participation_type = participation
+        body.prize = text(data.prize)
+        if (teams) {
+            body.min_team_size = int(data.minTeamSize)
+            body.max_team_size = int(data.maxTeamSize)
+        }
+    }
+    return body
 }
 
-function getStoredOpportunity(id) {
-    if (!id) return null
-    const known = KNOWN_OPPORTUNITIES[id] || null
+// Laravel 422 -> one readable line (first few field messages).
+function apiErrorText(err, fallback) {
+    const msgs = err?.errors ? Object.values(err.errors).flat().filter(Boolean) : []
+    if (msgs.length) return msgs.slice(0, 3).join(' ')
+    return err?.message || fallback
+}
 
-    try {
-        // 1. فحص التعديلات المحفوظة في localStorage أولاً
-        const storedOpps = readJSON(OPP_STORAGE_KEY, [])
-        const oppIndex = storedOpps.findIndex(x => x.id === id)
-        if (oppIndex >= 0) {
-            return mergeOpportunityData(known, storedOpps[oppIndex])
-        }
-
-        // 2. فحص الفعاليات المنشورة في localStorage
-        const published = readJSON(PUBLISHED_KEY, [])
-        const pubIndex = published.findIndex(x => x.id === id)
-        if (pubIndex >= 0) {
-            return mergeOpportunityData(known, published[pubIndex])
-        }
-    } catch (e) {
-        console.error('Failed to parse stored opportunities:', e)
-    }
-
-    // 3. الرجوع للبيانات المعرفة مسبقاً إذا لم تكن معدلة
-    return known
+// Form field name -> API field name used by edit_policy.locked_fields.
+const POLICY_FIELD = {
+    title: 'title',
+    category: 'type',
+    startDate: 'start_date',
+    participationType: 'participation_type',
+    minTeamSize: 'min_team_size',
+    maxTeamSize: 'max_team_size',
 }
 
 const INITIAL_EMPTY_FORM = {
@@ -302,65 +221,133 @@ function pickTextFields(data) {
     return Object.fromEntries(LOCALIZED_TEXT_FIELDS.map(f => [f, data[f]]))
 }
 
+// Create (/org/create-event) or edit (/org/edit-opportunity/:slug, /org/edit-event/:slug).
+// In edit mode the event is loaded from GET /org/events/{slug} before the form mounts.
 export default function OrgCreateEvent() {
-    useOrgPageControls()
-    const navigate = useNavigate()
     const { id: paramId } = useParams()
     const [searchParams] = useSearchParams()
     const { language, isRtl } = useLanguage()
     const isAr = Boolean(isRtl || language?.startsWith('ar'))
+    const editId = searchParams.get('edit') || searchParams.get('id') || paramId || null
 
-    // 1. تحديد وضع الصفحة (Create vs Edit) بناءً على وجود المعرف في الرابط أو الاستعلام
-    const editId = searchParams.get('edit') || searchParams.get('id') || paramId
-    // يُعاد حسابه فقط عند تغيّر editId، مش بكل render (كل ضغطة حرف أثناء الكتابة بالفورم)
-    const activeEditEvent = useMemo(() => (editId ? getStoredOpportunity(editId) : null), [editId])
+    const [loaded, setLoaded] = useState({ id: null, event: null, error: null })
+
+    useEffect(() => {
+        if (!editId) return
+        let cancelled = false
+        ;(async () => {
+            try {
+                const res = await eventService.showEvent(editId)
+                const e = res.data
+                // Active applicants (pending + accepted) are shown on the page; only
+                // needed once people registered (edit_policy.has_registrations).
+                let active = 0
+                if (e.edit_policy?.has_registrations) {
+                    const list = await applicantService.listApplicants(editId).catch(() => null)
+                    const c = list?.meta?.counts
+                    active = c ? (c.pending || 0) + (c.confirmed || 0) : 0
+                }
+                if (!cancelled) setLoaded({ id: editId, event: eventToForm(e, active), error: null })
+            } catch (err) {
+                if (!cancelled) setLoaded({ id: editId, event: null, error: err?.message || 'Could not load this event.' })
+            }
+        })()
+        return () => { cancelled = true }
+    }, [editId])
+
+    if (editId && (loaded.id !== editId || loaded.error)) {
+        const failed = loaded.id === editId && loaded.error
+        return (
+            <>
+                <AppPageHead title={isAr ? 'تعديل الفعالية | EVENTIFY' : 'Edit Event | EVENTIFY'} />
+                <OrgMobileHeader />
+                <div className="flex min-h-screen bg-bg text-on-surface">
+                    <OrgSidebar />
+                    <main className="flex-1 w-full px-4 md:px-12 pt-6 pb-24 lg:pb-8">
+                        <div className="org-topbar">
+                            <h1 className="org-topbar__title font-headline-lg text-headline-lg">{isAr ? 'تعديل الفعالية' : 'Edit Event'}</h1>
+                        </div>
+                        <div className="org-page-header">
+                            <p className="profile-page-desc">
+                                {failed ? loaded.error : (isAr ? 'جارِ تحميل الفعالية...' : 'Loading event...')}
+                            </p>
+                            {failed && (
+                                <Link className="wizard-cancel-link hover:text-[#FF4D2E]" to="/org/opportunities">
+                                    {isAr ? 'العودة للفعاليات' : 'Back to opportunities'}
+                                </Link>
+                            )}
+                        </div>
+                    </main>
+                </div>
+            </>
+        )
+    }
+
+    return <OrgEventForm key={editId || 'new'} editId={editId} activeEditEvent={editId ? loaded.event : null} />
+}
+
+const hasStoredValue = v => v !== null && v !== undefined && v !== ''
+
+function OrgEventForm({ editId, activeEditEvent }) {
+    useOrgPageControls()
+    const navigate = useNavigate()
+    const { language, isRtl } = useLanguage()
+    const isAr = Boolean(isRtl || language?.startsWith('ar'))
+
     const isEditMode = Boolean(activeEditEvent)
+    const policy = activeEditEvent?.editPolicy || null
 
-    // 2. مصفوفة حالات الفعالية (Status-based Rules)
-    const eventStatus = resolveOpportunityStatus(activeEditEvent) || null
-    const isEnded = eventStatus === 'ended' // منتهي: قفل كامل للقراءة والعرض فقط
-    const isLive = Boolean(eventStatus === 'live' || eventStatus === 'Active') // مباشر
-    const isUpcoming = eventStatus === 'upcoming' // قادم: تعديل متاح بحرية
-    const isPending = eventStatus === 'pending'   // معلق: تعديل متاح بحرية
-    const isRejected = eventStatus === 'rejected' // مرفوض: تعديل متاح بحرية
-    // ضمن "قادم" فقط: هل انتهت فترة التسجيل فعلياً (بالتاريخ أو باكتمال الكابستي)؟
-    const isRegistrationClosed = isUpcoming && activeEditEvent && resolveRegistrationStatus(activeEditEvent) === 'closed'
-    // ليش بالضبط مقفول: لسا ما بلش (حسب موعد بدء التسجيل)، أو خلص (موعد إغلاق/كابستي) — نصوص مختلفة لكل سبب
-    const isRegistrationNotOpenYet = isRegistrationClosed && resolveRegistrationClosedReason(activeEditEvent) === 'not_open_yet'
+    // 2. مصفوفة حالات الفعالية (Status-based Rules) — from the API status + edit_policy
+    const eventStatus = activeEditEvent?.status || null
+    // منتهي / مغلق: قفل كامل للقراءة فقط (the API refuses any edit: edit_policy.can_edit = false)
+    const isEnded = eventStatus === 'ended' || (isEditMode && policy?.can_edit === false)
+    const isLive = eventStatus === 'live' // مباشر
+    const isUpcoming = eventStatus === 'upcoming' // قادم
+    const isPending = eventStatus === 'pending'   // معلق
+    const isRejected = eventStatus === 'rejected' // مرفوض
+    const isDraft = eventStatus === 'draft'       // مسودة محفوظة على الخادم
+    // ضمن "قادم" فقط: هل التسجيل مغلق فعلياً (موعد الإغلاق مضى أو المقاعد اكتملت)؟
+    // لسا ما بلش: موعد بدء التسجيل بعد اليوم (محسوب هون لأنه الـ API لسا ما بيعرف هالحقل)
+    const isRegistrationNotOpenYet = isUpcoming && Boolean(activeEditEvent?.registrationStartDate)
+        && activeEditEvent.registrationStartDate > localTodayIso()
+    const isRegistrationClosed = isUpcoming && activeEditEvent && (!activeEditEvent.isRegistrationOpen || isRegistrationNotOpenYet)
 
-    const applicantsCount = activeEditEvent ? (Number(activeEditEvent.applicantsCount ?? activeEditEvent.applicants) || 0) : 0
+    const applicantsCount = activeEditEvent ? (Number(activeEditEvent.applicantsCount) || 0) : 0
+    // The capacity can never go below the number of accepted participants.
+    const minCapacity = Number(policy?.min_capacity) || 0
 
-    // شروط الحماية للحقول الأساسية: الفعالية منشورة (قادم أو مباشر) ويوجد عليها متقدمون مسجلون فعلياً
-    const hasApplicantLocks = isEditMode && (isLive || isUpcoming) && applicantsCount > 0
-    // تاريخ البدء يُقفل فقط إذا بدأت الفعالية فعلاً (مباشر)
+    // Students already registered on a published event: title / type / start date
+    // (and the competition rules) are locked; end date and deadline can only be extended.
+    const hasApplicantLocks = isEditMode && Boolean(policy?.has_registrations)
     const isLiveWithApplicants = hasApplicantLocks && isLive
+    const lockedFields = policy?.locked_fields || []
+    // With registrations the opening date may move earlier, never later.
+    const noDelayRegistrationStart = isEditMode && Boolean(activeEditEvent?.registrationStartDate)
+        && (policy?.no_delay_fields || []).includes('registration_start_date')
+    // Registration already opened and students registered: the API allows only
+    // moving the date earlier, which changes nothing once it is open, so the field
+    // is locked. With nobody registered the organization may still fix the date.
+    const registrationAlreadyOpened = isEditMode && (isUpcoming || isLive)
+        && Boolean(policy?.has_registrations)
+        && Boolean(activeEditEvent?.registrationStartDate)
+        && activeEditEvent.registrationStartDate <= localTodayIso()
 
     // دالة مساعدة لتحديد ما إذا كان حقل معين مقفلاً (disabled / readOnly)
     function isFieldLocked(fieldName) {
         if (isEnded) return true // إذا كانت منتهية، جميع الحقول معطلة ومخصصة للقراءة والتقارير فقط
         if (!isEditMode) return false // وضع الإنشاء: جميع الحقول قابلة للإدخال
-        if (isPending || isRejected) return false // معلق أو مرفوض: غير منشورة ولا متقدمين، فالتعديل حر
 
-        // الفعالية مباشرة: فترة التسجيل انتهت حكماً، فلا داعي لتعديل الكابستي أو تواريخ فتح/إغلاق التسجيل
-        if (isLive && (fieldName === 'capacity' || fieldName === 'registrationStartDate' || fieldName === 'registrationEndDate')) {
-            return true
-        }
+        // الفعالية مباشرة: فترة التسجيل انتهت حكماً، فلا داعي لتعديل الكابستي أو موعد إغلاق التسجيل.
+        // لكن الفعاليات القديمة (قبل ما يصير الحقل إجباري) ممكن ما يكون إلها قيمة محفوظة،
+        // والخادم بيطلبها عند الحفظ، فبنخلّي الحقل الفاضي مفتوح لتعبئته مرة وحدة.
+        if (isLive && fieldName === 'registrationEndDate') return hasStoredValue(activeEditEvent?.registrationEndDate)
+        if (isLive && fieldName === 'capacity') return hasStoredValue(activeEditEvent?.capacity)
+        if (isLive && fieldName === 'registrationStartDate') return hasStoredValue(activeEditEvent?.registrationStartDate)
 
-        if (hasApplicantLocks) {
-            // الحقول الأساسية المقفلة لكل فعالية منشورة عليها متقدمون (قادم أو مباشر):
-            if (fieldName === 'title' || fieldName === 'category') {
-                return true
-            }
-            // تاريخ البدء: مقفل بعد انطلاق الفعالية، ويبقى قابلاً للتعديل في "قادم"
-            if (fieldName === 'startDate' && isLive) {
-                return true
-            }
-            // في فئة "المسابقات" حصرياً: يُقفل نوع المشاركة وحجم الفريق
-            if (formData.category === 'Competition' && (fieldName === 'participationType' || fieldName === 'minTeamSize' || fieldName === 'maxTeamSize')) {
-                return true
-            }
-        }
-        return false
+        if (fieldName === 'registrationStartDate' && registrationAlreadyOpened) return true
+
+        const apiField = POLICY_FIELD[fieldName]
+        return Boolean(apiField && lockedFields.includes(apiField))
     }
 
     const [step, setStep] = useState(1)
@@ -369,113 +356,38 @@ export default function OrgCreateEvent() {
     const [publishing, setPublishing] = useState(false)
     const [endDateError, setEndDateError] = useState('')
     const originalEndDate = (isEditMode && activeEditEvent?.endDate) ? activeEditEvent.endDate : ''
+    // With registrations the API lets the registration deadline move later only
+    const originalDeadline = (hasApplicantLocks && (policy?.extend_only_fields || []).includes('registration_deadline'))
+        ? (activeEditEvent?.registrationEndDate || '')
+        : ''
 
     // Form State الشامل: في التعديل تملأ البيانات القديمة، وفي الإنشاء تبدأ الحقول فارغة ونظيفة
-    function getLocalizedEvent(ev, isArabic) {
+    function getLocalizedEvent(ev) {
         if (!ev) return INITIAL_EMPTY_FORM
-        const enriched = sanitizeOrEnrichOpportunity(ev)
-        const known = (ev.id && KNOWN_OPPORTUNITIES[ev.id]) ? KNOWN_OPPORTUNITIES[ev.id] : null
-
-        // 1. Resolve Title
-        let resolvedTitle = ''
-        if (isArabic) {
-            if (enriched.titleAr && /[\u0600-\u06FF]/.test(enriched.titleAr)) resolvedTitle = enriched.titleAr
-            else if (enriched.title && /[\u0600-\u06FF]/.test(enriched.title)) resolvedTitle = enriched.title
-            else if (known?.titleAr) resolvedTitle = known.titleAr
-            else if (enriched.title && KNOWN_PHRASES_EN_TO_AR[enriched.title.trim()]) resolvedTitle = KNOWN_PHRASES_EN_TO_AR[enriched.title.trim()]
-            else if (enriched.nameAr && /[\u0600-\u06FF]/.test(enriched.nameAr)) resolvedTitle = enriched.nameAr
-            else resolvedTitle = 'مسابقة الابتكار التقني'
-        } else {
-            if (enriched.titleEn && !/[\u0600-\u06FF]/.test(enriched.titleEn)) resolvedTitle = enriched.titleEn
-            else if (enriched.title && !/[\u0600-\u06FF]/.test(enriched.title)) resolvedTitle = enriched.title
-            else if (known?.titleEn || known?.title) resolvedTitle = known.titleEn || known.title
-            else if (enriched.title && KNOWN_PHRASES_AR_TO_EN[enriched.title.trim()]) resolvedTitle = KNOWN_PHRASES_AR_TO_EN[enriched.title.trim()]
-            else if (enriched.titleAr && KNOWN_PHRASES_AR_TO_EN[enriched.titleAr.trim()]) resolvedTitle = KNOWN_PHRASES_AR_TO_EN[enriched.titleAr.trim()]
-            else if (enriched.name && !/[\u0600-\u06FF]/.test(enriched.name)) resolvedTitle = enriched.name
-            else resolvedTitle = 'Tech Innovation Challenge'
-        }
-
-        // 2. Resolve Location
-        let resolvedLocation = ''
-        if (isArabic) {
-            if (enriched.locationAr && /[\u0600-\u06FF]/.test(enriched.locationAr)) resolvedLocation = enriched.locationAr
-            else if (enriched.location && /[\u0600-\u06FF]/.test(enriched.location)) resolvedLocation = enriched.location
-            else if (enriched.location && KNOWN_PHRASES_EN_TO_AR[enriched.location.trim()]) resolvedLocation = KNOWN_PHRASES_EN_TO_AR[enriched.location.trim()]
-            else resolvedLocation = ''
-        } else {
-            if (enriched.locationEn && !/[\u0600-\u06FF]/.test(enriched.locationEn)) resolvedLocation = enriched.locationEn
-            else if (enriched.location && !/[\u0600-\u06FF]/.test(enriched.location) && !isGibberish(enriched.location)) resolvedLocation = enriched.location
-            else if (enriched.location && KNOWN_PHRASES_AR_TO_EN[enriched.location.trim()]) resolvedLocation = KNOWN_PHRASES_AR_TO_EN[enriched.location.trim()]
-            else if (enriched.locationAr && KNOWN_PHRASES_AR_TO_EN[enriched.locationAr.trim()]) resolvedLocation = KNOWN_PHRASES_AR_TO_EN[enriched.locationAr.trim()]
-            else resolvedLocation = ''
-        }
-
-        // 3. Resolve Description
-        let resolvedDesc = ''
-        if (isArabic) {
-            if (enriched.descriptionAr && /[\u0600-\u06FF]/.test(enriched.descriptionAr)) resolvedDesc = enriched.descriptionAr
-            else if (enriched.description && /[\u0600-\u06FF]/.test(enriched.description)) resolvedDesc = enriched.description
-            else if (enriched.description && KNOWN_PHRASES_EN_TO_AR[enriched.description.trim()]) resolvedDesc = KNOWN_PHRASES_EN_TO_AR[enriched.description.trim()]
-            else resolvedDesc = ''
-        } else {
-            if (enriched.descriptionEn && !/[\u0600-\u06FF]/.test(enriched.descriptionEn)) resolvedDesc = enriched.descriptionEn
-            else if (enriched.description && !/[\u0600-\u06FF]/.test(enriched.description) && !isGibberish(enriched.description)) resolvedDesc = enriched.description
-            else if (enriched.description && KNOWN_PHRASES_AR_TO_EN[enriched.description.trim()]) resolvedDesc = KNOWN_PHRASES_AR_TO_EN[enriched.description.trim()]
-            else if (enriched.descriptionAr && KNOWN_PHRASES_AR_TO_EN[enriched.descriptionAr.trim()]) resolvedDesc = KNOWN_PHRASES_AR_TO_EN[enriched.descriptionAr.trim()]
-            else resolvedDesc = ''
-        }
-
-        // 4. Resolve Requirements
-        let resolvedReq = ''
-        if (isArabic) {
-            if (enriched.requirementsAr && /[\u0600-\u06FF]/.test(enriched.requirementsAr)) resolvedReq = enriched.requirementsAr
-            else if (enriched.requirements && /[\u0600-\u06FF]/.test(enriched.requirements)) resolvedReq = enriched.requirements
-            else if (enriched.requirements && KNOWN_PHRASES_EN_TO_AR[enriched.requirements.trim()]) resolvedReq = KNOWN_PHRASES_EN_TO_AR[enriched.requirements.trim()]
-            else resolvedReq = ''
-        } else {
-            if (enriched.requirementsEn && !/[\u0600-\u06FF]/.test(enriched.requirementsEn)) resolvedReq = enriched.requirementsEn
-            else if (enriched.requirements && !/[\u0600-\u06FF]/.test(enriched.requirements) && !isGibberish(enriched.requirements)) resolvedReq = enriched.requirements
-            else if (enriched.requirements && KNOWN_PHRASES_AR_TO_EN[enriched.requirements.trim()]) resolvedReq = KNOWN_PHRASES_AR_TO_EN[enriched.requirements.trim()]
-            else if (enriched.requirementsAr && KNOWN_PHRASES_AR_TO_EN[enriched.requirementsAr.trim()]) resolvedReq = KNOWN_PHRASES_AR_TO_EN[enriched.requirementsAr.trim()]
-            else resolvedReq = ''
-        }
-
-        // 5. Resolve Prize
-        let resolvedPrize = ''
-        if (isArabic) {
-            if (enriched.prizeAr && /[\u0600-\u06FF]/.test(enriched.prizeAr)) resolvedPrize = enriched.prizeAr
-            else if (enriched.prize && /[\u0600-\u06FF]/.test(enriched.prize)) resolvedPrize = enriched.prize
-            else if (enriched.prize && KNOWN_PHRASES_EN_TO_AR[enriched.prize.trim()]) resolvedPrize = KNOWN_PHRASES_EN_TO_AR[enriched.prize.trim()]
-            else resolvedPrize = ''
-        } else {
-            if (enriched.prizeEn && !/[\u0600-\u06FF]/.test(enriched.prizeEn)) resolvedPrize = enriched.prizeEn
-            else if (enriched.prize && !/[\u0600-\u06FF]/.test(enriched.prize) && !isGibberish(enriched.prize)) resolvedPrize = enriched.prize
-            else if (enriched.prize && KNOWN_PHRASES_AR_TO_EN[enriched.prize.trim()]) resolvedPrize = KNOWN_PHRASES_AR_TO_EN[enriched.prize.trim()]
-            else if (enriched.prizeAr && KNOWN_PHRASES_AR_TO_EN[enriched.prizeAr.trim()]) resolvedPrize = KNOWN_PHRASES_AR_TO_EN[enriched.prizeAr.trim()]
-            else resolvedPrize = ''
-        }
-
+        const comp = ev.category === 'Competition'
         return {
-            title: resolvedTitle,
-            category: enriched.category || 'Competition',
-            location: resolvedLocation,
-            startDate: enriched.startDate || '',
-            endDate: enriched.endDate || '',
-            registrationStartDate: enriched.registrationStartDate || '',
-            registrationEndDate: enriched.registrationEndDate || '',
-            capacity: enriched.capacity ? String(enriched.capacity) : '',
-            description: resolvedDesc,
-            requirements: resolvedReq,
-            prize: resolvedPrize,
-            participationType: enriched.participationType || 'Both / Solo & Team',
-            minTeamSize: getSafeTeamSize(enriched.minTeamSize, '2'),
-            maxTeamSize: getSafeTeamSize(enriched.maxTeamSize, '4'),
+            title: ev.title || '',
+            category: ev.category || 'Competition',
+            location: ev.location || '',
+            startDate: ev.startDate || '',
+            endDate: ev.endDate || '',
+            // Kept as saved: wiping it made every edit send registration_start_date=null,
+            // which the API rejects once students registered (it may not move later).
+            registrationStartDate: ev.registrationStartDate || '',
+            registrationEndDate: ev.registrationEndDate || '',
+            capacity: ev.capacity ? String(ev.capacity) : '',
+            description: ev.description || '',
+            requirements: ev.requirements || '',
+            prize: ev.prize || '',
+            participationType: comp ? (ev.participationType || 'Both / Solo & Team') : '',
+            minTeamSize: comp ? getSafeTeamSize(ev.minTeamSize, '') : '',
+            maxTeamSize: comp ? getSafeTeamSize(ev.maxTeamSize, '') : '',
         }
     }
 
     const [formData, setFormData] = useState(() => {
         if (activeEditEvent) {
-            return getLocalizedEvent(activeEditEvent, isAr)
+            return getLocalizedEvent(activeEditEvent)
         }
         const draft = readJSON(DRAFT_KEY, null)
         if (draft) return { ...INITIAL_EMPTY_FORM, ...pickTextFields(draft), category: draft.category || INITIAL_EMPTY_FORM.category, startDate: draft.startDate || '', endDate: draft.endDate || '', registrationStartDate: draft.registrationStartDate || '', registrationEndDate: draft.registrationEndDate || '', capacity: draft.capacity ? String(draft.capacity) : '', participationType: draft.participationType || INITIAL_EMPTY_FORM.participationType, minTeamSize: draft.minTeamSize ? String(draft.minTeamSize) : '', maxTeamSize: draft.maxTeamSize ? String(draft.maxTeamSize) : '' }
@@ -484,11 +396,17 @@ export default function OrgCreateEvent() {
 
     const [coverName, setCoverName] = useState(() => {
         if (activeEditEvent) return activeEditEvent.coverName || null
-        return readJSON(DRAFT_KEY, null)?.coverName || null
+        // A file picked before a reload cannot be restored from the local draft.
+        return null
     })
 
     // تعديلات النصوص غير المحفوظة لكل لغة، حتى لا تضيع عند تبديل اللغة أثناء التعديل
     const textEditsByLangRef = useRef({})
+    // The chosen cover file (sent as multipart with the event).
+    const coverFileRef = useRef(null)
+    // What the event looked like when the form opened: an edit only sends the
+    // fields that really changed (EventEditPolicy compares each sent field).
+    const originalApiRef = useRef(activeEditEvent ? formToApi(getLocalizedEvent(activeEditEvent)) : null)
     const prevEditIdRef = useRef(editId)
     const prevIsArRef = useRef(isAr)
     const draftSaveTimerRef = useRef(null)
@@ -505,7 +423,6 @@ export default function OrgCreateEvent() {
     // مزامنة وتفريغ البيانات فورياً عند تغير الـ editId أو اللغة
     useEffect(() => {
         const sameEvent = prevEditIdRef.current === editId
-        const prevLang = prevIsArRef.current ? 'ar' : 'en'
         const langChanged = prevIsArRef.current !== isAr
         prevEditIdRef.current = editId
         prevIsArRef.current = isAr
@@ -516,25 +433,12 @@ export default function OrgCreateEvent() {
         // أو نمسح المسودة.
         if (sameEvent && !langChanged) return
 
-        if (sameEvent && langChanged) {
-            // تبديل اللغة فقط: نحتفظ بكل ما أدخله المنظم
-            if (!activeEditEvent) return // وضع الإنشاء: النموذج يبقى كما هو
-            const nextLang = isAr ? 'ar' : 'en'
-            setFormData(prev => {
-                textEditsByLangRef.current[prevLang] = pickTextFields(prev)
-                return {
-                    ...prev,
-                    ...pickTextFields(getLocalizedEvent(activeEditEvent, isAr)),
-                    ...textEditsByLangRef.current[nextLang],
-                }
-            })
-            setStep(1)
-            return
-        }
+        // تبديل اللغة فقط: نحتفظ بكل ما أدخله المنظم (the event text has one language)
+        if (sameEvent && langChanged) return
 
         textEditsByLangRef.current = {}
         if (activeEditEvent) {
-            setFormData(getLocalizedEvent(activeEditEvent, isAr))
+            setFormData(getLocalizedEvent(activeEditEvent))
             setCoverName(activeEditEvent.coverName || null)
         } else {
             // تفريغ النموذج تماماً عند الانتقال لصفحة إنشاء فعالية جديدة
@@ -680,6 +584,14 @@ export default function OrgCreateEvent() {
             return false
         }
 
+        if (originalDeadline && formData.registrationEndDate && formData.registrationEndDate < originalDeadline) {
+            toast(isAr
+                ? `يوجد مسجّلون: لا يمكن تقديم موعد إغلاق التسجيل عن (${originalDeadline})، يُسمح بتمديده فقط.`
+                : `Students already registered: the registration deadline cannot move before ${originalDeadline}, only later.`, 'error')
+            document.getElementById('ev-registration-end')?.focus()
+            return false
+        }
+
         // موعد بدء التسجيل إجباري
         if (!isFieldLocked('registrationStartDate') && !formData.registrationStartDate) {
             toast(isAr ? 'يرجى تحديد موعد بدء التسجيل للفعالية' : 'Please select a registration opening date', 'error')
@@ -745,11 +657,16 @@ export default function OrgCreateEvent() {
                 document.getElementById('ev-capacity')?.focus()
                 return false
             }
-            if (hasApplicantLocks && capacityNum < applicantsCount) {
+            if (capacityNum > MAX_CAPACITY) {
+                toast(isAr ? `الحد الأقصى لعدد المقاعد هو ${MAX_CAPACITY.toLocaleString('en-US')}` : `Capacity cannot be more than ${MAX_CAPACITY.toLocaleString('en-US')} seats`, 'error')
+                document.getElementById('ev-capacity')?.focus()
+                return false
+            }
+            if (isEditMode && capacityNum < minCapacity) {
                 toast(
                     isAr
-                        ? `لا يمكن أن تكون الكابستي أقل من عدد المتقدمين المسجلين حالياً (${applicantsCount}).`
-                        : `Capacity cannot be lower than the current number of registered applicants (${applicantsCount}).`,
+                        ? `لا يمكن أن تكون الكابستي أقل من عدد المشاركين المقبولين حالياً (${minCapacity}).`
+                        : `Capacity cannot be lower than the current number of accepted participants (${minCapacity}).`,
                     'error'
                 )
                 document.getElementById('ev-capacity')?.focus()
@@ -764,7 +681,7 @@ export default function OrgCreateEvent() {
         }
 
         // التحقق الخاص بالمسابقات (عندما تكون الحقول قابلة للتعديل)
-        if (isComp && !hasApplicantLocks) {
+        if (isComp && !isFieldLocked('participationType')) {
             if (!formData.participationType) {
                 toast(isAr ? 'يرجى اختيار نوع المشاركة للمسابقة' : 'Please choose a participation type', 'error')
                 return false
@@ -779,8 +696,18 @@ export default function OrgCreateEvent() {
                     document.getElementById('ev-minTeamSize')?.focus()
                     return false
                 }
-                if (!formData.maxTeamSize || isNaN(max) || max < 1) {
+                if (min > MAX_TEAM_SIZE) {
+                    toast(isAr ? `الحد الأدنى لأعضاء الفريق لا يمكن أن يزيد عن ${MAX_TEAM_SIZE}` : `Minimum team size cannot be more than ${MAX_TEAM_SIZE}`, 'error')
+                    document.getElementById('ev-minTeamSize')?.focus()
+                    return false
+                }
+                if (!formData.maxTeamSize || isNaN(max) || max < 2) {
                     toast(isAr ? 'يرجى تحديد الحد الأقصى لأعضاء الفريق' : 'Please enter valid maximum team members', 'error')
+                    document.getElementById('ev-maxTeamSize')?.focus()
+                    return false
+                }
+                if (max > MAX_TEAM_SIZE) {
+                    toast(isAr ? `الحد الأقصى لأعضاء الفريق لا يمكن أن يزيد عن ${MAX_TEAM_SIZE}` : `Maximum team size cannot be more than ${MAX_TEAM_SIZE}`, 'error')
                     document.getElementById('ev-maxTeamSize')?.focus()
                     return false
                 }
@@ -809,109 +736,82 @@ export default function OrgCreateEvent() {
         goTo(step + 1)
     }
 
-    function handlePublish() {
+    // Request body: create sends every filled field; edit sends only what changed
+    // (locked fields are never sent, so EventEditPolicy never sees them).
+    function buildRequestBody(action) {
+        const current = formToApi(formData)
+        let body = current
+        if (isEditMode) {
+            const original = originalApiRef.current || {}
+            body = {}
+            Object.keys(current).forEach((key) => {
+                if (JSON.stringify(current[key]) !== JSON.stringify(original[key] ?? null)) body[key] = current[key]
+            })
+            Object.entries(POLICY_FIELD).forEach(([formField, apiField]) => {
+                if (isFieldLocked(formField)) delete body[apiField]
+            })
+        } else {
+            Object.keys(body).forEach((key) => { if (body[key] === null) delete body[key] })
+        }
+        // Only a draft moves because of the pressed button (EventController::update).
+        if (!isEditMode || isDraft) body.action = action
+        if (coverFileRef.current) body.cover_image = coverFileRef.current
+        return body
+    }
+
+    async function handlePublish(action = 'submit') {
         if (isEnded) {
             toast(isAr ? 'الفعالية منتهية ولا يمكن حفظ تعديلات عليها' : 'Ended events cannot be modified', 'error')
             return
         }
+        // The server requires the location on submit and on published events (drafts may skip it)
+        if (action !== 'draft' && !String(formData.location || '').trim()) {
+            toast(isAr ? 'يرجى إدخال موقع الفعالية أو رابطها' : 'Please add the event location or link', 'error')
+            goTo(1)
+            setTimeout(() => document.getElementById('ev-location')?.focus(), 50)
+            return
+        }
 
         setPublishing(true)
+        try {
+            const body = buildRequestBody(action)
+            if (isEditMode) await eventService.updateEvent(editId, body)
+            else await eventService.createEvent(body)
+        } catch (err) {
+            setPublishing(false)
+            const fallback = isEditMode
+                ? (isAr ? 'تعذر حفظ التعديلات، حاول مرة أخرى' : 'Could not save your changes, please try again')
+                : (isAr ? 'تعذر إرسال الفعالية، حاول مرة أخرى' : 'Could not submit the event, please try again')
+            toast(apiErrorText(err, fallback), 'error')
+            if (err?.status === 422) goTo(1)
+            return
+        }
 
-        if (isEditMode) {
-            // تحديث الفعالية القائمة وحفظ التعديلات
-            try {
-                const known = KNOWN_OPPORTUNITIES[editId] || {}
-                const currentPayload = getPreparedPayload()
+        if (!isEditMode) {
+            // الفعالية انحفظت على الخادم، فما عاد فيه مسودة محلية غير مكتملة تستاهل تتعرض.
+            // لازم نلغي أي حفظ تلقائي مجدول كمان، وإلا ممكن يكتب المسودة من جديد بعد الحذف.
+            clearTimeout(draftSaveTimerRef.current)
+            removeKeys(DRAFT_KEY)
+        }
 
-                // نصوص اللغة الأخرى: ما عدّله المنظم قبل تبديل اللغة، وإلا القيم المحفوظة سابقاً
-                const otherLangEdits = textEditsByLangRef.current[isAr ? 'en' : 'ar'] || {}
-                const fromOther = (field, storedValue) => otherLangEdits[field] ?? storedValue
+        if (action === 'draft') {
+            toast(isAr ? 'تم حفظ المسودة بنجاح' : 'Draft saved', 'success')
+            setTimeout(() => navigate('/org/opportunities'), 1200)
+            return
+        }
 
-                const titleEn = !isAr ? formData.title : fromOther('title', activeEditEvent?.titleEn || known.titleEn || known.title || '')
-                const titleAr = isAr ? formData.title : fromOther('title', activeEditEvent?.titleAr || known.titleAr || '')
+        if (isRejected) {
+            toast(
+                isAr
+                    ? 'تم حفظ التصحيحات وإعادة إرسال الفعالية للمراجعة، وحالتها الآن "معلق"'
+                    : 'Fixes saved and the event was resubmitted for review. Its status is now "Pending"',
+                'success'
+            )
+            setTimeout(() => navigate('/org/opportunities', { state: { resubmittedId: editId } }), 1200)
+            return
+        }
 
-                const locationEn = !isAr ? formData.location : fromOther('location', activeEditEvent?.locationEn || known.locationEn || known.location || '')
-                const locationAr = isAr ? formData.location : fromOther('location', activeEditEvent?.locationAr || known.locationAr || '')
-
-                const descriptionEn = !isAr ? formData.description : fromOther('description', activeEditEvent?.descriptionEn || known.descriptionEn || known.description || '')
-                const descriptionAr = isAr ? formData.description : fromOther('description', activeEditEvent?.descriptionAr || known.descriptionAr || '')
-
-                const requirementsEn = !isAr ? formData.requirements : fromOther('requirements', activeEditEvent?.requirementsEn || known.requirementsEn || known.requirements || '')
-                const requirementsAr = isAr ? formData.requirements : fromOther('requirements', activeEditEvent?.requirementsAr || known.requirementsAr || '')
-
-                const prizeEn = !isAr ? formData.prize : fromOther('prize', activeEditEvent?.prizeEn || known.prizeEn || known.prize || '')
-                const prizeAr = isAr ? formData.prize : fromOther('prize', activeEditEvent?.prizeAr || known.prizeAr || '')
-
-                const updatedItem = {
-                    ...known,
-                    ...(activeEditEvent || {}),
-                    ...currentPayload,
-                    id: editId,
-                    title: isAr ? (titleAr || titleEn) : (titleEn || titleAr),
-                    titleEn,
-                    titleAr,
-                    name: titleEn || formData.title,
-                    nameAr: titleAr || formData.title,
-                    location: isAr ? (locationAr || locationEn) : (locationEn || locationAr),
-                    locationEn,
-                    locationAr,
-                    description: isAr ? (descriptionAr || descriptionEn) : (descriptionEn || descriptionAr),
-                    descriptionEn,
-                    descriptionAr,
-                    requirements: isAr ? (requirementsAr || requirementsEn) : (requirementsEn || requirementsAr),
-                    requirementsEn,
-                    requirementsAr,
-                    prize: isAr ? (prizeAr || prizeEn) : (prizeEn || prizeAr),
-                    prizeEn,
-                    prizeAr,
-                    // الفرصة المرفوضة تعود للمراجعة بعد تصحيحها، وغيرها تحتفظ بحالتها
-                    // (فرصة بلا حالة مخزنة لم تُعتمد بعد، فلا يجوز ترقيتها تلقائياً إلى "مباشر")
-                    status: isRejected ? 'pending' : (activeEditEvent?.status || 'pending'),
-                    ...(isRejected ? { rejectionReason: '', rejectionReasonAr: '' } : {}),
-                    applicants: applicantsCount,
-                    applicantsCount: applicantsCount,
-                    updatedAt: new Date().toISOString(),
-                }
-
-                // حفظ في قائمة الفرص المخزنة محلياً
-                const opps = readJSON(OPP_STORAGE_KEY, [])
-                const oppIndex = opps.findIndex(o => o.id === editId)
-                if (oppIndex >= 0) {
-                    opps[oppIndex] = updatedItem
-                } else {
-                    opps.unshift(updatedItem)
-                }
-                if (!writeJSON(OPP_STORAGE_KEY, opps)) throw new Error('Failed to persist OPP_STORAGE_KEY')
-
-                // تحديث قائمة الفعاليات المنشورة
-                const published = readJSON(PUBLISHED_KEY, [])
-                const pubIndex = published.findIndex(p => p.id === editId)
-                if (pubIndex >= 0) {
-                    published[pubIndex] = updatedItem
-                    if (!writeJSON(PUBLISHED_KEY, published)) throw new Error('Failed to persist PUBLISHED_KEY')
-                }
-
-                if (KNOWN_OPPORTUNITIES[editId]) {
-                    Object.assign(KNOWN_OPPORTUNITIES[editId], updatedItem)
-                }
-            } catch (e) {
-                console.error('Failed to update event:', e)
-                toast(isAr ? 'تعذر حفظ التعديلات، حاول مرة أخرى' : 'Could not save your changes, please try again', 'error')
-                setPublishing(false)
-                return
-            }
-
-            if (isRejected) {
-                toast(
-                    isAr
-                        ? 'تم حفظ التصحيحات وإعادة إرسال الفعالية للمراجعة، وحالتها الآن "معلق"'
-                        : 'Fixes saved and the event was resubmitted for review. Its status is now "Pending"',
-                    'success'
-                )
-                setTimeout(() => navigate('/org/opportunities', { state: { resubmittedId: editId } }), 1200)
-                return
-            }
-
+        if (isEditMode && !isDraft) {
             toast(
                 isAr
                     ? 'تم حفظ وتحديث بيانات الفعالية بنجاح'
@@ -921,29 +821,6 @@ export default function OrgCreateEvent() {
             setTimeout(() => navigate('/org/opportunities'), 1200)
             return
         }
-
-        // إنشاء فعالية جديدة لأول مرة
-        try {
-            const existing = readJSON(PUBLISHED_KEY, [])
-            const finalEvent = {
-                id: 'evt-' + Date.now(),
-                ...getPreparedPayload(),
-                status: 'pending',
-                createdAt: new Date().toISOString(),
-            }
-            existing.unshift(finalEvent)
-            if (!writeJSON(PUBLISHED_KEY, existing)) throw new Error('Failed to persist PUBLISHED_KEY')
-        } catch (e) {
-            console.error('Failed to append to published events:', e)
-            toast(isAr ? 'تعذر إرسال الفعالية، حاول مرة أخرى' : 'Could not submit the event, please try again', 'error')
-            setPublishing(false)
-            return
-        }
-
-        // الفعالية انتشرت فعلياً، فما عاد فيه مسودة غير مكتملة تستاهل تتعرض.
-        // لازم نلغي أي حفظ تلقائي مجدول كمان، وإلا ممكن يكتب المسودة من جديد بعد الحذف.
-        clearTimeout(draftSaveTimerRef.current)
-        removeKeys(DRAFT_KEY)
 
         toast(isAr ? 'تم إرسال الفعالية للمراجعة والاعتماد بنجاح' : 'Event submitted for approval', 'success')
         setTimeout(() => navigate('/org/opportunities'), 1400)
@@ -975,31 +852,7 @@ export default function OrgCreateEvent() {
                         </h1>
 
                         <div className="org-topbar__right">
-                            <div className="org-dropdown">
-                                <button className="icon-btn" id="org-notif-toggle" type="button" aria-label={isAr ? 'الإشعارات (3 غير مقروءة)' : 'Notifications (3 unread)'} aria-expanded="false">
-                                    <span className="material-symbols-outlined">notifications</span>
-                                    <span className="icon-btn__dot" />
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--notif" id="org-notif-panel" hidden role="menu" aria-label={isAr ? 'الإشعارات' : 'Notifications'}>
-                                    <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <span className="font-semibold text-xs text-on-surface">{isAr ? 'الإشعارات' : 'Notifications'}</span>
-                                        <span className="text-[11px] font-semibold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded-full">{isAr ? '3 جديدة' : '3 unread'}</span>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Link className="org-dropdown__item" to="/org/applicants">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "#FF4D2E" }}>
-                                                <span className="material-symbols-outlined text-[18px]">person_add</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">
-                                                    {isAr ? 'أحمد علي قدّم على تحدي الابتكار العالمي للذكاء الاصطناعي' : 'Ahmed Ali applied to Global AI Innovation Challenge'}
-                                                </span>
-                                                <span className="org-dropdown__meta">{isAr ? 'منذ ساعتين' : '2 hours ago'}</span>
-                                            </span>
-                                        </Link>
-                                    </div>
-                                </div>
-                            </div>
+                            <OrgNotifMenu ar={isAr} accent />
 
                             <LangToggleBtn />
 
@@ -1008,27 +861,7 @@ export default function OrgCreateEvent() {
                                 <span className="material-symbols-outlined icon-light">light_mode</span>
                             </button>
 
-                            <div className="org-dropdown">
-                                <button className="dash-profile" id="org-profile-toggle" type="button" aria-label={isAr ? 'قائمة المنظمة' : 'Organization menu'} aria-expanded="false">
-                                    <span className="dash-profile__avatar bg-[#FF4D2E] text-white">TG</span>
-                                    <span className="font-semibold text-xs">{isAr ? 'مختبرات تيك جينيوس' : 'TechGenius Labs'}</span>
-                                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant">expand_more</span>
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--profile" id="org-profile-panel" hidden role="menu" aria-label={isAr ? 'قائمة المنظمة' : 'Organization menu'}>
-                                    <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <p className="font-semibold text-xs text-on-surface">{isAr ? 'مختبرات تيك جينيوس' : 'TechGenius Labs'}</p>
-                                        <p className="text-[11px] text-on-surface-variant truncate">{isAr ? 'منظمة موثقة منذ 2024' : 'Verified organizer since 2024'}</p>
-                                    </div>
-                                    <Link className="org-dropdown__item" to="/org/profile">
-                                        <span className="material-symbols-outlined text-[18px]">apartment</span>
-                                        <span>{isAr ? 'ملف المنظمة' : 'Organization Profile'}</span>
-                                    </Link>
-                                    <Link className="org-dropdown__item" to="/org/settings">
-                                        <span className="material-symbols-outlined text-[18px]">settings</span>
-                                        <span>{isAr ? 'الإعدادات' : 'Settings'}</span>
-                                    </Link>
-                                </div>
-                            </div>
+                            <OrgProfileMenu ar={isAr} accent />
                         </div>
                     </div>
 
@@ -1056,12 +889,14 @@ export default function OrgCreateEvent() {
                                     isUpcoming ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/30' :
                                     isEnded ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30' :
                                     isRejected ? 'bg-red-500/15 text-red-600 dark:text-red-400 border border-red-500/30' :
+                                    isDraft ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/30' :
                                     'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
                                 }`}>
                                     {isLive ? (isAr ? 'مباشر' : 'Live') :
                                      isUpcoming ? (isAr ? 'قادم' : 'Upcoming') :
                                      isEnded ? (isAr ? 'منتهي' : 'Ended') :
                                      isRejected ? (isAr ? 'مرفوض' : 'Rejected') :
+                                     isDraft ? (isAr ? 'مسودة' : 'Draft') :
                                      (isAr ? 'معلق' : 'Pending')}
                                 </span>
                             )}
@@ -1078,7 +913,7 @@ export default function OrgCreateEvent() {
 
                         <p className="profile-page-desc">
                             {isEnded ? (
-                                isAr ? 'هذه الفعالية منتهية.' : 'This event has concluded.'
+                                policy?.reason || (isAr ? 'هذه الفعالية منتهية.' : 'This event has concluded.')
                             ) : isLiveWithApplicants ? (
                                 isAr
                                     ? `فعالية مباشرة تضم (${applicantsCount}) متقدم.`
@@ -1298,7 +1133,7 @@ export default function OrgCreateEvent() {
                                     <div className="form-group">
                                         <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-location">
-                                                {isAr ? 'الموقع أو رابط المنصة' : 'Location / Virtual URL'}
+                                                {isAr ? 'الموقع أو رابط المنصة' : 'Location / Virtual URL'} <span className="text-[#FF4D2E]">*</span>
                                             </label>
                                         </div>
                                         <input
@@ -1351,8 +1186,8 @@ export default function OrgCreateEvent() {
                                             <p className="field-hint">
                                                 <span className="material-symbols-outlined text-[14px] text-emerald-600 dark:text-emerald-400">info</span>
                                                 {isAr
-                                                    ? `لا يمكن أن تقل الكابستي عن عدد المتقدمين المسجلين حالياً (${applicantsCount}).`
-                                                    : `Capacity cannot be lower than the current registered applicants (${applicantsCount}).`}
+                                                    ? `لا يمكن أن تقل الكابستي عن عدد المشاركين المقبولين حالياً (${minCapacity}).`
+                                                    : `Capacity cannot be lower than the current accepted participants (${minCapacity}).`}
                                             </p>
                                         )}
                                     </div>
@@ -1464,7 +1299,8 @@ export default function OrgCreateEvent() {
                                         </div>
                                     </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    {/* موعد بدء التسجيل */}
+                                    {/* موعد بدء التسجيل (إجباري) → registration_start_date. With students registered
+                                        the API lets it move earlier only (edit_policy.no_delay_fields). */}
                                     <div className="form-group">
                                         <div className="flex items-center justify-between mb-1 min-h-[28px]">
                                             <label className="form-label mb-0" htmlFor="ev-registration-start">
@@ -1486,16 +1322,31 @@ export default function OrgCreateEvent() {
                                             type="date"
                                             disabled={isFieldLocked('registrationStartDate')}
                                             readOnly={isFieldLocked('registrationStartDate')}
-                                            max={dayBeforeIso(formData.registrationEndDate) || dayBeforeIso(formData.startDate)}
+                                            max={[
+                                                dayBeforeIso(formData.registrationEndDate) || dayBeforeIso(formData.startDate),
+                                                noDelayRegistrationStart ? activeEditEvent.registrationStartDate : '',
+                                            ].filter(Boolean).sort()[0] || undefined}
                                             value={formData.registrationStartDate}
                                             onChange={e => handleInputChange('registrationStartDate', e.target.value)}
                                         />
-                                        {!isFieldLocked('registrationStartDate') && (
+                                        {registrationAlreadyOpened && !isLive && (
                                             <p className="field-hint">
                                                 <span className="material-symbols-outlined text-[14px]">info</span>
                                                 {isAr
-                                                    ? 'إجباري — يحدد متى يفتح زر التسجيل رسمياً للطلاب قبل انطلاق الفعالية.'
-                                                    : 'Required — Specifies the official date when registrations open for participants.'}
+                                                    ? 'باب التسجيل مفتوح ويوجد مسجّلون، لذلك لا يمكن تغيير موعد بدئه.'
+                                                    : 'Registration is open and students have registered, so its opening date can no longer change.'}
+                                            </p>
+                                        )}
+                                        {!isFieldLocked('registrationStartDate') && (
+                                            <p className="field-hint">
+                                                <span className="material-symbols-outlined text-[14px]">info</span>
+                                                {noDelayRegistrationStart
+                                                    ? (isAr
+                                                        ? 'يوجد مسجّلون: يمكن تقديم موعد بدء التسجيل فقط، لا تأخيره.'
+                                                        : 'Students already registered: the opening date can only move earlier.')
+                                                    : (isAr
+                                                        ? 'إجباري — يحدد متى يفتح زر التسجيل رسمياً للطلاب قبل انطلاق الفعالية.'
+                                                        : 'Required — Specifies the official date when registrations open for participants.')}
                                             </p>
                                         )}
                                     </div>
@@ -1522,7 +1373,7 @@ export default function OrgCreateEvent() {
                                             type="date"
                                             disabled={isFieldLocked('registrationEndDate')}
                                             readOnly={isFieldLocked('registrationEndDate')}
-                                            min={formData.registrationStartDate || undefined}
+                                            min={[formData.registrationStartDate, originalDeadline].filter(Boolean).sort().pop() || undefined}
                                             max={dayBeforeIso(formData.startDate)}
                                             value={formData.registrationEndDate}
                                             onChange={e => handleInputChange('registrationEndDate', e.target.value)}
@@ -1530,9 +1381,13 @@ export default function OrgCreateEvent() {
                                         {!isFieldLocked('registrationEndDate') && (
                                             <p className="field-hint">
                                                 <span className="material-symbols-outlined text-[14px]">info</span>
-                                                {isAr
-                                                    ? 'اختياري — يجب أن يكون قبل تاريخ بدء الفعالية، وإن لم تُحدَّد يُقفل التسجيل تلقائياً مع بداية الفعالية.'
-                                                    : 'Optional — must be before the event start date; closes automatically at event start if left empty.'}
+                                                {originalDeadline
+                                                    ? (isAr
+                                                        ? `يوجد مسجّلون: يمكن تمديد موعد الإغلاق فقط، لا تقديمه عن ${originalDeadline}.`
+                                                        : `Students already registered: the deadline can only move later than ${originalDeadline}.`)
+                                                    : (isAr
+                                                        ? 'اختياري — يجب أن يكون قبل تاريخ بدء الفعالية، وإن لم تُحدَّد يُقفل التسجيل تلقائياً مع بداية الفعالية.'
+                                                        : 'Optional — must be before the event start date; closes automatically at event start if left empty.')}
                                             </p>
                                         )}
                                     </div>
@@ -1825,10 +1680,10 @@ export default function OrgCreateEvent() {
                                         <p className="upload-dropzone__label" id="ev-cover-label">
                                             {coverName ?? (isAr ? 'اسحب الصورة هنا أو اضغط للاختيار' : 'Drag and drop, or click to upload cover image')}
                                         </p>
-                                        <span className="upload-dropzone__hint">{isAr ? 'PNG أو JPG أو JPEG (بحد أقصى 5 ميجابايت)' : 'PNG, JPG or JPEG (max. 5MB)'}</span>
+                                        <span className="upload-dropzone__hint">{isAr ? 'PNG أو JPG أو WEBP (بحد أقصى 5 ميجابايت)' : 'PNG, JPG or WEBP (max. 5MB)'}</span>
                                     </label>
                                     <input
-                                        accept="image/*"
+                                        accept="image/png,image/jpeg,image/webp"
                                         className="sr-only"
                                         id="ev-cover"
                                         name="cover"
@@ -1837,7 +1692,20 @@ export default function OrgCreateEvent() {
                                         onChange={e => {
                                             if (isEnded) return
                                             const file = e.target.files?.[0]
+                                            // ملف غير مقبول: نرفضه ونبقي الصورة السابقة كما هي
+                                            if (file && (!COVER_TYPES.includes(file.type) || file.size > COVER_MAX_BYTES)) {
+                                                e.target.value = ''
+                                                toast(
+                                                    !COVER_TYPES.includes(file.type)
+                                                        ? (isAr ? 'الصيغ المسموحة لصورة الغلاف: PNG أو JPG أو WEBP' : 'Cover image must be PNG, JPG or WEBP')
+                                                        : (isAr ? 'حجم صورة الغلاف يجب ألا يتجاوز 5 ميجابايت' : 'Cover image must be 5MB or smaller'),
+                                                    'error'
+                                                )
+                                                return
+                                            }
+                                            if (!file) return
                                             const name = file?.name ?? null
+                                            coverFileRef.current = file || null
                                             setCoverName(name)
                                             if (name) {
                                                 handleInputChange('coverName', name)
@@ -2075,14 +1943,18 @@ export default function OrgCreateEvent() {
                                         </button>
                                     )}
 
-                                    {!isEditMode && !isEnded && (
+                                    {(!isEditMode || isDraft) && !isEnded && (
                                         <button
                                             className="btn-secondary px-5 py-2.5 rounded-xl border border-outline-variant/60 font-semibold text-sm hover:bg-surface-container"
                                             id="wizard-draft"
                                             type="button"
+                                            disabled={publishing}
                                             onClick={() => {
-                                                saveDraft()
-                                                toast(isAr ? 'تم حفظ المسودة بنجاح' : 'Draft saved on this device', 'success')
+                                                if (!formData.title.trim() || !formData.description.trim()) {
+                                                    toast(isAr ? 'المسودة تحتاج عنواناً ووصفاً على الأقل' : 'A draft needs at least a title and a description', 'error')
+                                                    return
+                                                }
+                                                handlePublish('draft')
                                             }}
                                         >
                                             {isAr ? 'حفظ كمسودة' : 'Save Draft'}
@@ -2117,15 +1989,15 @@ export default function OrgCreateEvent() {
                                                 id="wizard-publish"
                                                 type="button"
                                                 disabled={publishing}
-                                                onClick={handlePublish}
+                                                onClick={() => handlePublish('submit')}
                                             >
                                                 {publishing
                                                     ? (isAr ? 'جارِ الحفظ...' : 'Saving...')
                                                     : (isRejected
                                                         ? (isAr ? 'حفظ وإعادة الإرسال للمراجعة' : 'Save & Resubmit for Review')
-                                                        : isEditMode
+                                                        : isEditMode && !isDraft
                                                         ? (isAr ? 'حفظ وتحديث الفعالية' : 'Save & Update Event')
-                                                        : (isAr ? 'إرسال للاعتماد' : 'Publish Event'))}
+                                                        : (isAr ? 'إرسال للاعتماد' : 'Submit for Review'))}
                                             </button>
                                         )
                                     )}

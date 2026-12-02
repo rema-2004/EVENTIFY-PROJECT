@@ -1,0 +1,3 @@
+$kind: collection
+description: Team workflows on competitions ({{competition_slug}}). Uses dynamic {{team_id}}, {{join_request_id}}, and {{student2_id}} so leadership transfer and join approvals never fail due to hardcoded IDs.
+order: 4000

@@ -1,0 +1,7 @@
+$kind: http-request
+description: Remove current student cover image.
+url: "{{base_url}}/profile/cover"
+method: DELETE
+headers:
+  Accept: application/json
+order: 8000

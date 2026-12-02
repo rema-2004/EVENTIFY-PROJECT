@@ -1,0 +1,22 @@
+$kind: http-request
+description: Create a draft event. Saves {{draft_event_slug}}.
+url: "{{base_url}}/org/events"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Temporary Draft Workshop",
+      "type": "workshop",
+      "description": "Testing draft creation before editing and deleting.",
+      "action": "draft"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.slug) { pm.environment.set('draft_event_slug', json.data.slug); }
+    language: text/javascript
+order: 2000

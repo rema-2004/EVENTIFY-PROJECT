@@ -1,0 +1,7 @@
+$kind: http-request
+description: Delete an unpublished/draft event.
+url: "{{base_url}}/org/events/{{draft_event_slug}}"
+method: DELETE
+headers:
+  Accept: application/json
+order: 5000

@@ -1,7 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import AuthLayout from '../../layouts/AuthLayout'
+import { authService } from '../../services/authService'
+import { orgAuthService } from '../../services/organization/orgAuthService.js'
+import { ApiError } from '../../services/http'
+import { errorText } from '../../utils/errorText'
 
 function getPasswordStrength(value) {
     if (value.length < 8) return 'weak'
@@ -51,13 +55,22 @@ function PasswordField({ id, label, value, onChange, onBlur, error, show, onTogg
                     <span className="material-symbols-outlined text-[20px]">{show ? 'visibility' : 'visibility_off'}</span>
                 </button>
             </div>
-            {error && <p id={`${id}-error`} className="text-sm text-error" role="alert">{error}</p>}
+            {error && <p id={`${id}-error`} className="text-sm text-error" role="alert">{errorText(t, error)}</p>}
         </div>
     )
 }
 
 export default function ResetPassword() {
     const { t } = useTranslation()
+    // The emailed link is /auth/reset-password?token=…&email=… for students
+    // and /auth/org/reset-password?… for organizations.
+    const [searchParams] = useSearchParams()
+    const { pathname } = useLocation()
+    const token = searchParams.get('token') || ''
+    const email = searchParams.get('email') || ''
+    const isOrg = pathname.startsWith('/auth/org/')
+    const linkIsValid = Boolean(token && email)
+    const [formError, setFormError] = useState('')
     const [password, setPassword] = useState('')
     const [confirm, setConfirm] = useState('')
     const [showPassword, setShowPassword] = useState(false)
@@ -69,28 +82,48 @@ export default function ResetPassword() {
     const strength = getPasswordStrength(password)
 
     function validatePassword(value) {
-        if (!value) return t('auth.common.required')
-        if (value.length < 8) return t('auth.signup.passwordTooShort')
+        if (!value) return 'auth.common.required'
+        if (value.length < 8) return 'auth.signup.passwordTooShort'
         return ''
     }
 
     function validateConfirm(value, current = password) {
-        if (!value) return t('auth.common.required')
-        if (value !== current) return t('auth.signup.passwordMismatch')
+        if (!value) return 'auth.common.required'
+        if (value !== current) return 'auth.signup.passwordMismatch'
         return ''
     }
 
-    function handleSubmit(e) {
+    async function handleSubmit(e) {
         e.preventDefault()
+        if (submitting) return
+        setFormError('')
+        if (!linkIsValid) {
+            setFormError(t('auth.resetPassword.invalidLink'))
+            return
+        }
         const next = { password: validatePassword(password), confirm: validateConfirm(confirm) }
         setErrors(next)
         if (next.password || next.confirm) return
 
         setSubmitting(true)
-        window.setTimeout(() => {
-            setSubmitting(false)
+        try {
+            const service = isOrg ? orgAuthService : authService
+            await service.resetPassword({ email, token, password, password_confirmation: confirm })
             setDone(true)
-        }, 800)
+        } catch (error) {
+            if (error instanceof ApiError && error.errors?.password) {
+                setErrors((p) => ({ ...p, password: error.errors.password[0] }))
+            } else if (error instanceof ApiError && (error.errors?.token || error.errors?.email || error.status === 400 || error.status === 404)) {
+                // Wrong / expired / already-used token
+                setFormError(t('auth.resetPassword.invalidLink'))
+            } else if (error instanceof ApiError) {
+                setFormError(error.message)
+            } else {
+                setFormError(t('auth.common.serverUnreachable'))
+            }
+        } finally {
+            setSubmitting(false)
+        }
     }
 
     return (
@@ -140,6 +173,12 @@ export default function ResetPassword() {
                             onToggle={() => setShowConfirm((s) => !s)}
                             t={t}
                         />
+                        {(formError || !linkIsValid) && (
+                            <p className="text-sm text-error fade-in" role="alert">
+                                {formError || t('auth.resetPassword.invalidLink')}{' '}
+                                <Link className="text-primary font-semibold hover:underline" to="/auth/forgot-password">{t('auth.resetPassword.requestNew')}</Link>
+                            </p>
+                        )}
                         <button
                             className="w-full h-12 bg-primary text-on-primary rounded-full font-label-lg text-label-lg btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                             type="submit"

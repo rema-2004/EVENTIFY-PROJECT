@@ -1,0 +1,20 @@
+$kind: http-request
+description: Add a course to student profile. Saves {{course_id}}.
+url: "{{base_url}}/my/courses"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Laravel Basics",
+      "provider": "Udemy"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('course_id', json.data.id); }
+    language: text/javascript
+order: 1000

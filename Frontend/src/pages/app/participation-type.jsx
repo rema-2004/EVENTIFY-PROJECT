@@ -4,7 +4,9 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { readSessionJSON } from '../../utils/storage'
+import { eventService } from '../../services/user/eventService.js'
+import { teamService } from '../../services/user/teamService.js'
+import { readSelected, rememberSelected, opportunityUrl, toastApiError } from './studentApi.js'
 
 export default function ParticipationType() {
     const { language } = useLanguage()
@@ -17,12 +19,25 @@ export default function ParticipationType() {
     const [simulatedType, setSimulatedType] = useState(null)
 
     // Current competition: always prefers navigated state, then stored, then fallback
-    const comp = compFromState || readSessionJSON('eventify_selected_competition', null) || {
-        id: 'global-ai-innovation-challenge',
-        title: ar ? 'تحدي الابتكار العالمي بالذكاء الاصطناعي' : 'Global AI Innovation Challenge',
+    const comp = compFromState || readSelected() || {
+        id: null,
+        slug: null,
+        title: '',
         cat: 'competition',
         participationType: 'team',
     }
+    const [submitting, setSubmitting] = useState(false)
+    const [recruitingTeams, setRecruitingTeams] = useState(null)
+
+    // How many teams of this competition are recruiting right now (for the "Looking for a Team" card).
+    useEffect(() => {
+        if (!comp?.slug || comp.participationType === 'solo') return undefined
+        let alive = true
+        teamService.listForEvent(comp.slug)
+            .then((res) => { if (alive) setRecruitingTeams(res.meta?.total ?? (res.data || []).length) })
+            .catch(() => {})
+        return () => { alive = false }
+    }, [comp?.slug, comp?.participationType])
 
     // Reset simulatedType whenever comp changes
     useEffect(() => {
@@ -86,9 +101,9 @@ export default function ParticipationType() {
                     <div className="flex items-center justify-between text-[11px] font-mono z-10">
                         <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-600 dark:text-amber-300 font-bold flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                            1x Competitor
+                            {ar ? 'متسابق واحد' : '1x Competitor'}
                         </span>
-                        <span className="text-on-surface-variant text-[10px]">100% Focus</span>
+                        <span className="text-on-surface-variant text-[10px]">{ar ? 'تركيز كامل' : '100% Focus'}</span>
                     </div>
                     <div className="relative flex items-center justify-center my-auto z-10">
                         <div className="w-18 h-18 rounded-full border-2 border-dashed border-amber-500/30 flex items-center justify-center animate-[spin_20s_linear_infinite]">
@@ -98,10 +113,10 @@ export default function ParticipationType() {
                             <span className="material-symbols-outlined text-2xl" style={{ fontVariationSettings: '"FILL" 1' }}>person</span>
                         </div>
                         <div className="absolute -left-1 bottom-0 px-2 py-0.5 rounded-md bg-surface/90 border border-outline-variant text-[10px] font-bold text-on-surface shadow-sm">
-                            ⚡ Agility
+                            {ar ? '⚡ مرونة' : '⚡ Agility'}
                         </div>
                         <div className="absolute -right-1 top-0 px-2 py-0.5 rounded-md bg-surface/90 border border-outline-variant text-[10px] font-bold text-on-surface shadow-sm">
-                            🎯 Self-Reliant
+                            {ar ? '🎯 اعتماد على النفس' : '🎯 Self-Reliant'}
                         </div>
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-medium pt-1 border-t border-amber-500/15 z-10">
@@ -130,9 +145,9 @@ export default function ParticipationType() {
                     <div className="flex items-center justify-between text-[11px] font-mono z-10">
                         <span className="px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-600 dark:text-blue-300 font-bold flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping" />
-                            Live Recruiting
+                            {ar ? 'استقطاب مباشر' : 'Live Recruiting'}
                         </span>
-                        <span className="text-on-surface-variant text-[10px]">Radar Active</span>
+                        <span className="text-on-surface-variant text-[10px]">{ar ? 'بحث نشط' : 'Radar Active'}</span>
                     </div>
                     <div className="relative flex items-center justify-center gap-3 my-auto z-10">
                         <div className="w-9 h-9 rounded-xl bg-blue-600/80 text-white flex items-center justify-center font-bold text-xs shadow-md shadow-blue-500/20">
@@ -147,11 +162,11 @@ export default function ParticipationType() {
                         <div className="w-4 h-0.5 bg-blue-500/40" />
                         <div className="w-11 h-11 rounded-xl border-2 border-dashed border-blue-500 bg-blue-500/20 text-blue-600 dark:text-blue-400 flex flex-col items-center justify-center animate-[pulse_2s_infinite] shadow-lg shadow-blue-500/30">
                             <span className="material-symbols-outlined text-[18px]">person_add</span>
-                            <span className="text-[8px] font-black uppercase tracking-tighter">YOU?</span>
+                            <span className="text-[8px] font-black uppercase tracking-tighter">{ar ? 'أنت؟' : 'YOU?'}</span>
                         </div>
                     </div>
                     <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-medium pt-1 border-t border-blue-500/15 z-10">
-                        <span>{ar ? '3 فرق تستقطب حالياً' : '3 teams actively hiring'}</span>
+                        <span>{ar ? `${recruitingTeams ?? 0} فرق تستقطب حالياً` : `${recruitingTeams ?? 0} teams actively hiring`}</span>
                         <span className="text-blue-600 dark:text-blue-400 font-bold">{ar ? 'تطابق بالمهارات' : 'Skill-Matched'}</span>
                     </div>
                 </div>
@@ -176,9 +191,9 @@ export default function ParticipationType() {
                     <div className="flex items-center justify-between text-[11px] font-mono z-10">
                         <span className="px-2 py-0.5 rounded-full bg-[#FF4D2E]/20 text-[#FF4D2E] font-bold flex items-center gap-1">
                             <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D2E] animate-ping" />
-                            Squad Leader
+                            {ar ? 'قائد الفريق' : 'Squad Leader'}
                         </span>
-                        <span className="text-on-surface-variant text-[10px]">Roster Control</span>
+                        <span className="text-on-surface-variant text-[10px]">{ar ? 'إدارة التشكيلة' : 'Roster Control'}</span>
                     </div>
                     <div className="relative flex items-center justify-center my-auto z-10">
                         <div className="w-24 h-16 rounded-2xl border border-[#FF4D2E]/30 bg-surface/50 flex items-center justify-around px-2 relative">
@@ -229,7 +244,8 @@ export default function ParticipationType() {
                 </Link>
                 <Link
                     className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
-                    to="/app/opportunity"
+                    to={opportunityUrl(comp.slug)}
+                    state={{ competition: comp }}
                     aria-label="Close"
                 >
                     <span className="material-symbols-outlined text-on-surface-variant">close</span>
@@ -408,10 +424,28 @@ export default function ParticipationType() {
                                 type="button"
                                 className="w-full sm:w-72 py-4 px-8 rounded-full font-bold text-base shadow-xl shadow-[#FF4D2E]/25 hover:shadow-2xl hover:shadow-[#FF4D2E]/40 active:scale-95 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none text-white"
                                 style={{ backgroundColor: '#FF4D2E' }}
-                                disabled={!selected}
-                                onClick={() => selectedOpt && navigate(selectedOpt.to, { state: { competition: comp, type: selected } })}
+                                disabled={!selected || submitting || !comp.slug}
+                                onClick={async () => {
+                                    if (!selectedOpt || !comp.slug) return
+                                    rememberSelected(comp)
+                                    if (selected !== 'solo') {
+                                        const to = selected === 'team' ? `/app/teams?event=${encodeURIComponent(comp.slug)}` : selectedOpt.to
+                                        navigate(to, { state: { competition: comp, type: selected } })
+                                        return
+                                    }
+                                    // Solo entry = an individual registration for the competition.
+                                    setSubmitting(true)
+                                    try {
+                                        const res = await eventService.register(comp.slug)
+                                        navigate(selectedOpt.to, { state: { competition: comp, type: 'solo', registration: res.data } })
+                                    } catch (err) {
+                                        toastApiError(err, ar)
+                                    } finally {
+                                        setSubmitting(false)
+                                    }
+                                }}
                             >
-                                {ar ? 'متابعة الخطوة التالية' : 'Continue to Next Step'}
+                                {submitting ? (ar ? 'جارٍ التسجيل...' : 'Registering...') : (ar ? 'متابعة الخطوة التالية' : 'Continue to Next Step')}
                             </button>
                             <p className="mt-3 text-xs text-on-surface-variant text-center">
                                 {ar ? 'يمكنك دائماً تعديل أو إدارة فريقك لاحقاً من ملفك الشخصي.' : 'You can always update team details from your dashboard later.'}

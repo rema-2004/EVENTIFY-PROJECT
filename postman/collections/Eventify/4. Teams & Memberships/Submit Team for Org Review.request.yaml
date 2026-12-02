@@ -1,0 +1,7 @@
+$kind: http-request
+description: Team leader locks and submits the team to the organization for review (if leadership was transferred to Student 2, switch auth to {{token2}}).
+url: "{{base_url}}/teams/{{team_id}}/submit"
+method: POST
+headers:
+  Accept: application/json
+order: 9000

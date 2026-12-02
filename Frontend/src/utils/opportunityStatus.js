@@ -1,11 +1,12 @@
+import { ammanDateIso } from './dateTime'
+
 // بعد اعتماد الفرصة تُحدد حالتها من تواريخها: قادم قبل البدء، مباشر أثناءها، منتهي بعد الانتهاء.
 // الحالات غير المعتمدة (معلق / مرفوض / مسودة) تبقى كما هي.
 const APPROVED_STATUSES = new Set(['live', 'Active', 'upcoming', 'ended'])
 
+// اليوم بتوقيت الأردن
 function todayIso() {
-    const d = new Date()
-    const pad = n => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    return ammanDateIso()
 }
 
 export function resolveOpportunityStatus(opp, today = todayIso()) {

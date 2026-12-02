@@ -1,119 +1,93 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { loadSavedIds, persistSavedIds } from './savedItems.js'
+import { eventService } from '../../services/user/eventService.js'
+import { eventToCard, typeMeta, fetchAllPages, forgetSaved, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
 
-const INITIAL_ITEMS = [
-    {
-        id: 1,
-        slug: 'cyber-sentinel-ctf',
-        categoryKey: 'competition',
-        participationType: 'solo',
-        img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBv-V-8GjFWlxuhqQq9nPPBCQKNIYRDy0-x7U8GZDqCxf3lpcSiGNgXTpm9Dp9vtBNtYRJM9-o_XfAV_yWpqjCDBHhA3Xin8gTKbYsCIpYqce02UMEzafn25IYfHI6hd-IasfwMRqIx3qADrfqnj7m-D_PHpWiW6GRyb70Zw9C6yT7Xu6xsRz80sxxnJdXORtOzWdcpjojOlvDh2cdJULC_KUcENGeijXkCPjAA02-axN9qR_MrffMvhq-xjwZhj4cy_sT0Lsf7llBS',
-        catColor: 'bg-secondary',
-        cat: { en: 'CTF CHALLENGE', ar: 'تحدي أمني فردي' },
-        title: { en: 'Cyber Sentinel Solo CTF', ar: 'مسابقة Cyber Sentinel CTF الفردية' },
-        sub: { en: 'Solo Participation Only · Cybersecurity CTF', ar: 'مشاركة فردية فقط · اختبار أمني فردي' },
-        tags: [
-            { label: { en: 'Competition', ar: 'مسابقة' }, cls: 'bg-surface-container text-on-surface' },
-            { label: { en: 'Solo Only', ar: 'فردي فقط' }, cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold' },
-            { label: { en: '88%', ar: '88%' }, cls: 'bg-secondary/10 text-secondary font-mono' },
-        ],
-    },
-    {
-        id: 2,
-        slug: 'global-ai-innovation-challenge',
-        categoryKey: 'competition',
-        participationType: 'team',
-        img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB9CEnFNI0sa64wtdt1xcbuCO2ctuePljYf3b0mGoAfsaVbTQZl6EUEKGeq_A-lCje6-84UGOy-xM_EX1fj34sF-YWMO-_0SG4_iedT1vjYrRw5UpEFxOlngZ_cDhCxJRFxyyChSuzfbQzaifbDrY-ySQm0SZNqdXFNpNdzVSiaboP2NAJ4pYTV-P32G1lYqug8kLksnCytiGNYKiUHGIacjDYyZIZ5HHucNTeyCLWQmzn3HRdmrm8n18EIgGN0AobDjfqjTG3DQkjK',
-        catColor: 'bg-secondary',
-        cat: { en: 'HACKATHON', ar: 'هاكاثون جماعي' },
-        title: { en: 'Global AI Innovation Challenge', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي' },
-        sub: { en: 'By TechGenius Labs · Remote · Teams Only', ar: 'بواسطة TechGenius Labs · عن بُعد · فرق فقط' },
-        tags: [
-            { label: { en: 'Competition', ar: 'مسابقة' }, cls: 'bg-surface-container text-on-surface' },
-            { label: { en: 'Team Only', ar: 'جماعي فقط' }, cls: 'bg-[#FF4D2E]/10 text-[#FF4D2E] font-bold' },
-            { label: { en: '98%', ar: '98%' }, cls: 'bg-secondary/10 text-secondary font-mono' },
-        ],
-    },
-    {
-        id: 3,
-        slug: 'deep-learning-mastery',
-        categoryKey: 'workshop',
-        participationType: 'both',
-        img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcUXLF60F3KbDnIVZepTTte_yzkhe3rkuMtXTXTMQzA1gyVuzXN1NQ0DXC7XHQBDIHEA2TXLK8EoSvioCS5PoWNoZKnVI7YeLCAxqcRtKE-cfSsrD6X3yBiiGI_J0DdnCu4vgHVOf7tn5UW93gDceqUiZ4hVu5ZCvSuDbEd3Dm8uTINHyELfvrJM4AvcW6lRAm2zAmGTlp9N7rNMUMizYToAN1_rTfY1KtEjsmeIx--zlkOzEz07DRgirbjC8bnSBfxNFTTtVBYuqf',
+const CATEGORY_TAGS = {
+    competition: { label: { en: 'Competition', ar: 'مسابقة' } },
+    workshop: { label: { en: 'Workshop', ar: 'ورشة عمل' } },
+    course: { label: { en: 'Course', ar: 'دورة' } },
+    event: { label: { en: 'Event', ar: 'فعالية' } },
+}
+const PARTICIPATION_TAGS = {
+    solo: { label: { en: 'Solo Only', ar: 'فردي فقط' }, cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold' },
+    team: { label: { en: 'Team Only', ar: 'جماعي فقط' }, cls: 'bg-[#FF4D2E]/10 text-[#FF4D2E] font-bold' },
+    both: { label: { en: 'Solo & Team', ar: 'متاح للإثنين معاً' }, cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold' },
+}
+
+// SavedOpportunityResource -> the card shape this page renders.
+function savedToItem(saved) {
+    const ev = saved.event || {}
+    const meta = typeMeta(ev.type)
+    const cardEn = eventToCard(ev, false)
+    const cardAr = eventToCard(ev, true)
+    const tags = [{ ...(CATEGORY_TAGS[ev.type] || CATEGORY_TAGS.event), cls: 'bg-surface-container text-on-surface' }]
+    if (ev.type === 'competition') tags.push(PARTICIPATION_TAGS[cardEn.participationType] || PARTICIPATION_TAGS.both)
+    return {
+        id: saved.id,
+        slug: ev.slug,
+        categoryKey: ev.type,
+        participationType: cardEn.participationType,
+        img: ev.cover_image || null,
+        icon: meta.icon,
+        iconColor: meta.iconColor,
+        bgClass: meta.bgClass,
         catColor: '#FF4D2E',
-        cat: { en: 'WORKSHOP', ar: 'ورشة عمل' },
-        title: { en: 'Deep Learning Mastery', ar: 'إتقان التعلم العميق' },
-        sub: { en: 'University of Technology · Hybrid', ar: 'جامعة التكنولوجيا · هجين' },
-        tags: [
-            { label: { en: 'Workshop', ar: 'ورشة عمل' }, cls: 'bg-surface-container text-on-surface' },
-            { label: { en: 'Hands-on', ar: 'تطبيقي' }, cls: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 font-bold' },
-        ],
-    },
-    {
-        id: 4,
-        slug: 'product-strategy-course',
-        categoryKey: 'course',
-        participationType: 'solo',
-        img: null,
-        catColor: 'bg-primary',
-        cat: { en: 'COURSE', ar: 'دورة تدريبية' },
-        title: { en: 'Product Strategy Course', ar: 'دورة استراتيجية المنتج' },
-        sub: { en: '6-Week Certificate Program', ar: 'برنامج شهادة 6 أسابيع' },
-        tags: [
-            { label: { en: 'Course', ar: 'دورة' }, cls: 'bg-surface-container text-on-surface' },
-            { label: { en: 'Certified', ar: 'معتمدة' }, cls: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 font-bold' },
-        ],
-    },
-]
+        cat: { en: cardEn.type, ar: cardAr.type },
+        title: { en: ev.title || '', ar: ev.title || '' },
+        sub: { en: cardEn.sub, ar: cardAr.sub },
+        tags,
+        cardEn,
+        cardAr,
+    }
+}
 
 export default function Saved() {
     const navigate = useNavigate()
     const { language } = useLanguage()
     const ar = language === 'ar'
 
-    const [items, setItems] = useState(() => {
-        const savedIds = loadSavedIds()
-        return INITIAL_ITEMS.filter((item) => savedIds.has(item.slug))
-    })
+    const [items, setItems] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
     const [toast, setToast] = useState(null)
 
+    // GET /my/saved-opportunities
+    useEffect(() => {
+        let alive = true
+        fetchAllPages(eventService.savedOpportunities)
+            .then(({ items: rows }) => { if (alive) setItems(rows.filter((r) => r.event).map(savedToItem)) })
+            .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, false)) })
+            .finally(() => { if (alive) setLoading(false) })
+        return () => { alive = false }
+    }, [])
+
     const openItem = (item) => {
-        const compData = {
-            id: item.slug || `saved-${item.id}`,
-            title: ar ? item.title.ar : item.title.en,
-            type: ar ? item.cat.ar : item.cat.en,
-            sub: ar ? item.sub.ar : item.sub.en,
-            cat: item.categoryKey || 'competition',
-            participationType: item.participationType || 'solo',
-            img: item.img || null,
-            match: 95,
-        }
-        try {
-            sessionStorage.setItem('eventify_selected_competition', JSON.stringify(compData))
-        } catch {}
-        navigate('/app/opportunity', { state: { competition: compData } })
+        const compData = ar ? item.cardAr : item.cardEn
+        rememberSelected(compData)
+        navigate(opportunityUrl(item.slug), { state: { competition: compData } })
     }
 
-    const showToast = (msg) => {
-        setToast(msg)
+    const showToast = (msg, tone = 'success') => {
+        setToast({ msg, tone })
         setTimeout(() => setToast(null), 2800)
     }
 
-    const removeItem = (id) => {
-        setItems((prev) => {
-            const target = prev.find((item) => item.id === id)
-            if (target) {
-                const savedIds = loadSavedIds()
-                savedIds.delete(target.slug)
-                persistSavedIds(savedIds)
-            }
-            return prev.filter((item) => item.id !== id)
-        })
-        showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
+    // DELETE /events/{slug}/save
+    const removeItem = async (id) => {
+        const target = items.find((item) => item.id === id)
+        if (!target) return
+        try {
+            await eventService.unsave(target.slug)
+            forgetSaved(target.slug)
+            setItems((prev) => prev.filter((item) => item.id !== id))
+            showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
+        }
     }
 
     return (
@@ -121,9 +95,9 @@ export default function Saved() {
             <AppPageHead title={ar ? 'المحفوظات | EVENTIFY' : 'Saved | EVENTIFY'} />
 
             {toast && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-5 py-3 rounded-full shadow-xl font-label-md text-white fade-in-up bg-[#1e7a4f]">
-                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: '"FILL" 1' }}>check_circle</span>
-                    {toast}
+                <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-5 py-3 rounded-full shadow-xl font-label-md text-white fade-in-up ${toast.tone === 'error' ? 'bg-red-600' : 'bg-[#1e7a4f]'}`}>
+                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: '"FILL" 1' }}>{toast.tone === 'error' ? 'cancel' : 'check_circle'}</span>
+                    {toast.msg}
                 </div>
             )}
 
@@ -171,7 +145,16 @@ export default function Saved() {
                     </div>
 
                     {/* Cards or Empty state */}
-                    {items.length === 0 ? (
+                    {loading ? (
+                        <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
+                            <span className="material-symbols-outlined text-6xl text-outline animate-spin">progress_activity</span>
+                        </div>
+                    ) : loadError ? (
+                        <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
+                            <span className="material-symbols-outlined text-6xl text-error">cloud_off</span>
+                            <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{loadError}</p>
+                        </div>
+                    ) : items.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
                             <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
                             <h3 className="font-title-lg text-title-lg">
@@ -199,11 +182,17 @@ export default function Saved() {
                                     style={{ '--stagger-idx': idx }}
                                 >
                                     <div className="h-56 relative overflow-hidden">
-                                        <img
-                                            className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                            src={item.img}
-                                            alt={ar ? item.title.ar : item.title.en}
-                                        />
+                                        {item.img ? (
+                                            <img
+                                                className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                                src={item.img}
+                                                alt={ar ? item.title.ar : item.title.en}
+                                            />
+                                        ) : (
+                                            <div className={`w-full h-full ${item.bgClass} flex items-center justify-center`}>
+                                                <span className={`material-symbols-outlined ${item.iconColor} text-6xl transition-transform duration-300 group-hover:scale-110`}>{item.icon}</span>
+                                            </div>
+                                        )}
                                         <div
                                             className={`absolute top-3 ${ar ? 'right-3' : 'left-3'} rounded-full text-white px-3 py-1 font-label-sm text-label-sm uppercase ${item.catColor.startsWith('#') ? '' : item.catColor}`}
                                             style={item.catColor.startsWith('#') ? { backgroundColor: item.catColor } : {}}

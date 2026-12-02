@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import LangToggleBtn from '../org/LangToggleBtn'
-import { clearSession } from '../../services/api.js'
+import { useAuth } from '../../hooks/useAuth'
 
 // Notifications shown in the bell dropdown (static until there's a notifications API).
 const NOTIFICATIONS = [
     { to: '/admin/verify-organizations', icon: 'verified', text: 'DesignHub Amman is awaiting verification', time: '1 hour ago' },
-    { to: '/admin/reports', icon: 'flag', text: 'New report filed on "Cloud Native Bootcamp"', time: '3 hours ago' },
     { to: '/admin/audit-log', icon: 'gpp_maybe', text: 'Sensitive operation: account suspended by Sara Al-Khatib', time: 'Yesterday' },
 ]
 
 // Global admin header: page title (left) + notifications, language, theme
 // and profile menu (right).
 export default function AdminTopbar({ title }) {
+    // Signed-in admin from /me (AuthContext).
+    const { account, logout } = useAuth()
+    const navigate = useNavigate()
+    const adminName = account?.name || 'Platform Admin'
+    const adminInitials = adminName.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
+    const signOut = (e) => {
+        e.preventDefault()
+        logout()
+        navigate('/auth/login', { replace: true })
+    }
     // Which dropdown is open: 'notif', 'profile' or null.
     const [openMenu, setOpenMenu] = useState(null)
     const rightRef = useRef(null)
@@ -126,9 +135,9 @@ export default function AdminTopbar({ title }) {
                         onClick={() => toggle('profile')}
                         style={{ cursor: "pointer" }}
                     >
-                        <span className="dash-profile__avatar">PA</span>
+                        <span className="dash-profile__avatar">{adminInitials}</span>
                         <span style={{ fontSize: 13, fontWeight: 600 }}>
-                            Platform Admin
+                            {adminName}
                         </span>
                         <span
                             className="material-symbols-outlined"
@@ -146,16 +155,16 @@ export default function AdminTopbar({ title }) {
                     >
                         <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
                             <p className="font-semibold text-xs text-on-surface">
-                                Platform Admin
+                                {adminName}
                             </p>
                             <p className="text-[11px] text-on-surface-variant truncate">
-                                Full access
+                                {account?.email || 'Full access'}
                             </p>
                         </div>
                         <Link
                             className="org-dropdown__item text-error hover:bg-error/10"
                             to="/auth/login"
-                            onClick={clearSession}
+                            onClick={signOut}
                         >
                             <span
                                 className="material-symbols-outlined text-[18px] text-error"

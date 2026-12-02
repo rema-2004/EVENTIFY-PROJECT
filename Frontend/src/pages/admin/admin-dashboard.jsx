@@ -15,7 +15,7 @@ export default function AdminDashboard() {
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
-                <main className="flex-1 w-full px-4 md:px-10 py-6 pb-24 lg:pb-10">
+                <main className="flex-1 w-full px-4 md:px-10 py-6 pb-24 lg:pb-10 admin-dash-glass">
                     <AdminTopbar title="Overview" />
                     {/* Page content: description + page-specific actions (unchanged data/behavior) */}
                     <div
@@ -55,7 +55,7 @@ export default function AdminDashboard() {
                             </button>
                         </div>
                     </div>
-                    <div className="state-error" id="dash-error" hidden="">
+                    <div className="state-error" id="dash-error" hidden>
                         <span
                             className="material-symbols-outlined"
                             style={{ fontSize: 32, color: "#B3261E" }}
@@ -146,7 +146,7 @@ export default function AdminDashboard() {
                         </article>
                     </section>
                     </div>
-                    <div data-tab-panel="analytics" hidden="">
+                    <div data-tab-panel="analytics" hidden>
                     {/* 3. CORE ANALYTICS */}
                     <section className="dash-section">
                         <div className="chart-grid chart-grid--split">
@@ -262,22 +262,6 @@ export default function AdminDashboard() {
                         </div>
                     </section>
                     </div>
-                    <dialog
-                        className="confirm-dialog"
-                        id="confirm-dialog"
-                        aria-labelledby="confirm-title"
-                    >
-                        <h3 id="confirm-title">Are you sure?</h3>
-                        <p />
-                        <div className="confirm-dialog__actions">
-                            <button className="btn-secondary" type="button" data-cancel="">
-                                Cancel
-                            </button>
-                            <button className="btn-primary" type="button" data-confirm="">
-                                Confirm
-                            </button>
-                        </div>
-                    </dialog>
                 </main>
             </div>
         </>

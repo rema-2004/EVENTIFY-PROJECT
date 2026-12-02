@@ -1,0 +1,13 @@
+$kind: http-request
+description: Confirm a pending email update using the token logged in storage/logs/laravel.log.
+url: "{{base_url}}/email/confirm"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "token": "PASTE_CONFIRM_TOKEN_FROM_LOG"
+    }
+order: 4000

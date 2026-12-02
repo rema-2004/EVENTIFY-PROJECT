@@ -1,0 +1,13 @@
+$kind: http-request
+description: Register primary student solo for a regular event/workshop ({{event_slug}}). Saves {{registration_id}}.
+url: "{{base_url}}/events/{{event_slug}}/register"
+method: POST
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('registration_id', json.data.id); }
+    language: text/javascript
+order: 3000

@@ -418,7 +418,7 @@ export default function WizardForm() {
     const totalSteps = 4
 
     // Selected specialization IDs from the unified list (multi-select chips/checkboxes)
-    const [selectedSpecializationIds, setSelectedSpecializationIds] = useState(['sw_eng'])
+    const [selectedSpecializationIds, setSelectedSpecializationIds] = useState([])
     // Search query to filter the full specializations list
     const [specializationSearch, setSpecializationSearch] = useState('')
     // Tracks whether the headline text is still auto-derived from the selected chips,
@@ -427,15 +427,15 @@ export default function WizardForm() {
 
     // Form inputs state
     const [formData, setFormData] = useState({
-        name: userProfile?.fullName || 'John Nanna',
-        headline: userProfile?.education || (ar ? 'هندسة البرمجيات' : 'Software Engineering'),
-        location: userProfile?.location || (ar ? 'عمّان، الأردن' : 'Amman, Jordan'),
+        name: userProfile?.fullName || '',
+        headline: userProfile?.education || '',
+        location: userProfile?.location || '',
         skills: userProfile?.skills && userProfile.skills.length > 0
             ? userProfile.skills
-            : ['React', 'Python', 'UI/UX'],
+            : [],
         interests: userProfile?.interests && userProfile.interests.length > 0
             ? userProfile.interests
-            : [ar ? 'الذكاء الاصطناعي وتعلم الآلة' : 'AI & Machine Learning', ar ? 'تطوير وتصميم الويب' : 'Web Development'],
+            : [],
         experience: [
             {
                 title: '',
@@ -686,11 +686,12 @@ export default function WizardForm() {
 
         setTimeout(() => {
             completeProfile({
-                name: (formData.name || 'John Nanna').trim(),
-                fullName: (formData.name || 'John Nanna').trim(),
+                // An emptied name keeps the account's name (toApiProfile skips a blank one).
+                name: (formData.name || '').trim(),
+                fullName: (formData.name || '').trim(),
                 headline: formData.headline.trim(),
                 education: formData.headline.trim(),
-                location: (formData.location || 'Amman, Jordan').trim(),
+                location: (formData.location || '').trim(),
                 // Left empty when skipped: the profile builds it in the current language (utils/autoAbout).
                 about: (formData.about || '').trim(),
                 skills: formData.skills,
@@ -1533,7 +1534,7 @@ export default function WizardForm() {
                                         <span className="material-symbols-outlined text-[18px]">
                                             check_circle
                                         </span>
-                                        <span>{ar ? 'حفظ والدخول (Save & Enter)' : 'Save & Enter'}</span>
+                                        <span>{ar ? 'حفظ والدخول' : 'Save & Enter'}</span>
                                     </>
                                 )}
                             </button>

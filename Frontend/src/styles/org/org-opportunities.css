@@ -82,26 +82,26 @@
 /* ===== Stat Grid ===== */
 .opp-stat-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 10px;
     margin-bottom: 24px;
 }
 
 @media (max-width: 1280px) {
     .opp-stat-grid {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 1024px) {
     .opp-stat-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(4, minmax(0, 1fr));
     }
 }
 
 @media (max-width: 560px) {
     .opp-stat-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
@@ -109,8 +109,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 18px 20px;
+    gap: 8px;
+    padding: 12px 14px;
+    text-align: start;
+    cursor: pointer;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
@@ -124,6 +126,16 @@
     border-color: var(--border-strong);
 }
 
+.stat-card[aria-pressed="true"] {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(255, 77, 46, 0.18), var(--shadow-card);
+}
+
+.stat-card[aria-pressed="true"] .stat-card__icon {
+    background: var(--accent);
+    color: #fff;
+}
+
 .stat-card__top {
     display: flex;
     align-items: center;
@@ -132,7 +144,7 @@
 }
 
 .stat-card__label {
-    font-size: 13px;
+    font-size: 12px;
     font-weight: 600;
     color: var(--text-muted);
 }
@@ -140,8 +152,8 @@
 .stat-card__icon {
     display: grid;
     place-items: center;
-    width: 36px;
-    height: 36px;
+    width: 28px;
+    height: 28px;
     border-radius: var(--radius-sm);
     background: var(--surface-2);
     color: var(--accent);
@@ -151,7 +163,7 @@
 .stat-card__value {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
-    font-size: 28px;
+    font-size: 22px;
     font-weight: 700;
     letter-spacing: -0.03em;
     line-height: 1;
@@ -597,6 +609,18 @@ html.dark .opp-empty__icon {
 
     .opp-stat-grid .stat-card:nth-child(5) {
         animation-delay: 0.1s;
+    }
+
+    .opp-stat-grid .stat-card:nth-child(6) {
+        animation-delay: 0.12s;
+    }
+
+    .opp-stat-grid .stat-card:nth-child(7) {
+        animation-delay: 0.14s;
+    }
+
+    .opp-stat-grid .stat-card:nth-child(8) {
+        animation-delay: 0.16s;
     }
 
     .opp-panel {

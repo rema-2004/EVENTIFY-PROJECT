@@ -1,0 +1,7 @@
+$kind: http-request
+description: Download audit logs as a CSV file.
+url: "{{base_url}}/admin/audit-logs/export"
+method: GET
+headers:
+  Accept: application/json
+order: 17000

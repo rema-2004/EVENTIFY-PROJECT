@@ -1,0 +1,3 @@
+$kind: collection
+description: Do NOT run this folder in the Collection Runner. It changes passwords, logs sessions out and deletes a user.
+order: 11000

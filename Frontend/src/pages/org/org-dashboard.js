@@ -2,18 +2,30 @@
 import Chart from '../../i18n/chartLocalization'
 import { translateDisplayLabel } from '../../i18n/labelTranslator'
 import './org-dashboard-data.js'
+import { toast } from '../../utils/toast.js'
+import { fetchAllOrgEvents, opportunityStatus } from './org-events-api.js'
+import { formatMetaCategory } from './org-opportunities-data.js'
+import { ammanDateIso } from '../../utils/dateTime.js'
 
 (function () {
     const $ = (sel, root) => (root || document).querySelector(sel);
     const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+    // Server text (event titles, applicant names) goes into innerHTML: escape it.
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const emptyRow = (cols, text) => `<tr><td colspan="${cols}" class="text-on-surface-variant" style="text-align:center;padding:24px">${text}</td></tr>`;
+    const emptyBlock = (text) => `<p class="rank-row__meta" style="padding:16px 0;text-align:center">${text}</p>`;
 
-    const STATUS_LABEL = { live: 'Live', upcoming: 'Upcoming', pending: 'Pending Approval', ended: 'Ended', cancelled: 'Cancelled' };
-    const STATUS_BADGE = { live: 'badge--active', upcoming: 'badge--upcoming', pending: 'badge--pending', ended: 'badge--completed', cancelled: 'badge--cancelled' };
-    const APP_BADGE = { approved: 'badge--approved', pending: 'badge--pending', rejected: 'badge--rejected' };
+    const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
     let charts = {};
     let currentRange = '30d';
+    let rangeRequest = 0;
     let state = null;
+    // Raw /org/events rows (capacity, seats, registration deadline, draft / rejected status):
+    // the dashboard endpoint does not carry these, so they come from the events list.
+    // null = not loaded yet, false = could not be loaded.
+    let events = null;
 
     function isDark() { return document.documentElement.classList.contains('dark'); }
     function ink(opacity) { return isDark() ? `rgba(245,244,241,${opacity})` : `rgba(14,17,22,${opacity})`; }
@@ -55,9 +67,21 @@ import './org-dashboard-data.js'
         requestAnimationFrame(tick);
     }
 
+    const isAr = () => (document.documentElement.lang || '').startsWith('ar');
+
     function statCard(k, idx) {
         const up = k.trend >= 0;
+        const flat = !k.trend;
         const value = k.suffix ? `${k.trend > 0 ? '+' : ''}${k.trend}` : `${up ? '+' : ''}${k.trend}%`;
+        // A card without a trend (acceptance rate) shows a plain hint line instead
+        const bottom = k.noTrend
+            ? `<span class="stat-card__hint">${esc(k.hint)}</span>`
+            : `<span class="stat-card__hint">${k.trendLabel}</span>
+                ${flat
+                    ? '<span class="trend trend--flat"><span class="material-symbols-outlined" aria-hidden="true">trending_flat</span><bdi>0%</bdi></span>'
+                    : `<span class="trend ${up ? 'trend--up' : 'trend--down'}">
+                    <span class="material-symbols-outlined" aria-hidden="true">${up ? 'trending_up' : 'trending_down'}</span><bdi>${value}</bdi>
+                </span>`}`;
         return `
         <article class="stat-card row-animated" style="--stagger-idx: ${idx}">
             <div class="stat-card__top">
@@ -66,18 +90,36 @@ import './org-dashboard-data.js'
             </div>
             <p class="stat-card__value" data-target="${k.value}">${k.value}</p>
             <div class="stat-card__top">
-                <span class="stat-card__hint">${k.trendLabel}</span>
-                <span class="trend ${up ? 'trend--up' : 'trend--down'}">
-                    <span class="material-symbols-outlined" aria-hidden="true">${up ? 'trending_up' : 'trending_down'}</span>${value}
-                </span>
+                ${bottom}
             </div>
         </article>`;
     }
 
-    function renderStats(kpis) {
+    // Ratings don't exist on the platform, so the server's "Average Rating" card
+    // (always "—") is replaced by the acceptance rate: accepted ÷ all applicants,
+    // the same definition as the report center.
+    function acceptanceCard(status) {
+        const approved = status?.approved || 0;
+        const total = approved + (status?.pending || 0) + (status?.rejected || 0);
+        const rate = total ? Math.round((approved / total) * 1000) / 10 : 0;
+        return {
+            icon: 'task_alt',
+            label: isAr() ? 'نسبة القبول' : 'Acceptance Rate',
+            value: `${rate}%`,
+            noTrend: true,
+            hint: total
+                ? (isAr() ? `${approved} مقبول من ${total} متقدم` : `${approved} accepted of ${total} applicants`)
+                : (isAr() ? 'لا يوجد متقدمون بعد' : 'No applicants yet'),
+        };
+    }
+
+    function renderStats(kpis, status) {
         const grid = $('#org-stat-grid');
         if (grid) {
-            grid.innerHTML = kpis.map((k, idx) => statCard(k, idx)).join('');
+            const cards = kpis
+                .filter((k) => k.icon !== 'star' && k.label !== 'Average Rating')
+                .concat(acceptanceCard(status));
+            grid.innerHTML = cards.map((k, idx) => statCard(k, idx)).join('');
             grid.querySelectorAll('.stat-card__value').forEach((el) => {
                 const target = el.getAttribute('data-target');
                 if (target) animateValue(el, target);
@@ -85,117 +127,250 @@ import './org-dashboard-data.js'
         }
     }
 
-    function renderMyEvents(events) {
-        const body = $('#org-events-body');
-        if (!body) return;
-        body.innerHTML = events.map((e, idx) => `
-            <tr class="row-animated" style="--stagger-idx: ${idx}">
-                <td>
-                    <div class="flex items-center gap-3">
-                        <img src="${e.image || '../assets/images/event1.jpeg'}" alt="" class="w-10 h-10 rounded-xl object-cover border border-outline-variant/40 flex-shrink-0" onerror="this.style.display='none'">
-                        <p class="font-medium text-on-surface truncate max-w-[200px] md:max-w-[280px]">${e.name}</p>
-                    </div>
-                </td>
-                <td><span class="badge ${STATUS_BADGE[e.status]}">${STATUS_LABEL[e.status]}</span></td>
-                <td class="mono whitespace-nowrap">${e.date}</td>
-                <td class="whitespace-nowrap"><span class="mono">${e.applicants}</span> applicants</td>
-                <td class="whitespace-nowrap">${e.approved === null ? '—' : '<span class="mono">' + e.approved + '</span> approved'}</td>
-                <td class="whitespace-nowrap"><span class="mono">${e.pending}</span> pending</td>
-                <td class="whitespace-nowrap">${e.rating ? '★ ' + e.rating.toFixed(1) : '—'}</td>
-                <td>
-                    <div class="org-row-actions">
-                        <a href="/org/opportunities" aria-label="Manage ${e.name}">Manage</a>
-                        <a href="/org/applicants?event=${e.id}" aria-label="Applicants for ${e.name}">Applicants</a>
-                    </div>
-                </td>
-            </tr>`).join('');
+    /* ---------- seats & "needs attention" (from /org/events) ---------- */
+
+    // Seats taken out of capacity (seats_left already counts seats reserved for approved teams)
+    function seatsOf(e) {
+        const capacity = Number(e?.capacity) || 0;
+        if (!capacity) return null;
+        const left = e.seats_left ?? (e.approved_count != null ? capacity - e.approved_count : null);
+        if (left == null) return null;
+        const taken = Math.min(capacity, Math.max(0, capacity - left));
+        return { capacity, taken, left: Math.max(0, capacity - taken) };
     }
 
-    function renderUpcoming(events) {
-        const target = $('#org-upcoming');
+    const DAY = 864e5;
+    // Whole days from today (in Jordan time, not the device's) to the date part of `iso`.
+    function daysUntil(iso) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+        const t = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ammanDateIso());
+        if (!m || !t) return null;
+        return Math.round((Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(+t[1], +t[2] - 1, +t[3])) / DAY);
+    }
+
+    const nameHtml = (n) => `<bdi>${esc(n)}</bdi>`;
+    // An event without a slug cannot be opened by URL: send the user to the events list instead
+    const editHref = (e) => (e?.slug ? `/org/edit-event/${encodeURIComponent(e.slug)}` : '/org/opportunities');
+
+    // Arabic count wording: 1 طلب واحد, 2 طلبان, 3-10 طلبات, 11+ طلب
+    function arCount(n, one, two, few, many) {
+        if (n === 1) return one;
+        if (n === 2) return two;
+        return `${n} ${n >= 3 && n <= 10 ? few : many}`;
+    }
+    // "47 من 50" in Arabic (a slash flips order inside RTL text), "47 / 50" in English
+    const seatsText = (s) => (isAr() ? `${s.taken} من ${s.capacity}` : `${s.taken} / ${s.capacity}`);
+
+    // Things the organization should act on, most urgent first
+    function attentionItems() {
+        const ar = isAr();
+        const items = [];
+        const pending = state?.applicationStatus?.pending || 0;
+        if (pending) {
+            const withPending = (state.myEvents || []).filter((e) => e.pending > 0);
+            // myEvents holds the latest 10 events only: link to one event when it has every pending application
+            const single = withPending.length === 1 && withPending[0].pending === pending;
+            const href = single ? `/org/applicants?event=${encodeURIComponent(withPending[0].id)}` : '/org/applicants';
+            items.push({
+                icon: 'pending_actions', tone: 'warn', href,
+                text: ar ? `${arCount(pending, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً')} بانتظار مراجعتك` : `${pending} application${pending === 1 ? '' : 's'} waiting for your review`,
+                meta: single
+                    ? nameHtml(withPending[0].name)
+                    : withPending.length > 1
+                        ? (ar ? `في ${arCount(withPending.length, 'فعالية واحدة', 'فعاليتين', 'فعاليات', 'فعالية')}` : `Across ${withPending.length} events`)
+                        : '',
+                action: ar ? 'راجعها' : 'Review',
+            });
+        }
+        if (!Array.isArray(events)) return items;
+        const open = events.filter((e) => ['live', 'upcoming'].includes(opportunityStatus(e)));
+        open.forEach((e) => {
+            const s = seatsOf(e);
+            if (!s) return;
+            if (s.left === 0) {
+                items.push({
+                    icon: 'group_off', tone: 'danger', href: editHref(e),
+                    text: ar ? 'اكتمل العدد' : 'Event is full',
+                    meta: `${nameHtml(e.title)} · ${seatsText(s)}`,
+                    action: ar ? 'زيادة السعة' : 'Raise capacity',
+                });
+            } else if (s.left <= Math.max(2, Math.ceil(s.capacity * 0.1))) {
+                items.push({
+                    icon: 'event_seat', tone: 'warn', href: editHref(e),
+                    text: ar ? `قاربت تكتمل — بقي ${arCount(s.left, 'مقعد واحد', 'مقعدان', 'مقاعد', 'مقعداً')}` : `Almost full — ${s.left} seat${s.left === 1 ? '' : 's'} left`,
+                    meta: `${nameHtml(e.title)} · ${seatsText(s)}`,
+                    action: ar ? 'إدارة' : 'Manage',
+                });
+            }
+        });
+        open.filter((e) => e.is_registration_open).forEach((e) => {
+            const d = daysUntil(e.registration_deadline);
+            if (d == null || d < 0 || d > 3) return;
+            items.push({
+                icon: 'timer', tone: 'warn', href: editHref(e),
+                text: d === 0
+                    ? (ar ? 'التسجيل يُغلق اليوم' : 'Registration closes today')
+                    : (ar ? `التسجيل يُغلق خلال ${d === 1 ? 'يوم' : d === 2 ? 'يومين' : d + ' أيام'}` : `Registration closes in ${d} day${d === 1 ? '' : 's'}`),
+                meta: nameHtml(e.title),
+                action: ar ? 'تمديد' : 'Extend',
+            });
+        });
+        events.filter((e) => opportunityStatus(e) === 'rejected').forEach((e) => {
+            items.push({
+                icon: 'cancel', tone: 'danger', href: editHref(e),
+                text: ar ? 'رُفضت من الإدارة — عدّلها وأعد إرسالها' : 'Rejected by admin — fix and resubmit',
+                meta: nameHtml(e.title),
+                action: ar ? 'تعديل' : 'Edit',
+            });
+        });
+        const drafts = events.filter((e) => opportunityStatus(e) === 'draft');
+        if (drafts.length) {
+            items.push({
+                icon: 'edit_note', tone: 'muted',
+                href: drafts.length === 1 ? editHref(drafts[0]) : '/org/opportunities',
+                text: ar
+                    ? `${arCount(drafts.length, 'مسودة واحدة', 'مسودتان', 'مسودات', 'مسودة')} لم تُرسل للاعتماد`
+                    : `${drafts.length} draft${drafts.length === 1 ? '' : 's'} not submitted for review`,
+                meta: drafts.length === 1 ? nameHtml(drafts[0].title) : '',
+                action: ar ? (drafts.length === 1 ? 'إكمال' : 'عرض') : (drafts.length === 1 ? 'Finish' : 'View'),
+            });
+        }
+        return items;
+    }
+
+    function renderAttention() {
+        const target = $('#org-attention');
+        if (!target || !state) return;
+        const ar = isAr();
+        const items = attentionItems();
+        const count = $('#org-attention-count');
+        if (count) {
+            count.textContent = items.length ? String(items.length) : '';
+            count.hidden = !items.length;
+        }
+        if (!items.length) {
+            target.innerHTML = `<div class="attention-empty">
+                    <span class="material-symbols-outlined" aria-hidden="true">task_alt</span>
+                    <p>${events === null
+                        ? (ar ? 'جارٍ التحقق من فعالياتك…' : 'Checking your events…')
+                        : (ar ? 'لا يوجد ما يحتاج انتباهك حالياً.' : 'Nothing needs your attention right now.')}</p>
+                </div>`;
+            return;
+        }
+        target.innerHTML = items.map((it, idx) => `
+            <a class="attention-row attention-row--${it.tone} row-animated" style="--stagger-idx: ${idx}" href="${it.href}" data-spa>
+                <span class="attention-row__icon material-symbols-outlined" aria-hidden="true">${it.icon}</span>
+                <span class="attention-row__body">
+                    <span class="attention-row__text">${it.text}</span>
+                    ${it.meta ? `<span class="attention-row__meta">${it.meta}</span>` : ''}
+                </span>
+                <span class="attention-row__action">${it.action}</span>
+            </a>`).join('');
+    }
+
+    async function loadEvents(isActive) {
+        try {
+            const list = await fetchAllOrgEvents();
+            if (!isActive()) return;
+            events = list;
+        } catch {
+            if (!isActive()) return;
+            events = false;
+        }
+        renderAttention();
+        renderCategoryDemand(categoryDemandFromEvents());
+    }
+
+    // Applicants per category, computed from the organization's own events
+    // (already fetched for "needs attention") — not from the dashboard
+    // endpoint, so this works without any backend change. The 4 fixed
+    // categories (same set as the backend's Events by Category chart) are
+    // always shown even at 0, not just the types the org happens to have
+    // events in.
+    const CATEGORY_TYPES = ['event', 'workshop', 'competition', 'course'];
+
+    function categoryDemandFromEvents() {
+        if (!Array.isArray(events)) return [];
+        const ar = isAr();
+        const byType = Object.fromEntries(CATEGORY_TYPES.map((t) => [t, 0]));
+        events.forEach((e) => {
+            const type = String(e.type || '').toLowerCase();
+            if (!(type in byType)) return;
+            byType[type] += e.applicants?.total ?? 0;
+        });
+        return CATEGORY_TYPES.map((type) => ({ name: formatMetaCategory(type, ar), applicants: byType[type] }));
+    }
+
+    // Applicants per category (not just event count — see Events by Category for that)
+    function renderCategoryDemand(list) {
+        const target = $('#org-category-demand');
         if (!target) return;
-        target.innerHTML = events.map((e, idx) => {
-            const d = new Date(e.date);
-            const hasDate = !isNaN(d);
+        const ar = isAr();
+        if (events === null) { target.innerHTML = emptyBlock(ar ? 'جارٍ تحميل لوحة التحكم…' : 'Loading dashboard…'); return; }
+        if (!Array.isArray(events) || !events.length) { target.innerHTML = emptyBlock(ar ? 'لا توجد فعاليات بعد.' : 'No events yet.'); return; }
+        const sorted = [...list].sort((a, b) => (b.applicants || 0) - (a.applicants || 0));
+        const max = Math.max(1, ...sorted.map((c) => c.applicants || 0));
+        target.innerHTML = sorted.map((c, idx) => {
+            const name = c.name;
+            const pct = Math.round(((c.applicants || 0) / max) * 100);
             return `
-            <div class="event-row row-animated" style="--stagger-idx: ${idx}">
-                <div class="event-row__date">
-                    <span class="event-row__day">${hasDate ? d.getDate() : '—'}</span>
-                    <span class="event-row__month">${hasDate ? d.toLocaleDateString('en-GB', { month: 'short' }) : ''}</span>
+            <div class="rank-row row-animated" style="--stagger-idx: ${idx}">
+                <span class="rank-row__index">${idx + 1}</span>
+                <div>
+                    <div class="rank-row__name">${esc(name)}</div>
+                    <div class="meter"><span style="width:${pct}%"></span></div>
                 </div>
-                <div style="flex:1;min-width:0">
-                    <p class="rank-row__name truncate">${e.name}</p>
-                    <p class="rank-row__meta">${e.time} &middot; ${e.location} &middot; <span class="mono">${e.applicants}</span> applicants</p>
-                </div>
-                <span class="badge ${STATUS_BADGE[e.status]}">${STATUS_LABEL[e.status]}</span>
+                <span class="rank-row__value">${c.applicants ?? 0}</span>
             </div>`;
         }).join('');
-    }
-
-    function renderTopEvents(events) {
-        const target = $('#org-top-events');
-        if (!target) return;
-        const max = Math.max(...events.map((e) => e.score));
-        target.innerHTML = events.map((e, idx) => `
-            <div class="rank-row row-animated" style="--stagger-idx: ${idx}">
-                <span class="rank-row__index">${String(e.rank).padStart(2, '0')}</span>
-                <div style="min-width:0">
-                    <p class="rank-row__name truncate">${e.name}</p>
-                    <p class="rank-row__meta">&#9733; ${e.rating ?? '—'} rating</p>
-                    <div class="meter"><span style="width:${Math.round((e.score / max) * 100)}%"></span></div>
-                </div>
-                <div>
-                    <p class="rank-row__value">${e.applicants}</p>
-                    <p class="rank-row__meta" style="text-align:right">applicants</p>
-                </div>
-            </div>`).join('');
-    }
-
-    function renderRecentApplicants(list) {
-        const body = $('#org-applicants-body');
-        if (!body) return;
-        body.innerHTML = list.map((a, idx) => `
-            <tr class="row-animated" style="--stagger-idx: ${idx}">
-                <td class="font-medium text-on-surface whitespace-nowrap">${a.name}</td>
-                <td class="truncate max-w-[180px] md:max-w-[260px]">${a.event}</td>
-                <td class="mono whitespace-nowrap">${a.applied}</td>
-                <td><span class="badge ${APP_BADGE[a.status]}">${a.status[0].toUpperCase() + a.status.slice(1)}</span></td>
-                <td>
-                    <div class="org-row-actions">
-                        <a href="/org/applicants" aria-label="View profile of ${a.name}">View profile</a>
-                        <a href="/org/applicants" class="org-action--primary" aria-label="Review application from ${a.name}">Review</a>
-                    </div>
-                </td>
-            </tr>`).join('');
-    }
-
-    function renderActivity(items) {
-        const target = $('#org-activity');
-        if (!target) return;
-        target.innerHTML = items.map((a, idx) => `
-            <div class="timeline__item row-animated" style="--stagger-idx: ${idx}">
-                <p class="timeline__text">${a.text}</p>
-                <p class="timeline__time">${a.time}</p>
-            </div>`).join('');
     }
 
     /* ---------- charts ---------- */
 
     function destroy(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
 
+    // The 3-month chart arrives as W1…W13 (13 weeks, W13 = the week ending today).
+    // Show the first day of each week instead, so the axis reads like the other ranges.
+    // The weeks are cut the way the server cuts them: from the end of today in UTC.
+    // If the server ever sends real dates, they are shown as they are.
+    function weekStartLabels(labels) {
+        const list = labels || [];
+        if (!list.length || !list.every((l) => /^W\d+$/.test(String(l)))) return list;
+        const ar = isAr();
+        const now = new Date();
+        const endOfToday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + DAY;
+        return list.map((_, i) => {
+            const start = new Date(endOfToday - (list.length - i) * 7 * DAY);
+            const month = start.getUTCMonth();
+            return ar ? `${start.getUTCDate()} ${MONTHS_AR[month]}` : `${MONTHS_SHORT[month]} ${start.getUTCDate()}`;
+        });
+    }
+
+    function monthYearLabels(labels) {
+        if (currentRange === '3m') return weekStartLabels(labels);
+        if (currentRange !== '6m' && currentRange !== '1y') return labels;
+        const ar = isAr();
+        return (labels || []).map((l) => String(l).replace(/^([A-Z][a-z]{2,3}) (\d{2})$/, (_, m, y) => {
+            const idx = MONTHS_SHORT.indexOf(m);
+            const month = ar && idx !== -1 ? MONTHS_AR[idx] : m;
+            return `${month} 20${y}`;
+        }));
+    }
+
     function renderApplicantsChart(series) {
         destroy('applicants');
         const ctx = $('#org-chart-applicants');
         if (!ctx) return;
         const grid = ink(0.06);
+        const ar = isAr();
         charts.applicants = new Chart(ctx, {
             type: 'line',
             data: {
-                labels: series.labels,
+                labels: monthYearLabels(series.labels),
                 datasets: [
-                    { label: 'Total', data: series.total, borderColor: '#FF4D2E', backgroundColor: 'rgba(255,77,46,.10)', fill: true, tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#FF4D2E' },
-                    { label: 'Approved', data: series.approved, borderColor: '#1E7A4F', backgroundColor: 'transparent', tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1E7A4F' },
-                    { label: 'Pending', data: series.pending, borderColor: '#8A5A00', backgroundColor: 'transparent', borderDash: [4, 4], tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#8A5A00' }
+                    { label: ar ? 'الإجمالي' : 'Total', data: series.total, borderColor: '#FF4D2E', backgroundColor: 'rgba(255,77,46,.10)', fill: true, tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#FF4D2E' },
+                    { label: ar ? 'مقبول' : 'Approved', data: series.approved, borderColor: '#1E7A4F', backgroundColor: 'transparent', tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1E7A4F' },
+                    { label: ar ? 'بالانتظار' : 'Pending', data: series.pending, borderColor: '#8A5A00', backgroundColor: 'transparent', borderDash: [4, 4], tension: .35, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#8A5A00' }
                 ]
             },
             options: {
@@ -221,13 +396,16 @@ import './org-dashboard-data.js'
         destroy('performance');
         const ctx = $('#org-chart-performance');
         if (!ctx) return;
+        // Ranked by applicants (this chart replaces the old "Top Performing Events" list)
+        events = [...events].sort((a, b) => ((b.approved || 0) + (b.pending || 0)) - ((a.approved || 0) + (a.pending || 0)));
+        const ar = isAr();
         charts.performance = new Chart(ctx, {
             type: 'bar',
             data: {
                 labels: events.map((e) => e.name),
                 datasets: [
-                    { label: 'Approved', data: events.map((e) => e.approved), backgroundColor: '#1E7A4F', borderRadius: 4 },
-                    { label: 'Pending', data: events.map((e) => e.pending), backgroundColor: '#FFC876', borderRadius: 4 }
+                    { label: ar ? 'مقبول' : 'Approved', data: events.map((e) => e.approved), backgroundColor: '#1E7A4F', borderRadius: 4 },
+                    { label: ar ? 'بالانتظار' : 'Pending', data: events.map((e) => e.pending), backgroundColor: '#FFC876', borderRadius: 4 }
                 ]
             },
             options: {
@@ -252,7 +430,9 @@ import './org-dashboard-data.js'
                             minRotation: 0,
                             callback: function (val) {
                                 const label = this.getLabelForValue(val);
-                                return label.length > 18 ? label.substring(0, 16) + '…' : label;
+                                const text = label.length > 18 ? label.substring(0, 16) + '…' : label;
+                                // English titles (e.g. "[Demo] …") keep their left-to-right order, with the "…" at the end
+                                return /[؀-ۿ]/.test(text) ? text : String.fromCharCode(0x202A) + text + String.fromCharCode(0x202C);
                             }
                         }
                     },
@@ -289,12 +469,13 @@ import './org-dashboard-data.js'
         const ctx = $('#org-chart-status');
         if (!ctx) return;
         const total = status.approved + status.pending + status.rejected;
+        const ar = isAr();
         const totalLabel = $('#org-status-total');
-        if (totalLabel) totalLabel.textContent = `${total} applications total`;
+        if (totalLabel) totalLabel.textContent = ar ? `${total} طلب إجمالاً` : `${total} applications total`;
         charts.status = new Chart(ctx, {
             type: 'doughnut',
             data: {
-                labels: ['Approved', 'Pending Review', 'Rejected'],
+                labels: ar ? ['مقبول', 'قيد المراجعة', 'مرفوض'] : ['Approved', 'Pending Review', 'Rejected'],
                 datasets: [{
                     data: [status.approved, status.pending, status.rejected],
                     backgroundColor: ['#1E7A4F', '#FFC876', '#B3261E'],
@@ -322,14 +503,17 @@ import './org-dashboard-data.js'
         destroy('categories');
         const ctx = $('#org-chart-categories');
         if (!ctx) return;
+        const ar = isAr();
         const total = categories.reduce((s, c) => s + c.count, 0);
         const totalLabel = $('#org-categories-total');
-        if (totalLabel) totalLabel.textContent = `${total} competitions across ${categories.length} categories`;
+        if (totalLabel) totalLabel.textContent = ar
+            ? `${total} فعالية ضمن ${categories.length} فئة`
+            : `${total} events across ${categories.length} categories`;
         const palette = ['#FF4D2E', '#2A4FBE', '#1E7A4F', '#8A5A00'];
         charts.categories = new Chart(ctx, {
             type: 'doughnut',
             data: {
-                labels: categories.map((c) => c.name),
+                labels: categories.map((c) => formatMetaCategory(c.name, ar)),
                 datasets: [{
                     data: categories.map((c) => c.count),
                     backgroundColor: palette,
@@ -351,7 +535,7 @@ import './org-dashboard-data.js'
                         callbacks: {
                             label: (ctx) => {
                                 const pct = total ? ((ctx.parsed / total) * 100).toFixed(1) : '0.0';
-                                return ` ${ctx.label}: ${ctx.parsed} competitions (${pct}%)`;
+                                return isAr() ? ` ${ctx.label}: ${ctx.parsed} فعالية (${pct}%)` : ` ${ctx.label}: ${ctx.parsed} events (${pct}%)`;
                             }
                         }
                     }
@@ -360,57 +544,53 @@ import './org-dashboard-data.js'
         });
     }
 
-    function renderTrendChart(trend) {
-        destroy('trend');
-        const ctx = $('#org-chart-trend');
-        if (!ctx) return;
-        charts.trend = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: trend.labels,
-                datasets: [
-                    { label: 'Daily registrations', data: trend.daily, borderColor: '#FF4D2E', backgroundColor: 'rgba(255,77,46,.10)', fill: true, tension: .3, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#FF4D2E' },
-                    { label: 'Approved', data: trend.approved, borderColor: '#1E7A4F', backgroundColor: 'transparent', tension: .3, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#1E7A4F' },
-                    { label: 'Pending', data: trend.pending, borderColor: '#8A5A00', backgroundColor: 'transparent', borderDash: [4, 4], tension: .3, pointRadius: 0, pointHoverRadius: 4, pointHoverBackgroundColor: '#8A5A00' }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                interaction: { mode: 'index', intersect: false },
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: { boxWidth: 10, boxHeight: 10, borderRadius: 2, useBorderRadius: true, font: { family: 'Inter', size: 11 }, color: ink(0.7) }
-                    },
-                    tooltip: getTooltipOptions()
-                },
-                scales: {
-                    x: { grid: { display: false }, ticks: { color: ink(0.55), font: { family: 'Inter', size: 10 }, maxTicksLimit: 8 } },
-                    y: { grid: { color: ink(0.06) }, ticks: { color: ink(0.55), font: { family: 'Inter', size: 11 } }, beginAtZero: true }
-                }
-            }
+    /* ---------- load & wire up ---------- */
+
+    function showLoading() {
+        const text = isAr() ? 'جارٍ تحميل لوحة التحكم…' : 'Loading dashboard…';
+        const grid = $('#org-stat-grid');
+        if (grid && !grid.children.length) grid.innerHTML = emptyBlock(text);
+        ['#org-attention', '#org-category-demand'].forEach((sel) => {
+            const el = $(sel);
+            if (el && !el.children.length) el.innerHTML = emptyBlock(text);
         });
     }
 
-    /* ---------- load & wire up ---------- */
+    function showError(message) {
+        const text = esc(message);
+        const grid = $('#org-stat-grid');
+        if (grid) grid.innerHTML = emptyBlock(text);
+        ['#org-attention', '#org-category-demand'].forEach((sel) => {
+            const el = $(sel);
+            if (el) el.innerHTML = emptyBlock(text);
+        });
+    }
 
     async function load(range, isActive = () => true) {
         currentRange = range;
-        const overview = await window.OrgDashboardAPI.getOverview(range);
+        const request = ++rangeRequest;
+        showLoading();
+        let overview;
+        try {
+            overview = await window.OrgDashboardAPI.getOverview(range);
+        } catch (err) {
+            if (!isActive()) return;
+            const message = err?.message || (isAr() ? 'تعذّر تحميل لوحة التحكم.' : 'Could not load the dashboard.');
+            showError(message);
+            toast(message, 'error');
+            return;
+        }
         if (!isActive()) return;
-        state = overview;
-        renderStats(state.kpis);
-        renderApplicantsChart(state.applicantsSeries);
+        // The user picked another range while this loaded: keep that chart
+        const keepChart = request !== rangeRequest && state;
+        state = keepChart ? { ...overview, applicantsSeries: state.applicantsSeries } : overview;
+        renderStats(state.kpis, state.applicationStatus);
+        if (!keepChart) renderApplicantsChart(state.applicantsSeries);
         renderEventPerformanceChart(state.eventPerformance);
         renderStatusChart(state.applicationStatus);
         renderCategoriesChart(state.categories);
-        renderTrendChart(state.registrationTrend);
-        renderMyEvents(state.myEvents);
-        renderUpcoming(state.upcomingEvents);
-        renderTopEvents(state.topEvents);
-        renderRecentApplicants(state.recentApplicants);
-        renderActivity(state.recentActivity);
+        renderCategoryDemand(categoryDemandFromEvents());
+        renderAttention();
     }
 
     function wireRangeFilter() {
@@ -421,10 +601,13 @@ import './org-dashboard-data.js'
             if (!btn) return;
             $$('button', group).forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
             currentRange = btn.dataset.range;
+            // Quick clicks: only the reply to the latest click may draw the chart
+            const request = ++rangeRequest;
             window.OrgDashboardAPI.getOverview(currentRange).then((s) => {
+                if (request !== rangeRequest) return;
                 state = s;
                 renderApplicantsChart(s.applicantsSeries);
-            });
+            }).catch((err) => { if (request === rangeRequest) toast(err?.message || (isAr() ? 'تعذّر تحميل الرسم البياني.' : 'Could not load the chart.'), 'error'); });
         };
         group.addEventListener('click', handleClick);
         return () => group.removeEventListener('click', handleClick);
@@ -482,24 +665,55 @@ import './org-dashboard-data.js'
             renderEventPerformanceChart(state.eventPerformance);
             renderStatusChart(state.applicationStatus);
             renderCategoriesChart(state.categories);
-            renderTrendChart(state.registrationTrend);
-        });
+            });
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
         return observer;
     }
 
+    // The acceptance-rate card is written by this script, so rebuild the cards when the language changes
+    function wireLanguageRerender() {
+        const observer = new MutationObserver(() => {
+            if (!state) return;
+            renderStats(state.kpis, state.applicationStatus);
+            renderAttention();
+            renderCategoryDemand(categoryDemandFromEvents());
+            renderApplicantsChart(state.applicantsSeries);
+            renderEventPerformanceChart(state.eventPerformance);
+            renderStatusChart(state.applicationStatus);
+            renderCategoriesChart(state.categories);
+        });
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+        return observer;
+    }
+
+    function wireSpaLinks() {
+        const handleClick = (e) => {
+            const link = e.target.closest('a[data-spa]');
+            if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (typeof window.orgDashboardNavigate !== 'function') return;
+            e.preventDefault();
+            window.orgDashboardNavigate(link.getAttribute('href'));
+        };
+        document.addEventListener('click', handleClick);
+        return () => document.removeEventListener('click', handleClick);
+    }
+
     window.initOrgDashboard = function initOrgDashboard() {
         let active = true;
-        const cleanups = [wireRangeFilter(), wireMobileNav()];
+        const cleanups = [wireRangeFilter(), wireMobileNav(), wireSpaLinks()];
         const themeObserver = wireThemeRerender();
+        const langObserver = wireLanguageRerender();
         load('30d', () => active);
+        loadEvents(() => active);
 
         return () => {
             active = false;
             cleanups.forEach((cleanup) => cleanup());
             themeObserver.disconnect();
+            langObserver.disconnect();
             Object.keys(charts).forEach(destroy);
             state = null;
+            events = null;
         };
     };
 })();

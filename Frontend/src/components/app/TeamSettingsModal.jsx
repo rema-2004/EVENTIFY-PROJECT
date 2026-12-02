@@ -46,9 +46,10 @@ export default function TeamSettingsModal({
 
   // Handle Leader Unregister Click
   const handleUnregisterClick = () => {
-    // Condition 2: If there are other members in the team, BLOCK the leader!
+    // Condition 2: If there are other members in the team, BLOCK the leader
+    // (the warning in the "unregister" tab says so) and send them to transfer.
     if (members.length > 1) {
-      setShowBlockAlert(true);
+      setActiveTab('transfer');
     } else {
       // Leader is alone, allow normal unregistration
       setConfirmLeaveOpen(true);
@@ -104,10 +105,7 @@ export default function TeamSettingsModal({
         <div className="grid grid-cols-2 gap-2 p-1.5 bg-slate-100 dark:bg-slate-800 rounded-2xl my-5">
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('transfer');
-              setShowBlockAlert(false);
-            }}
+            onClick={() => setActiveTab('transfer')}
             className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all ${
               activeTab === 'transfer'
                 ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'

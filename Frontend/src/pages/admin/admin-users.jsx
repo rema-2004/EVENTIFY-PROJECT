@@ -1,12 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast'
+import { adminService } from '../../services/admin/adminService.js'
 import '../../styles/admin/admin.css'
-
-const PAGE_SIZE = 5
 
 const ROLE_TABS = [
     { role: 'all', en: 'All', ar: 'الكل' },
@@ -22,25 +21,32 @@ const ROLE_LABELS = {
 const STATUS_LABELS = {
     active: { en: 'active', ar: 'نشط' },
     suspended: { en: 'suspended', ar: 'معلّق' },
+    banned: { en: 'banned', ar: 'محظور' },
+    // organization account statuses (Organizers tab)
+    approved: { en: 'approved', ar: 'موثّقة' },
+    pending: { en: 'pending', ar: 'قيد المراجعة' },
+    rejected: { en: 'rejected', ar: 'مرفوضة' },
 }
 
-const INITIAL_USERS = [
-    { id: 1, name: 'Sarah Chen', email: 'sarah.chen@eventify.io', role: 'participant', status: 'active' },
-    { id: 2, name: 'TechGenius Labs', email: 'contact@techgenius.io', role: 'organizer', status: 'active' },
-    { id: 3, name: 'Marcus Thorne', email: 'marcus.t@eventify.io', role: 'participant', status: 'active' },
-    { id: 4, name: 'Kevin Park', email: 'kevin.park@eventify.io', role: 'participant', status: 'suspended' },
-    { id: 5, name: 'DesignHub Amman', email: 'hello@designhub.jo', role: 'organizer', status: 'active' },
-    { id: 6, name: 'Layla Mahmoud', email: 'layla.m@eventify.io', role: 'participant', status: 'active' },
-    { id: 7, name: 'CodeCraft Academy', email: 'info@codecraft.org', role: 'organizer', status: 'active' },
-    { id: 8, name: 'Omar Farooq', email: 'omar.f@eventify.io', role: 'participant', status: 'active' },
-    { id: 9, name: 'NextGen Robotics', email: 'contact@nextgenrobotics.io', role: 'organizer', status: 'active' },
-    { id: 10, name: 'Dana Al-Hassan', email: 'dana.h@eventify.io', role: 'participant', status: 'suspended' },
-    { id: 11, name: 'Tariq Mansour', email: 'tariq.m@eventify.io', role: 'participant', status: 'active' },
-    { id: 12, name: 'CloudScale Solutions', email: 'support@cloudscale.net', role: 'organizer', status: 'active' },
-    { id: 13, name: 'Rania Qasim', email: 'rania.q@eventify.io', role: 'participant', status: 'active' },
-    { id: 14, name: 'CyberShield Jordan', email: 'hello@cybershield.jo', role: 'organizer', status: 'active' },
-    { id: 15, name: 'Zaid Al-Najjar', email: 'zaid.n@eventify.io', role: 'participant', status: 'active' },
-]
+// Students come from GET /admin/users (the "All" and "Participants" tabs;
+// that endpoint lists student accounts only). Organizers are organization
+// accounts from GET /admin/organizations: read-only here, since the API has
+// no suspend/delete for organizations.
+const toParticipant = (user) => ({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: 'participant',
+    status: user.status,
+})
+
+const toOrganizer = (org) => ({
+    id: `org-${org.id}`,
+    name: org.name,
+    email: org.email,
+    role: 'organizer',
+    status: org.status,
+})
 
 export default function AdminUsers() {
     const { language } = useLanguage()
@@ -48,24 +54,78 @@ export default function AdminUsers() {
     const t = (en, arText) => (ar ? arText : en)
     const label = (map, key) => map[key]?.[ar ? 'ar' : 'en'] ?? key
 
-    const [users, setUsers] = useState(INITIAL_USERS)
+    const [users, setUsers] = useState([])
+    const [meta, setMeta] = useState(null)
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState(null)
     const [roleFilter, setRoleFilter] = useState('all')
     const [search, setSearch] = useState('')
+    // Search sent to the API, debounced so typing doesn't fire a request per key.
+    const [query, setQuery] = useState('')
     const [page, setPage] = useState(1)
+    const [busyId, setBusyId] = useState(null)
+    const [suspendingUser, setSuspendingUser] = useState(null)
+    const [suspendReason, setSuspendReason] = useState('')
+    const [deletingUser, setDeletingUser] = useState(null)
+    const [deleteReason, setDeleteReason] = useState('')
 
-    // Filtering and paging are derived from state on every render.
-    const query = search.trim().toLowerCase()
-    const matching = users.filter(
-        (u) =>
-            (roleFilter === 'all' || u.role === roleFilter) &&
-            (!query || `${u.name} ${u.email}`.toLowerCase().includes(query)),
-    )
-    const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE))
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const next = search.trim()
+            if (next === query) return
+            setLoading(true)
+            setQuery(next)
+        }, 350)
+        return () => clearTimeout(timer)
+    }, [search, query])
+
+    // Bumped to load the current page again (retry, after a delete).
+    const [reloadKey, setReloadKey] = useState(0)
+
+    useEffect(() => {
+        let cancelled = false
+        const request = roleFilter === 'organizer'
+            // The organizations endpoint has no search: its page is filtered here.
+            ? adminService.listOrganizations({ status: 'all', page }).then((res) => {
+                const q = query.toLowerCase()
+                return {
+                    rows: res.data.map(toOrganizer).filter((u) => !q || `${u.name} ${u.email}`.toLowerCase().includes(q)),
+                    meta: res.meta,
+                }
+            })
+            : adminService.listUsers({ search: query, page }).then((res) => ({ rows: res.data.map(toParticipant), meta: res.meta }))
+        request
+            .then((result) => {
+                if (cancelled) return
+                setUsers(result.rows)
+                setMeta(result.meta)
+                setLoadError(null)
+            })
+            .catch((error) => { if (!cancelled) setLoadError(error.message) })
+            .finally(() => { if (!cancelled) setLoading(false) })
+        return () => { cancelled = true }
+    }, [roleFilter, query, page, reloadKey])
+
+    const reloadUsers = () => {
+        setLoading(true)
+        setReloadKey((k) => k + 1)
+    }
+
+    const totalPages = Math.max(1, meta?.last_page ?? 1)
     const currentPage = Math.min(page, totalPages)
-    const start = (currentPage - 1) * PAGE_SIZE
-    const pageUsers = matching.slice(start, start + PAGE_SIZE)
+    const start = ((meta?.current_page ?? 1) - 1) * (meta?.per_page ?? 15)
+    const pageUsers = users
+    const totalCount = loading ? 0 : roleFilter === 'organizer' && query ? users.length : meta?.total ?? users.length
+
+    const goToPage = (p) => {
+        if (p === page) return
+        setLoading(true)
+        setPage(p)
+    }
 
     const changeRole = (role) => {
+        if (role === roleFilter) return
+        setLoading(true)
         setRoleFilter(role)
         setPage(1)
     }
@@ -75,23 +135,58 @@ export default function AdminUsers() {
         setPage(1)
     }
 
-    const setStatus = (user, status) => {
-        setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, status } : u)))
-        if (status === 'suspended') toast(t(`${user.name} suspended`, `تم تعليق حساب ${user.name}`), 'error')
-        else toast(t(`${user.name} reinstated`, `تمت إعادة تفعيل حساب ${user.name}`), 'success')
+    const runAction = async (user, action, successMessage, tone) => {
+        if (busyId) return
+        setBusyId(user.id)
+        try {
+            const res = await action()
+            if (res?.data) setUsers((prev) => prev.map((u) => (u.id === user.id ? toParticipant(res.data) : u)))
+            toast(successMessage, tone)
+            return true
+        } catch (error) {
+            toast(error.message, 'error')
+            return false
+        } finally {
+            setBusyId(null)
+        }
     }
 
-    const deleteUser = (user) => {
-        if (!window.confirm(t('Delete this record? This cannot be undone.', 'حذف هذا السجل؟ لا يمكن التراجع عن ذلك.'))) return
-        setUsers((prev) => prev.filter((u) => u.id !== user.id))
-        toast(t(`${user.name} deleted`, `تم حذف ${user.name}`), 'error')
+    // Suspending needs a reason (5-1000 characters, required by the API).
+    const setStatus = async (user, status) => {
+        if (status === 'suspended') {
+            setSuspendReason('')
+            setSuspendingUser(user)
+            return
+        }
+        await runAction(user, () => adminService.activateUser(user.id), t(`${user.name} reinstated`, `تمت إعادة تفعيل حساب ${user.name}`), 'success')
     }
 
-    const countLabel = matching.length === 0
+    const confirmSuspend = async () => {
+        const reason = suspendReason.trim()
+        if (reason.length < 5) {
+            toast(t('The reason must be at least 5 characters', 'السبب يجب أن يكون 5 أحرف على الأقل'), 'error')
+            return
+        }
+        const user = suspendingUser
+        setSuspendingUser(null)
+        await runAction(user, () => adminService.suspendUser(user.id, { reason }), t(`${user.name} suspended`, `تم تعليق حساب ${user.name}`), 'error')
+    }
+
+    const confirmDelete = async () => {
+        const user = deletingUser
+        const reason = deleteReason.trim() || undefined
+        setDeletingUser(null)
+        const ok = await runAction(user, () => adminService.deleteUser(user.id, { reason }), t(`${user.name} deleted`, `تم حذف ${user.name}`), 'error')
+        if (ok) reloadUsers()
+    }
+
+    const countLabel = loading
+        ? t('Loading users...', 'جاري تحميل المستخدمين...')
+        : totalCount === 0
         ? t('0 users', '0 مستخدم')
         : t(
-            `Showing ${start + 1}–${start + pageUsers.length} of ${matching.length} users`,
-            `عرض ${start + 1}–${start + pageUsers.length} من ${matching.length} مستخدم`,
+            `Showing ${start + 1}–${start + pageUsers.length} of ${totalCount} users`,
+            `عرض ${start + 1}–${start + pageUsers.length} من ${totalCount} مستخدم`,
         )
 
     return (
@@ -156,7 +251,7 @@ export default function AdminUsers() {
                         </div>
                         {/* id is a styling hook only (staggered entrance + row hover in admin.css) */}
                         <div className="divide-y divide-outline-variant/30" id="users-list">
-                            {pageUsers.map((user) => (
+                            {!loading && !loadError && pageUsers.map((user) => (
                                 <div
                                     key={user.id}
                                     className="grid grid-cols-1 md:grid-cols-12 gap-3 md:gap-4 px-6 py-4 items-center fade-in"
@@ -178,12 +273,12 @@ export default function AdminUsers() {
                                         {label(ROLE_LABELS, user.role)}
                                     </div>
                                     <div className="md:col-span-2">
-                                        <span className={`badge ${user.status === 'active' ? 'badge--approved' : 'badge--rejected'}`}>
+                                        <span className={`badge ${user.status === 'active' || user.status === 'approved' ? 'badge--approved' : user.status === 'pending' ? 'badge--pending' : 'badge--rejected'}`}>
                                             {label(STATUS_LABELS, user.status)}
                                         </span>
                                     </div>
                                     <div className="md:col-span-3 flex justify-end gap-2">
-                                        {user.status === 'active' ? (
+                                        {user.role === 'organizer' ? null : user.status === 'active' ? (
                                             <button
                                                 type="button"
                                                 className="btn-danger-outline"
@@ -200,18 +295,35 @@ export default function AdminUsers() {
                                                 {t('Reinstate', 'إعادة تفعيل')}
                                             </button>
                                         )}
+                                        {user.role !== 'organizer' && (
                                         <button
                                             type="button"
                                             className="btn-danger-outline"
-                                            onClick={() => deleteUser(user)}
+                                            onClick={() => { setDeleteReason(''); setDeletingUser(user) }}
+                                            disabled={busyId === user.id}
                                         >
                                             {t('Delete', 'حذف')}
                                         </button>
+                                        )}
                                     </div>
                                 </div>
                             ))}
                         </div>
-                        {matching.length === 0 && (
+                        {!loading && loadError && (
+                            <div className="empty-state fade-in">
+                                <span className="empty-state__icon">
+                                    <span className="material-symbols-outlined" aria-hidden="true">
+                                        cloud_off
+                                    </span>
+                                </span>
+                                <h3>{t('Could not load users', 'تعذّر تحميل المستخدمين')}</h3>
+                                <p>{loadError}</p>
+                                <button type="button" className="btn-secondary" onClick={reloadUsers}>
+                                    {t('Try again', 'إعادة المحاولة')}
+                                </button>
+                            </div>
+                        )}
+                        {!loading && !loadError && totalCount === 0 && (
                             <div className="empty-state fade-in">
                                 <span className="empty-state__icon">
                                     <span className="material-symbols-outlined" aria-hidden="true">
@@ -222,12 +334,12 @@ export default function AdminUsers() {
                                 <p>{t('No users match your search or filters.', 'لا يوجد مستخدمون مطابقون للبحث أو الفلتر.')}</p>
                             </div>
                         )}
-                        {matching.length > 0 && (
+                        {!loadError && totalCount > 0 && (
                             <div className="pagination">
                                 <button
                                     type="button"
                                     disabled={currentPage === 1}
-                                    onClick={() => setPage(currentPage - 1)}
+                                    onClick={() => goToPage(currentPage - 1)}
                                 >
                                     {t('Prev', 'السابق')}
                                 </button>
@@ -236,7 +348,7 @@ export default function AdminUsers() {
                                         key={p}
                                         type="button"
                                         aria-current={p === currentPage}
-                                        onClick={() => setPage(p)}
+                                        onClick={() => goToPage(p)}
                                     >
                                         {p}
                                     </button>
@@ -244,7 +356,7 @@ export default function AdminUsers() {
                                 <button
                                     type="button"
                                     disabled={currentPage === totalPages}
-                                    onClick={() => setPage(currentPage + 1)}
+                                    onClick={() => goToPage(currentPage + 1)}
                                 >
                                     {t('Next', 'التالي')}
                                 </button>
@@ -253,6 +365,111 @@ export default function AdminUsers() {
                     </div>
                 </main>
             </div>
+
+            {/* Suspend Reason Dialog */}
+            {suspendingUser && (
+                <div
+                    className="fixed inset-0 z-[100000] overflow-y-auto bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 min-h-screen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="suspend-dialog-title"
+                    dir={ar ? 'rtl' : 'ltr'}
+                    onClick={() => setSuspendingUser(null)}
+                >
+                    <div
+                        className="relative my-auto w-full max-w-md bg-white dark:bg-[#16181c] rounded-3xl shadow-2xl border border-gray-200/90 dark:border-white/10 p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div>
+                            <h3 id="suspend-dialog-title" className="text-lg font-bold text-gray-900 dark:text-white">
+                                {t(`Suspend "${suspendingUser.name}"`, `تعليق حساب "${suspendingUser.name}"`)}
+                            </h3>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                                {t(
+                                    'Reason for suspending this account (at least 5 characters):',
+                                    'سبب تعليق الحساب (5 أحرف على الأقل):',
+                                )}
+                            </p>
+                        </div>
+                        <textarea
+                            className="input-primary w-full"
+                            rows={4}
+                            value={suspendReason}
+                            onChange={(e) => setSuspendReason(e.target.value)}
+                            placeholder={t('Write the reason here...', 'اكتبي السبب هون...')}
+                            autoFocus
+                        />
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setSuspendingUser(null)}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                            >
+                                {t('Cancel', 'إلغاء')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmSuspend}
+                                disabled={busyId === suspendingUser.id}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
+                            >
+                                {t('Confirm Suspension', 'تأكيد التعليق')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Confirm Dialog */}
+            {deletingUser && (
+                <div
+                    className="fixed inset-0 z-[100000] overflow-y-auto bg-black/75 backdrop-blur-md flex items-center justify-center p-4 sm:p-6 min-h-screen"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="delete-dialog-title"
+                    dir={ar ? 'rtl' : 'ltr'}
+                    onClick={() => setDeletingUser(null)}
+                >
+                    <div
+                        className="relative my-auto w-full max-w-md bg-white dark:bg-[#16181c] rounded-3xl shadow-2xl border border-gray-200/90 dark:border-white/10 p-6 space-y-4"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div>
+                            <h3 id="delete-dialog-title" className="text-lg font-bold text-gray-900 dark:text-white">
+                                {t(`Delete "${deletingUser.name}"?`, `حذف "${deletingUser.name}"؟`)}
+                            </h3>
+                            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+                                {t('This record will be deleted. This cannot be undone.', 'هذا السجل رح يتحذف. لا يمكن التراجع عن ذلك.')}
+                            </p>
+                        </div>
+                        <textarea
+                            className="input-primary w-full"
+                            rows={3}
+                            value={deleteReason}
+                            onChange={(e) => setDeleteReason(e.target.value)}
+                            placeholder={t('Reason for deleting (optional)...', 'سبب الحذف (اختياري)...')}
+                            autoFocus
+                        />
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setDeletingUser(null)}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                            >
+                                {t('Cancel', 'إلغاء')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={confirmDelete}
+                                disabled={busyId === deletingUser.id}
+                                className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
+                            >
+                                {t('Confirm Delete', 'تأكيد الحذف')}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     )
 }

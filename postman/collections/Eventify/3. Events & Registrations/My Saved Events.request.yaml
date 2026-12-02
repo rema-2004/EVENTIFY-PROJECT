@@ -1,0 +1,7 @@
+$kind: http-request
+description: Retrieve student's bookmarked events.
+url: "{{base_url}}/my/saved-opportunities"
+method: GET
+headers:
+  Accept: application/json
+order: 8000

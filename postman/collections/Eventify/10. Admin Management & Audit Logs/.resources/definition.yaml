@@ -1,0 +1,9 @@
+$kind: collection
+description: "Platform admin controls: approve organizations/events, moderate users, and inspect/export audit logs. Uses {{admin_token}}."
+auth:
+  - id: 89f9c07b-f45a-4e96-9ce4-2f242b3ecb0e
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{admin_token}}"
+order: 10000

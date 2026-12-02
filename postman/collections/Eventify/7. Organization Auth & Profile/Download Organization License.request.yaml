@@ -1,0 +1,7 @@
+$kind: http-request
+description: Download uploaded organization license file.
+url: "{{base_url}}/org/profile/license"
+method: GET
+headers:
+  Accept: application/json
+order: 11000

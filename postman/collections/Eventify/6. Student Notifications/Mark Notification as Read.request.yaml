@@ -1,0 +1,7 @@
+$kind: http-request
+description: Mark a single notification as read using {{notification_id}}.
+url: "{{base_url}}/notifications/{{notification_id}}/read"
+method: PATCH
+headers:
+  Accept: application/json
+order: 4000

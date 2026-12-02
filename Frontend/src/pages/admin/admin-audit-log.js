@@ -10,7 +10,6 @@ export function initAdminAuditLog() {
     const state = {
         query: '', user: 'all', type: 'all', role: 'all', status: 'all', location: 'all',
         range: 'all', customStart: '', customEnd: '',
-        adv: { ip: '', device: '', browser: '', os: '', sessionId: '' },
         sortKey: 'timestamp', sortDir: 'desc', page: 1, pageSize: 20
     };
 
@@ -22,7 +21,6 @@ export function initAdminAuditLog() {
     const tableWrap = $('#audit-table-wrap');
     const skeleton = $('#audit-skeleton');
     const pagination = $('#audit-pagination');
-    const securityList = $('#audit-security-list');
 
     const STATUS_BADGE = { Success: 'badge--approved', Failed: 'badge--rejected', Warning: 'badge--pending' };
 
@@ -151,12 +149,6 @@ export function initAdminAuditLog() {
             if (state.status !== 'all' && l.status !== state.status) return false;
             if (state.location !== 'all' && l.location !== state.location) return false;
             if (!inDateRange(l)) return false;
-            const a = state.adv;
-            if (a.ip && l.ip.toLowerCase().indexOf(a.ip.toLowerCase()) === -1) return false;
-            if (a.device && l.device.toLowerCase().indexOf(a.device.toLowerCase()) === -1) return false;
-            if (a.browser && l.browser.toLowerCase().indexOf(a.browser.toLowerCase()) === -1) return false;
-            if (a.os && l.os.toLowerCase().indexOf(a.os.toLowerCase()) === -1) return false;
-            if (a.sessionId && l.sessionId.toLowerCase().indexOf(a.sessionId.toLowerCase()) === -1) return false;
             return true;
         });
     }
@@ -253,21 +245,42 @@ export function initAdminAuditLog() {
         $('#audit-detail-device').textContent = `${l.device} · ${l.browser}`;
         if ($('#audit-detail-os')) $('#audit-detail-os').textContent = l.os;
 
+        // Keyed by the exact `action` string the backend writes (AuditLog::record
+        // call sites across the API) — every value here must match one of those
+        // literally, or the row silently falls back to the generic explanation below.
         const explanationMap = {
             'Login': `Authentication event: The user initiated a session authentication request from ${l.ip} using ${l.browser} on ${l.os}. Outcome: ${l.status}. Audit assessment: ${l.status === 'Success' ? 'Standard user access granted.' : 'Authentication failure recorded; monitored for brute-force or credential abuse.'}`,
             'Logout': `Session termination: The authenticated session ${l.sessionId} was cleanly invalidated and closed. Audit assessment: Clean session closure; access tokens revoked.`,
+            'Registered Account': `Account creation: A new participant account was registered for ${l.user}. Audit assessment: Standard onboarding event.`,
+            'Registered Organization': `Account creation: A new organization account was registered (${l.user}). Audit assessment: Pending verification before the organization can publish events.`,
+            'Reset Password': `Credential recovery: The password for ${l.user} was reset. Audit assessment: All prior sessions were revoked; monitored for account-takeover patterns.`,
+            'Changed Password': `Credential change: ${l.user} changed their account password. Audit assessment: Routine self-service security action.`,
+            'Changed Email': `Profile change: The email address on file for ${l.user} was updated. Audit assessment: Verify the new address was confirmed before granting further access.`,
+            'Requested Email Change': `Profile change requested: ${l.user} requested a new email address pending confirmation. Audit assessment: No access changes take effect until the new address is verified.`,
+            'Updated Profile': `Profile modification: ${l.user} updated their personal profile information. Audit assessment: Low-risk self-service action.`,
+            'Updated Organization Profile': `Profile modification: ${l.user} updated the organization's public profile. Audit assessment: Low-risk self-service action.`,
+            'Submitted Organization Verification': `Compliance submission: ${l.user} submitted registration documents for verification. Audit assessment: Awaiting administrative review before the organization is marked verified.`,
+            'Downloaded Organization License': `Document access: ${l.user} downloaded a license/registration document for ${l.target}. Audit assessment: Document access tracked for compliance.`,
+            'Uploaded Organization License': `Document submission: ${l.user} uploaded a license/registration document. Audit assessment: Document queued for administrative verification.`,
+            'Approved Organization': `Administrative approval: Platform administrator ${l.user} approved organizational credentials and verification for ${l.target}. Audit assessment: High-trust decision; organization authorized to publish official events.`,
+            'Rejected Organization': `Application decision: Administrator ${l.user} rejected the verification submission for ${l.target}. Audit assessment: Organization remains unverified; documentation or eligibility issue recorded.`,
             'Created Event': `Resource generation: Organization user ${l.user} published or drafted a new event entity (${l.target}). Audit assessment: New content submitted to the platform catalog awaiting registration/lifecycle tracking.`,
             'Updated Event': `Content modification: Event parameters, schedule, or descriptions for ${l.target} were modified by ${l.user}. Audit assessment: Verified edit by authorized entity; integrity checks passed.`,
-            'Approved Organization': `Administrative approval: Platform administrator ${l.user} approved organizational credentials and verification for ${l.target}. Audit assessment: High-trust decision; organization authorized to publish official events.`,
-            'Rejected Application': `Application decision: Administrator ${l.user} rejected the submission for ${l.target}. Audit assessment: Application did not meet necessary platform criteria or documentation requirements.`,
-            'Deleted User': `Data deletion / Account removal (Sensitive): Administrator ${l.user} executed an account purge on ${l.target}. Audit assessment: High-risk privileged operation; user records flagged for retention policy compliance.`,
             'Deleted Event': `Resource removal (Sensitive): Event ${l.target} was removed by ${l.user}. Audit assessment: Event cancelled and unlisted from all public views and participant dashboards.`,
-            'Changed Permissions': `Access Control modification (Privileged): Security privileges for ${l.target} were updated by ${l.user}. Audit assessment: Critical security checkpoint; privileges updated in accordance with role-based access control (RBAC).`,
-            'Suspended Account': `Security enforcement: Account ${l.target} was suspended from platform access by ${l.user}. Audit assessment: Defensive measure executed following policy violation or investigation.`,
-            'Changed Security Settings': `Platform governance: Global security policies or configuration settings were altered by ${l.user}. Audit assessment: Critical platform-wide configuration update; security baseline modified.`,
-            'Verified Organization': `Compliance verification: Official registration licenses and verified legal documents for ${l.target} were inspected and validated by ${l.user}. Audit assessment: Verified official organizational identity.`,
-            'Exported Report': `Data extraction: Export file generated by ${l.user} in module ${l.location}. Audit assessment: Data download tracking for compliance and leak prevention.`,
-            'Submitted Application': `Participant registration: Participant ${l.user} submitted an entry registration for ${l.target}. Audit assessment: Regular participation lifecycle record.`
+            'Approved Event': `Content moderation: Administrator ${l.user} approved event ${l.target} for publication. Audit assessment: Event now visible to students and open for registration per its own settings.`,
+            'Rejected Event': `Content moderation: Administrator ${l.user} rejected event ${l.target}. Audit assessment: Event remains unpublished; organization notified with the stated reason.`,
+            'Registered for Event': `Participant registration: ${l.user} registered for ${l.target}. Audit assessment: Regular participation lifecycle record.`,
+            'Cancelled Registration': `Participant action: ${l.user} cancelled their registration for ${l.target}. Audit assessment: Seat released back to the event's capacity.`,
+            'Approved Applicant': `Applicant decision: ${l.user} approved an application for ${l.target}. Audit assessment: Participant seat confirmed.`,
+            'Rejected Applicant': `Applicant decision: ${l.user} rejected an application for ${l.target}. Audit assessment: Participant notified; seat remains available.`,
+            'Submitted Team': `Team registration: ${l.user} submitted a team for ${l.target}. Audit assessment: Pending organizer review.`,
+            'Approved Team': `Team decision: ${l.user} approved a team registration for ${l.target}. Audit assessment: All listed members confirmed for participation.`,
+            'Rejected Team': `Team decision: ${l.user} rejected a team registration for ${l.target}. Audit assessment: Team notified; seats remain available.`,
+            'Activated User': `Account status change: Administrator ${l.user} reactivated the account for ${l.target}. Audit assessment: Full platform access restored.`,
+            'Suspended User': `Account restriction (Sensitive): Administrator ${l.user} suspended the account for ${l.target}. Audit assessment: Access revoked pending review; all active sessions were terminated.`,
+            'Banned User': `Account restriction (Sensitive): Administrator ${l.user} permanently banned the account for ${l.target}. Audit assessment: Access permanently revoked; all active sessions were terminated.`,
+            'Deleted User': `Data deletion / Account removal (Sensitive): Administrator ${l.user} executed an account purge on ${l.target}. Audit assessment: High-risk privileged operation; user records flagged for retention policy compliance.`,
+            'Exported Audit Log': `Data extraction (Sensitive): ${l.user} exported the audit log. Audit assessment: Export tracked for compliance and leak-prevention review.`,
         };
         const fullExplanation = explanationMap[l.action] || `${l.details} Action executed on target "${l.target}" by user "${l.user}" (${l.role}) from IP ${l.ip} with status: ${l.status}.`;
         $('#audit-detail-notes').textContent = fullExplanation;
@@ -313,7 +326,6 @@ export function initAdminAuditLog() {
         state.query = ''; state.user = 'all'; state.type = 'all'; state.role = 'all';
         state.status = 'all'; state.location = 'all'; state.range = 'all';
         state.customStart = ''; state.customEnd = '';
-        state.adv = { ip: '', device: '', browser: '', os: '', sessionId: '' };
         state.page = 1;
 
         $('#audit-search').value = '';
@@ -323,7 +335,6 @@ export function initAdminAuditLog() {
         $('#audit-filter-location').value = 'all';
         $('#audit-filter-range').value = 'all';
         $('#audit-custom-range').hidden = true;
-        ['#audit-adv-ip', '#audit-adv-device', '#audit-adv-browser', '#audit-adv-os', '#audit-adv-session'].forEach(sel => { $(sel).value = ''; });
 
         renderAuditLogs();
         showToast('Filters have been reset');
@@ -354,13 +365,6 @@ export function initAdminAuditLog() {
     });
     listen($('#audit-range-start'), 'change', (e) => { state.customStart = e.target.value; state.page = 1; renderAuditLogs(); });
     listen($('#audit-range-end'), 'change', (e) => { state.customEnd = e.target.value; state.page = 1; renderAuditLogs(); });
-
-    listen($('#btn-advanced-toggle'), 'click', () => {
-        const panel = $('#audit-advanced-panel');
-        panel.hidden = !panel.hidden;
-    });
-    [['#audit-adv-ip', 'ip'], ['#audit-adv-device', 'device'], ['#audit-adv-browser', 'browser'], ['#audit-adv-os', 'os'], ['#audit-adv-session', 'sessionId']]
-        .forEach(([sel, key]) => listen($(sel), 'input', (e) => { state.adv[key] = e.target.value.trim(); state.page = 1; renderAuditLogs(); }));
 
     $$('.dash-table th[data-sort]').forEach(th => listen(th, 'click', () => {
         const column = th.dataset.sort;

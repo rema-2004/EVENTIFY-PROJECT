@@ -1,0 +1,20 @@
+$kind: http-request
+description: Browse published events. Automatically sets {{event_slug}} to the first non-competition event and {{competition_slug}} to the first competition.
+url: "{{base_url}}/events"
+method: GET
+headers:
+  Accept: application/json
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && Array.isArray(json.data)) {
+        const solo = json.data.find(e => e.type !== 'competition');
+        const comp = json.data.find(e => e.type === 'competition');
+        if (solo && solo.slug) pm.environment.set('event_slug', solo.slug);
+        if (comp && comp.slug) pm.environment.set('competition_slug', comp.slug);
+      }
+    language: text/javascript
+order: 1000

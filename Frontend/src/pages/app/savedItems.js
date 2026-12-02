@@ -1,14 +1,39 @@
-// Shared "saved" bookmark state between explore.jsx, opportunity.jsx and index.jsx, persisted
-// across navigation and reloads. Pages key by the same opportunity id (e.g. 'global-ai-innovation-challenge').
-import { readJSON, writeJSON } from '../../utils/storage'
+// Shared "saved" bookmark state between explore.jsx, opportunity.jsx, index.jsx and saved.jsx.
+// Backed by the API (/my/saved-opportunities, POST|DELETE /events/{slug}/save); events are keyed by slug.
+import { useCallback, useEffect, useState } from 'react'
+import { useAuth } from '../../hooks/useAuth'
+import { loadSavedSlugs, subscribeSaved, toggleSavedSlug } from './studentApi.js'
 
-const STORAGE_KEY = 'eventify_saved_ids'
+let ownerId = null
 
-export function loadSavedIds() {
-    const raw = readJSON(STORAGE_KEY, [])
-    return new Set(Array.isArray(raw) ? raw : [])
-}
+/**
+ * Returns [savedSlugs:Set, toggle(slug) => Promise<boolean>, loading].
+ * toggle resolves to the new state (true = saved) and rejects with ApiError.
+ */
+export function useSavedSlugs() {
+    const { account } = useAuth()
+    const accountId = account?.id ?? null
+    const [saved, setSaved] = useState(() => new Set())
+    const [loading, setLoading] = useState(true)
 
-export function persistSavedIds(idSet) {
-    writeJSON(STORAGE_KEY, [...idSet])
+    useEffect(() => {
+        let alive = true
+        const unsubscribe = subscribeSaved((set) => { if (alive && set) setSaved(new Set(set)) })
+        if (accountId) {
+            const force = ownerId !== accountId
+            ownerId = accountId
+            loadSavedSlugs(force)
+                .then((set) => { if (alive) setSaved(new Set(set)) })
+                .catch(() => { /* list stays empty; actions still work */ })
+                .finally(() => { if (alive) setLoading(false) })
+        }
+        return () => {
+            alive = false
+            unsubscribe()
+        }
+    }, [accountId])
+
+    const toggle = useCallback((slug) => toggleSavedSlug(slug), [])
+
+    return [saved, toggle, loading]
 }

@@ -1,0 +1,33 @@
+$kind: http-request
+description: Create a competition and submit for Admin approval (`status` becomes `pending`; approve via Folder 10 before students can see it). Saves {{competition_slug}}.
+url: "{{base_url}}/org/events"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "Jordan National Hackathon 2026",
+      "type": "competition",
+      "description": "A 48-hour student coding competition.",
+      "location": "Amman, JO",
+      "requirements": "Teams of 2 to 4 students.",
+      "start_date": "2026-12-10",
+      "end_date": "2026-12-12",
+      "registration_deadline": "2026-12-08",
+      "capacity": 100,
+      "team_size": "2-4 members",
+      "prize": "$5,000 Cash Prize",
+      "participation_type": "team",
+      "min_team_size": 2,
+      "max_team_size": 4,
+      "action": "submit"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.slug) { pm.environment.set('competition_slug', json.data.slug); }
+    language: text/javascript
+order: 6000

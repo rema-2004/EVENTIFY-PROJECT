@@ -1,0 +1,11 @@
+$kind: http-request
+description: Revoke organization token ({{org_token}}).
+url: "{{base_url}}/org/logout"
+method: POST
+headers:
+  Accept: application/json
+auth:
+  type: bearer
+  credentials:
+    token: "{{org_token}}"
+order: 4000

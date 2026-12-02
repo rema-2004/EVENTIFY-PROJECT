@@ -1,0 +1,13 @@
+$kind: http-request
+description: List all teams registered in {{competition_slug}}.
+url: "{{base_url}}/events/{{competition_slug}}/teams"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) { pm.environment.set('team_id', json.data[0].id); }
+    language: text/javascript
+order: 1000

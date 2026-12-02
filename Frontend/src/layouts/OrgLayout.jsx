@@ -13,7 +13,10 @@ export default function OrgLayout() {
 
     return (
         <div className="org-layout min-h-screen bg-[var(--surface)] text-[var(--text-main)]">
-            <Outlet />
+            {/* key={pathname}: a fresh mount per page, so the fade-in replays on every navigation */}
+            <div key={location.pathname} className="page-transition">
+                <Outlet />
+            </div>
         </div>
     )
 }

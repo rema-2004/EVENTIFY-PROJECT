@@ -1,0 +1,25 @@
+$kind: http-request
+description: Register a new student account and save {{token}} and {{student_id}}.
+url: "{{base_url}}/register"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Test Student",
+      "email": "student@example.com",
+      "password": "{{student_password}}",
+      "password_confirmation": "{{student_password}}"
+    }
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.token) { pm.environment.set('token', json.data.token); }
+      if (json.data && json.data.user && json.data.user.id) { pm.environment.set('student_id', json.data.user.id); }
+    language: text/javascript
+order: 1000

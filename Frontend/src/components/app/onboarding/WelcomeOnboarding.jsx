@@ -1,12 +1,10 @@
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../../hooks/useLanguage'
-import { useOnboarding } from '../../../context/OnboardingContext'
 
 export default function WelcomeOnboarding() {
     const navigate = useNavigate()
     const { language } = useLanguage()
     const ar = language === 'ar'
-    const { setIsProfileComplete } = useOnboarding()
 
     const handleUploadClick = () => {
         navigate('/app/upload-cv')
@@ -300,18 +298,6 @@ export default function WelcomeOnboarding() {
                             <span className="text-emerald-400 font-bold">{ar ? 'عن بُعد • عالمي' : 'Global • Remote'}</span>
                         </div>
                     </div>
-                </div>
-
-                {/* Developer / Demo convenience bar */}
-                <div className="pt-4 pb-2 text-center">
-                    <button
-                        type="button"
-                        onClick={() => setIsProfileComplete(true)}
-                        className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-gray-400 hover:text-[#FF4D2E] dark:hover:text-white bg-slate-100 hover:bg-slate-200 dark:bg-white/5 dark:hover:bg-white/10 px-4 py-2 rounded-xl border border-slate-200 dark:border-white/10 transition-colors shadow-sm cursor-pointer"
-                    >
-                        <span className="material-symbols-outlined text-[15px] text-[#FF4D2E]">visibility</span>
-                        <span>{ar ? 'معاينة تجريبية سريعة: تخطي إلى شاشة التوصيات المفتوحة' : 'Quick Preview: Skip directly to Unlocked Dashboard'}</span>
-                    </button>
                 </div>
             </div>
         </div>

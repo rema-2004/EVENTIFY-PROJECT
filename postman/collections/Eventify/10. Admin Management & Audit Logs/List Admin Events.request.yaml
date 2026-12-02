@@ -1,0 +1,7 @@
+$kind: http-request
+description: List all events (pending, published, rejected) for moderation.
+url: "{{base_url}}/admin/events"
+method: GET
+headers:
+  Accept: application/json
+order: 7000

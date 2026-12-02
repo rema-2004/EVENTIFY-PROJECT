@@ -1,0 +1,16 @@
+$kind: http-request
+description: List platform users. Sets {{user_id}} to a non-admin participant.
+url: "{{base_url}}/admin/users"
+method: GET
+headers:
+  Accept: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.length > 0) {
+        const nonAdmin = json.data.find(u => u.role !== 'admin');
+        if (nonAdmin) pm.environment.set('user_id', nonAdmin.id);
+      }
+    language: text/javascript
+order: 11000

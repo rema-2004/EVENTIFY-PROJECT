@@ -8,19 +8,22 @@ import App from './App.jsx'
 import { ThemeProvider } from './context/ThemeContext'
 import { LanguageProvider } from './context/LanguageContext'
 import { OnboardingProvider } from './context/OnboardingContext'
+import { AuthProvider } from './context/AuthContext'
 
 // Render once the starting language file has loaded (see i18n/index.js).
 // Render anyway if it fails, so a translation error never leaves a blank page.
 const render = () => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
-      <ThemeProvider>
-        <LanguageProvider>
-          <OnboardingProvider>
-            <App />
-          </OnboardingProvider>
-        </LanguageProvider>
-      </ThemeProvider>
+      <AuthProvider>
+        <ThemeProvider>
+          <LanguageProvider>
+            <OnboardingProvider>
+              <App />
+            </OnboardingProvider>
+          </LanguageProvider>
+        </ThemeProvider>
+      </AuthProvider>
     </BrowserRouter>
   </StrictMode>,
 )

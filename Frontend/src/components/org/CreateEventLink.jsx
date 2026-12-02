@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { DRAFT_KEY } from '../../pages/org/org-opportunities-data.js'
 
@@ -15,10 +15,19 @@ function loadDraftTitle() {
 
 // غلاف لأي رابط "إنشاء فعالية" بالتطبيق (السايدبار، أو زر صفحة الفرص): لو فيه مسودة
 // محفوظة فعلاً، يسأل قبل ما يكمّلها أو يبلش فورم فاضي، بدل ما يحمّل المسودة بصمت.
-export default function CreateEventLink({ className, children }) {
+export default function CreateEventLink({ className, children, 'aria-current': ariaCurrent }) {
     const { isRtl } = useLanguage()
     const navigate = useNavigate()
+    const location = useLocation()
     const [modalOpen, setModalOpen] = useState(false)
+
+    // Escape يسكّر نافذة السؤال
+    useEffect(() => {
+        if (!modalOpen) return
+        const onKey = e => { if (e.key === 'Escape') setModalOpen(false) }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [modalOpen])
 
     const handleClick = (e) => {
         if (!loadDraftTitle()) return // ما في مسودة: الرابط يشتغل عادي
@@ -29,12 +38,19 @@ export default function CreateEventLink({ className, children }) {
     const startFresh = () => {
         try { localStorage.removeItem(DRAFT_KEY) } catch { /* ignore */ }
         setModalOpen(false)
+        // بالفعل عم نقف بنفس الصفحة: React Router ما بيعيد تركيب الفورم لنفس
+        // المسار، فبتظل قيم المسودة القديمة بالذاكرة رغم حذفها من التخزين.
+        // تحميل كامل يضمن فورم فاضي فعلاً.
+        if (location.pathname === '/org/create-event') {
+            window.location.assign('/org/create-event')
+            return
+        }
         navigate('/org/create-event')
     }
 
     return (
         <>
-            <Link className={className} to="/org/create-event" onClick={handleClick}>
+            <Link className={className} to="/org/create-event" onClick={handleClick} aria-current={ariaCurrent}>
                 {children}
             </Link>
 
@@ -54,8 +70,15 @@ export default function CreateEventLink({ className, children }) {
                     }}
                     onClick={e => { if (e.target === e.currentTarget) setModalOpen(false) }}
                 >
-                    <div className="confirm-dialog fade-in-up" style={{ position: 'static', margin: 0 }}>
-                        <h3>{isRtl ? 'عندك مسودة فعالية غير مكتملة' : 'You have an unfinished opportunity draft'}</h3>
+                    <div
+                        className="confirm-dialog fade-in-up"
+                        style={{ position: 'static', margin: 0 }}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="create-draft-dialog-title"
+                        dir={isRtl ? 'rtl' : 'ltr'}
+                    >
+                        <h3 id="create-draft-dialog-title">{isRtl ? 'عندك مسودة فعالية غير مكتملة' : 'You have an unfinished opportunity draft'}</h3>
                         <p>{loadDraftTitle()}</p>
                         <p style={{ marginTop: 4 }}>
                             {isRtl
@@ -63,7 +86,7 @@ export default function CreateEventLink({ className, children }) {
                                 : 'Continue it, or start a new blank opportunity?'}
                         </p>
                         <div className="confirm-dialog__actions">
-                            <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)}>
+                            <button type="button" className="btn-secondary" onClick={() => setModalOpen(false)} autoFocus>
                                 {isRtl ? 'إلغاء' : 'Cancel'}
                             </button>
                             <button type="button" className="btn-secondary" onClick={startFresh}>

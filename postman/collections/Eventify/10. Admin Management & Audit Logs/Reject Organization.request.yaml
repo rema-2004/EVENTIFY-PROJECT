@@ -1,0 +1,13 @@
+$kind: http-request
+description: Reject an organization with admin notes.
+url: "{{base_url}}/admin/organizations/{{organization_id}}/reject"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "admin_notes": "License document is missing or unclear."
+    }
+order: 6000

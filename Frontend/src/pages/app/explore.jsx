@@ -1,63 +1,12 @@
-import { useState, useCallback, memo, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useCallback, memo, useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
-import { loadSavedIds, persistSavedIds } from './savedItems.js'
-import { loadAllOpportunities, getDisplayName, getDisplayMeta } from '../org/org-opportunities-data.js'
-import { resolveRegistrationStatus, resolveRegistrationClosedReason } from '../../utils/opportunityStatus'
-
-// أيقونة وخلفية افتراضية للفرص الحقيقية (بدون صورة غلاف فعلية مرفوعة على خادم)
-const CATEGORY_CARD_META = {
-    Competition: { icon: 'emoji_events', iconColor: 'text-amber-500', bgClass: 'bg-gradient-to-br from-amber-500/20 to-orange-500/10', typeColor: 'text-amber-600', cat: 'competition' },
-    Event:       { icon: 'event',        iconColor: 'text-primary',   bgClass: 'bg-gradient-to-br from-primary/20 to-secondary/20',   typeColor: 'text-primary',   cat: 'event' },
-    Workshop:    { icon: 'build',        iconColor: 'text-secondary', bgClass: 'bg-gradient-to-br from-secondary/20 to-primary/10',   typeColor: 'text-secondary', cat: 'workshop' },
-    Course:      { icon: 'school',       iconColor: 'text-tertiary',  bgClass: 'bg-gradient-to-br from-tertiary/20 to-primary/10',    typeColor: 'text-tertiary',  cat: 'course' },
-}
-
-// بعض فرص البذور القديمة ما إلها حقل category صريح — نحاول نستنتجها من نص الـ meta الجاهز
-function inferCategoryKey(opp) {
-    if (opp.category && CATEGORY_CARD_META[opp.category]) return opp.category
-    const text = `${opp.meta || ''} ${opp.metaAr || ''}`.toLowerCase()
-    if (text.includes('competition') || text.includes('hackathon') || text.includes('مسابقة') || text.includes('هاكاثون')) return 'Competition'
-    if (text.includes('workshop') || text.includes('ورشة')) return 'Workshop'
-    if (text.includes('course') || text.includes('دورة')) return 'Course'
-    return 'Event'
-}
-
-// تحويل فرصة حقيقية من بيانات المنظمة إلى الشكل الذي تتوقعه بطاقة "استكشاف"
-function orgOpportunityToCard(opp, ar) {
-    const meta = CATEGORY_CARD_META[inferCategoryKey(opp)]
-    const participationType = opp.participationTypeCode === 'solo' || opp.participationTypeCode === 'team'
-        ? opp.participationTypeCode
-        : 'both'
-
-    return {
-        id: opp.id,
-        cat: meta.cat,
-        match: 90,
-        participationType,
-        allowsSolo: opp.allowsSolo !== false,
-        badgeColor: 'bg-secondary',
-        img: null,
-        icon: meta.icon,
-        iconColor: meta.iconColor,
-        bgClass: meta.bgClass,
-        typeColor: meta.typeColor,
-        type: meta.cat.toUpperCase(),
-        title: getDisplayName(opp, ar),
-        sub: getDisplayMeta(opp, ar),
-        // بيانات حقيقية إضافية يحتاجها منطق حالة التسجيل بصفحة الفرصة
-        status: opp.status,
-        startDate: opp.startDate,
-        endDate: opp.endDate,
-        registrationStartDate: opp.registrationStartDate,
-        registrationEndDate: opp.registrationEndDate,
-        capacity: opp.capacity,
-        applicantsCount: opp.applicantsCount ?? opp.applicants,
-    }
-}
+import { useSavedSlugs } from './savedItems.js'
+import { eventService } from '../../services/user/eventService.js'
+import { eventToCard, closedReasonOf, fetchAllPages, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
 
 const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
     return (
@@ -81,17 +30,27 @@ export default function Explore() {
 
     const [category, setCategory] = useState('all')
     const [participationFilter, setParticipationFilter] = useState('all')
-    const [searchQuery, setSearchQuery] = useState('')
-    const [saved, setSaved] = useState(loadSavedIds)
+    const [searchParams] = useSearchParams()
+    const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '')
+    const [saved, toggleSaved] = useSavedSlugs()
     const [toast, setToast] = useState(null)
+    const [events, setEvents] = useState([])
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
+
+    // Published events from the API (all pages).
+    useEffect(() => {
+        let alive = true
+        fetchAllPages(eventService.list)
+            .then(({ items }) => { if (alive) setEvents(items) })
+            .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, false)) })
+            .finally(() => { if (alive) setLoading(false) })
+        return () => { alive = false }
+    }, [])
 
     const openOpportunity = (card) => {
-        try {
-            sessionStorage.setItem('eventify_selected_competition', JSON.stringify(card))
-        } catch {
-            // ignore
-        }
-        navigate('/app/opportunity', { state: { competition: card } })
+        rememberSelected(card)
+        navigate(opportunityUrl(card.slug), { state: { competition: card } })
     }
 
     const showToast = (msg, tone = 'success') => {
@@ -101,19 +60,12 @@ export default function Explore() {
 
     const toggleSave = useCallback((id, e) => {
         e.stopPropagation()
-        setSaved((prev) => {
-            const next = new Set(prev)
-            if (next.has(id)) {
-                next.delete(id)
-                showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
-            } else {
-                next.add(id)
-                showToast(ar ? 'تم الحفظ لوقت لاحق' : 'Saved for later')
-            }
-            persistSavedIds(next)
-            return next
-        })
-    }, [ar])
+        toggleSaved(id)
+            .then((nowSaved) => showToast(nowSaved
+                ? (ar ? 'تم الحفظ لوقت لاحق' : 'Saved for later')
+                : (ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')))
+            .catch((err) => showToast(apiErrorMessage(err, ar), 'error'))
+    }, [ar, toggleSaved])
 
     const categoryButtonClass = (value) =>
         `px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-all duration-200 cursor-pointer ${category === value
@@ -148,185 +100,7 @@ export default function Explore() {
         { value: 'both', labelAr: 'متاح للإثنين معاً', labelEn: 'Both / Solo & Team', icon: 'join_inner' },
     ]
 
-    const CARDS = [
-        {
-            id: 'global-ai-innovation-challenge',
-            cat: 'competition',
-            match: 98,
-            participationType: 'team', // جماعي فقط
-            allowsSolo: false,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB9CEnFNI0sa64wtdt1xcbuCO2ctuePljYf3b0mGoAfsaVbTQZl6EUEKGeq_A-lCje6-84UGOy-xM_EX1fj34sF-YWMO-_0SG4_iedT1vjYrRw5UpEFxOlngZ_cDhCxJRFxyyChSuzfbQzaifbDrY-ySQm0SZNqdXFNpNdzVSiaboP2NAJ4pYTV-P32G1lYqug8kLksnCytiGNYKiUHGIacjDYyZIZ5HHucNTeyCLWQmzn3HRdmrm8n18EIgGN0AobDjfqjTG3DQkjK',
-            imgAlt: 'Digital art of a global coding hackathon',
-            typeColor: 'text-secondary',
-            type: ar ? 'هاكاثون' : 'HACKATHON',
-            title: ar ? 'تحدي الابتكار العالمي بالذكاء الاصطناعي' : 'Global AI Innovation Challenge',
-            sub: ar ? 'TechGenius Labs · عن بُعد · فرق فقط' : 'By TechGenius Labs · Remote · Teams Only',
-        },
-        {
-            id: 'smart-climate-hackathon',
-            cat: 'competition',
-            match: 96,
-            participationType: 'both', // متاح للإثنين معاً
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAoXFluzheWmZ490MELdToAMEYpR_txVKV30osgae_hCJtZOTitQ7q-hlRINJEb6yu8WczfucSzRFeg7_ASopSg4PYi40bcSgLBAzpyDWcgZltV0lVaadKj9Hxg_0-MIvEynOlpWfO6oad4LDePXnQqUogQYAUOomnsxNQRm0sYppi6tcEF-XVtGAmZwLlJ7Zzvf2ojEvEnU0EwWkAE_qpAYRfUYUWLDeKx1nnQtM-6DxX8uCm13GfTKpd5tCt-XHKS5s04qO3jTwFA',
-            imgAlt: 'Green tech hackathon visual',
-            typeColor: 'text-emerald-500',
-            type: ar ? 'هاكاثون مستدام' : 'SUSTAINABILITY HACKATHON',
-            title: ar ? 'هاكاثون المناخ والمدن الذكية 2026' : 'Smart Climate Hackathon 2026',
-            sub: ar ? 'متاح فردي أو فرق 2–4 · جائزة $25k' : 'Solo or Teams 2–4 · $25k Prize Pool',
-        },
-        {
-            id: 'cyber-sentinel-ctf',
-            cat: 'competition',
-            match: 88,
-            participationType: 'solo', // فردي فقط
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBv-V-8GjFWlxuhqQq9nPPBCQKNIYRDy0-x7U8GZDqCxf3lpcSiGNgXTpm9Dp9vtBNtYRJM9-o_XfAV_yWpqjCDBHhA3Xin8gTKbYsCIpYqce02UMEzafn25IYfHI6hd-IasfwMRqIx3qADrfqnj7m-D_PHpWiW6GRyb70Zw9C6yT7Xu6xsRz80sxxnJdXORtOzWdcpjojOlvDh2cdJULC_KUcENGeijXkCPjAA02-axN9qR_MrffMvhq-xjwZhj4cy_sT0Lsf7llBS',
-            imgAlt: 'Cybersecurity challenge with neon green grid lines',
-            typeColor: 'text-amber-500',
-            type: ar ? 'تحدي أمني' : 'CTF CHALLENGE',
-            title: ar ? 'مسابقة Cyber Sentinel CTF الفردية' : 'Cyber Sentinel Solo CTF',
-            sub: ar ? 'مشاركة فردية فقط · اختبار أمني فردي' : 'Solo Participation Only · Cybersecurity CTF',
-        },
-        {
-            id: 'frontend-wizards-2024',
-            cat: 'competition',
-            match: 92,
-            participationType: 'team', // جماعي فقط
-            allowsSolo: false,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcUXLF60F3KbDnIVZepTTte_yzkhe3rkuMtXTXTMQzA1gyVuzXN1NQ0DXC7XHQBDIHEA2TXLK8EoSvioCS5PoWNoZKnVI7YeLCAxqcRtKE-cfSsrD6X3yBiiGI_J0DdnCu4vgHVOf7tn5UW93gDceqUiZ4hVu5ZCvSuDbEd3Dm8uTINHyELfvrJM4AvcW6lRAm2zAmGTlp9N7rNMUMizYToAN1_rTfY1KtEjsmeIx--zlkOzEz07DRgirbjC8bnSBfxNFTTtVBYuqf',
-            imgAlt: 'Abstract geometric 3D shapes representing code blocks',
-            typeColor: 'text-secondary',
-            type: ar ? 'مسابقة برمجية' : 'CODE CHALLENGE',
-            title: ar ? 'معالجو الواجهة الأمامية 2026' : 'Frontend Wizards 2026',
-            sub: ar ? 'يتطلب فريقاً من 2–3 · DevCommunity Hub' : 'Teams of 2–3 Required · DevCommunity Hub',
-        },
-        {
-            id: 'algomaster-solo-cup',
-            cat: 'competition',
-            match: 89,
-            participationType: 'solo', // فردي فقط
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: null,
-            icon: 'terminal',
-            iconColor: 'text-amber-500',
-            bgClass: 'bg-gradient-to-br from-amber-500/20 to-orange-500/10',
-            typeColor: 'text-amber-600',
-            type: ar ? 'سباق خوارزميات' : 'ALGO SPEEDRUN',
-            title: ar ? 'كأس AlgoMaster البرمجي الفردي' : 'AlgoMaster Solo Cup 2026',
-            sub: ar ? 'تحدي خوارزميات فردي 1 ضد 1 · مباشر' : '1v1 Solo Algorithm Sprint · Live Online',
-        },
-        {
-            id: 'open-web-challenge',
-            cat: 'competition',
-            match: 91,
-            participationType: 'both', // متاح للإثنين معاً
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: null,
-            icon: 'language',
-            iconColor: 'text-emerald-500',
-            bgClass: 'bg-gradient-to-br from-emerald-500/20 to-cyan-500/10',
-            typeColor: 'text-emerald-600',
-            type: ar ? 'تحدي مفتوح' : 'OPEN CHALLENGE',
-            title: ar ? 'تحدي الويب المفتوح والذكاء الاصطناعي' : 'Open Web & AI Challenge',
-            sub: ar ? 'متاح للمطورين الأفراد أو الفرق المتكاملة' : 'Open for both Solo Builders or Full Squads',
-        },
-        {
-            id: 'deep-learning-mastery',
-            cat: 'workshop',
-            match: 95,
-            participationType: 'both',
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBcUXLF60F3KbDnIVZepTTte_yzkhe3rkuMtXTXTMQzA1gyVuzXN1NQ0DXC7XHQBDIHEA2TXLK8EoSvioCS5PoWNoZKnVI7YeLCAxqcRtKE-cfSsrD6X3yBiiGI_J0DdnCu4vgHVOf7tn5UW93gDceqUiZ4hVu5ZCvSuDbEd3Dm8uTINHyELfvrJM4AvcW6lRAm2zAmGTlp9N7rNMUMizYToAN1_rTfY1KtEjsmeIx--zlkOzEz07DRgirbjC8bnSBfxNFTTtVBYuqf',
-            imgAlt: 'A minimalist classroom with neural network diagrams',
-            typeColor: 'text-primary',
-            type: ar ? 'ورشة عمل' : 'WORKSHOP',
-            title: ar ? 'إتقان التعلم العميق' : 'Deep Learning Mastery',
-            sub: ar ? 'جامعة التكنولوجيا · هجين' : 'University of Technology · Hybrid',
-        },
-        {
-            id: 'global-ai-summit-2024',
-            cat: 'event',
-            match: 85,
-            participationType: 'both',
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuB4XGVVgdXcQZS5VeH1XemHRZule_sQgpM4yB8dp3TMxmIjOTnb7x77AU3_AQqluVNnUoBk5iOwilGg_Cj8LHOtQPsJVDcaa2kfvpwYLdBwATyhzxwNtAS856W4G73Ol2mDobe-pFocsYIgmXPkxxqQyS3aZpjC91TuFLwh-po8QIPiLvPOm1yFqZmmNUYFn-URTuNl5djEq9B_ex_XDVvWZZOaO1ql7f1IdMFa91gP9zwnDLnSsn8-06q6CYeqKkjDxqTjq8-BsmeU',
-            imgAlt: 'High-tech conference hall',
-            typeColor: 'text-primary',
-            type: ar ? 'فعالية · مباشر' : 'EVENT · LIVE',
-            title: ar ? 'قمة الذكاء الاصطناعي العالمية 2024' : 'Global AI Summit 2024',
-            sub: ar ? 'مستقبل الوكلاء الذكيين' : 'The Future of Agents',
-        },
-        {
-            id: 'product-strategy-course',
-            cat: 'course',
-            match: 79,
-            participationType: 'solo',
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: null,
-            icon: 'school',
-            iconColor: 'text-primary',
-            bgClass: 'bg-gradient-to-br from-primary/20 to-secondary/20',
-            typeColor: 'text-tertiary',
-            type: ar ? 'دورة' : 'COURSE',
-            title: ar ? 'دورة استراتيجية المنتج' : 'Product Strategy Course',
-            sub: ar ? 'برنامج شهادة 6 أسابيع' : '6-Week Certificate Program',
-        },
-        {
-            id: 'rust-for-web-devs',
-            cat: 'workshop',
-            match: 91,
-            participationType: 'both',
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: null,
-            icon: 'terminal',
-            iconColor: 'text-secondary',
-            bgClass: 'bg-gradient-to-br from-secondary/20 to-primary/10',
-            typeColor: 'text-primary',
-            type: ar ? 'ورشة عمل' : 'WORKSHOP',
-            title: ar ? 'Rust لمطوري الويب' : 'Rust for Web Devs',
-            sub: ar ? 'ورشة تفاعلية' : 'Interactive Workshop',
-        },
-        {
-            id: 'devops-masterclass',
-            cat: 'course',
-            match: 74,
-            participationType: 'solo',
-            allowsSolo: true,
-            badgeColor: 'bg-secondary',
-            img: null,
-            icon: 'cloud',
-            iconColor: 'text-tertiary',
-            bgClass: 'bg-gradient-to-br from-tertiary/20 to-primary/10',
-            typeColor: 'text-tertiary',
-            type: ar ? 'دورة' : 'COURSE',
-            title: ar ? 'دورة DevOps الاحترافية' : 'DevOps Masterclass',
-            sub: ar ? 'مختبر سحابي عملي' : 'Hands-on Cloud Lab',
-        },
-    ]
-
-    // الفرص الحقيقية اللي أنشأتها المنظمات واعتمدها الأدمن (قادم أو مباشر) — تُدمج مع بطاقات العرض التجريبية
-    const realCards = useMemo(() => {
-        try {
-            return loadAllOpportunities()
-                .filter(opp => opp.status === 'live' || opp.status === 'upcoming')
-                .map(opp => orgOpportunityToCard(opp, ar))
-        } catch {
-            return []
-        }
-    }, [ar])
-
-    const ALL_CARDS = [...realCards, ...CARDS]
+    const ALL_CARDS = events.map((ev) => eventToCard(ev, ar))
 
     // Dynamic filtering logic
     const filteredCards = ALL_CARDS.filter((card) => {
@@ -365,8 +139,8 @@ export default function Explore() {
 
             {/* Toast */}
             {toast && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-5 py-3 rounded-full shadow-xl font-label-md text-white fade-in-up bg-[#1e7a4f]">
-                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: '"FILL" 1' }}>check_circle</span>
+                <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-5 py-3 rounded-full shadow-xl font-label-md text-white fade-in-up ${toast.tone === 'error' ? 'bg-red-600' : 'bg-[#1e7a4f]'}`}>
+                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: '"FILL" 1' }}>{toast.tone === 'error' ? 'cancel' : 'check_circle'}</span>
                     {toast.msg}
                 </div>
             )}
@@ -522,8 +296,8 @@ export default function Explore() {
                                     </p>
 
                                     {/* Registration Status Indicator if closed */}
-                                    {card.status && resolveRegistrationStatus(card) === 'closed' && (() => {
-                                        const reason = resolveRegistrationClosedReason(card)
+                                    {closedReasonOf(card) && (() => {
+                                        const reason = closedReasonOf(card)
                                         return (
                                             <div className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                                                 reason === 'not_open_yet'
@@ -559,7 +333,21 @@ export default function Explore() {
                     ))}
 
                     {/* Empty State when no results match */}
-                    {filteredCards.length === 0 && (
+                    {loading && (
+                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3">
+                            <span className="material-symbols-outlined text-5xl text-outline animate-spin">progress_activity</span>
+                            <p className="font-body-md text-body-md text-on-surface-variant">{ar ? 'جارٍ تحميل الفرص...' : 'Loading opportunities...'}</p>
+                        </div>
+                    )}
+
+                    {!loading && loadError && (
+                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3 bg-surface-container-low/40 rounded-2xl border border-dashed border-outline-variant">
+                            <span className="material-symbols-outlined text-5xl text-error">cloud_off</span>
+                            <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{loadError}</p>
+                        </div>
+                    )}
+
+                    {!loading && !loadError && filteredCards.length === 0 && (
                         <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3 bg-surface-container-low/40 rounded-2xl border border-dashed border-outline-variant">
                             <span className="material-symbols-outlined text-5xl text-outline">search_off</span>
                             <h3 className="font-title-lg text-title-lg text-on-surface">

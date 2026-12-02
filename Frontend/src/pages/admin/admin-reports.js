@@ -150,7 +150,6 @@ export function initAdminReports() {
 
     function filterReports() {
         state.type = $('#filter-type').value;
-        state.status = 'all';
         state.page = 1;
         renderReports();
     }
@@ -359,7 +358,7 @@ export function initAdminReports() {
     listen($('#btn-preview-close'), 'click', () => previewDialog.close());
     listen(previewDialog, 'click', (e) => { if (e.target === previewDialog) previewDialog.close(); });
 
-    [['#btn-download-csv', 'CSV'], ['#btn-download-excel', 'Excel'], ['#btn-download-pdf', 'PDF']].forEach(([selector, format]) => {
+    [['#btn-download-excel', 'Excel'], ['#btn-download-pdf', 'PDF']].forEach(([selector, format]) => {
         listen($(selector), 'click', () => {
             if (!activePreviewReport) return;
             exportReport(activePreviewReport, format);
@@ -383,7 +382,8 @@ export function initAdminReports() {
         }
         else if (action === 'delete') confirmDelete(id);
         else if (action === 'rename') {
-            const name = window.prompt('New report name:', report.name);
+            const isAr = (document.documentElement.lang || '').startsWith('ar');
+            const name = window.prompt(isAr ? 'اسم التقرير الجديد:' : 'New report name:', report.name);
             if (name !== null) renameReport(id, name);
         }
     });

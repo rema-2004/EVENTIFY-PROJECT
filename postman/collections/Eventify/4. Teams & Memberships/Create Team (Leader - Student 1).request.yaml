@@ -1,0 +1,27 @@
+$kind: http-request
+description: Create a team on {{competition_slug}}. Automatically saves {{team_id}}.
+url: "{{base_url}}/events/{{competition_slug}}/teams"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Jordan Code Wizards",
+      "description": "Building an AI-powered smart campus assistant.",
+      "max_members": 4,
+      "is_recruiting": true,
+      "skills": [
+        "Laravel",
+        "Python",
+        "UI/UX"
+      ]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      const json = pm.response.json();
+      if (json.data && json.data.id) { pm.environment.set('team_id', json.data.id); }
+    language: text/javascript
+order: 2000

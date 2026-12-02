@@ -3,12 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import AuthLayout from '../../layouts/AuthLayout'
 import { useOnboarding } from '../../context/OnboardingContext'
-import { saveSession } from '../../services/api'
+import { useAuth } from '../../hooks/useAuth'
+import { ApiError } from '../../services/http'
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
 const isPhone = (v) => /^[+]?([0-9][\s-()]*){7,15}$/.test(v)
-const ADMIN_EMAIL = 'admin@eventify.com'
-const ADMIN_PASSWORD = 'admin123'
+const ROLE_HOME = { admin: '/admin/dashboard', organization: '/org/dashboard', participant: '/app' }
 
 function Visual({ t }) {
     return (
@@ -46,6 +46,7 @@ export default function Login() {
     const { t } = useTranslation()
     const navigate = useNavigate()
     const { setIsProfileComplete } = useOnboarding()
+    const { loginUser, loginOrganization } = useAuth()
 
     const [role, setRole] = useState('participant')
     const [identifier, setIdentifier] = useState('')
@@ -60,17 +61,19 @@ export default function Login() {
 
     function validateIdentifier(value) {
         const v = value.trim()
-        if (!v) return t('auth.common.required')
+        // These return translation KEYS (translated when shown), so the message
+        // follows the language if the user switches it after the error appeared.
+        if (!v) return 'auth.common.required'
         if (role === 'participant') {
-            if (!isEmail(v) && !isPhone(v)) return t('auth.common.invalidEmailOrPhone')
+            if (!isEmail(v) && !isPhone(v)) return 'auth.common.invalidEmailOrPhone'
             return ''
         }
-        if (!isEmail(v)) return t('auth.common.invalidEmail')
+        if (!isEmail(v)) return 'auth.common.invalidEmail'
         return ''
     }
 
     function validatePassword(value) {
-        return value.trim() ? '' : t('auth.common.required')
+        return value.trim() ? '' : 'auth.common.required'
     }
 
     function handleRoleChange(nextRole) {
@@ -80,8 +83,9 @@ export default function Login() {
         setAuthError('')
     }
 
-    function handleSubmit(e) {
+    async function handleSubmit(e) {
         e.preventDefault()
+        if (submitting) return
         const idErr = validateIdentifier(identifier)
         const pwErr = validatePassword(password)
         setIdentifierError(idErr)
@@ -90,57 +94,46 @@ export default function Login() {
         if (idErr || pwErr) return
 
         const idValue = identifier.trim().toLowerCase()
-        const pwValue = password.trim()
-        if (idValue === 'error@example.com' || pwValue === 'invalidpass') {
-            setAuthError(t('auth.login.invalidCredentials'))
-            return
-        }
-
-        // 1. بوابة المنظمة: تفوت فقط كمنظمة
-        if (roleConfig.id === 'organization') {
-            saveSession({ token: 'mock-org-token-' + Date.now(), accountType: 'organization', role: 'organization' })
-            localStorage.setItem('eventify_org_name', idValue.split('@')[0])
-            setSubmitting(true)
-            window.setTimeout(() => {
-                setSubmitting(false)
-                navigate('/org/dashboard')
-            }, 600)
-            return
-        }
-
-        // 2. بوابة المستخدم (المشارك): الأدمن يفوت من هون كيوزر عادي وحسب الرول يتم توجيهه
-        const isAdmin = (idValue === ADMIN_EMAIL && pwValue === ADMIN_PASSWORD) || idValue.includes('admin')
-
-        if (isAdmin) {
-            // الرول أدمن -> يوجهه للأدمن داشبورد
-            saveSession({ token: 'mock-admin-token-' + Date.now(), accountType: 'user', role: 'admin' })
-            setSubmitting(true)
-            window.setTimeout(() => {
-                setSubmitting(false)
-                navigate('/admin/dashboard')
-            }, 600)
-            return
-        }
-
-        // الرول يوزر عادي (مشارك) -> يوجهه للـ /app
-        saveSession({ token: 'mock-participant-token-' + Date.now(), accountType: 'user', role: 'participant' })
-        localStorage.setItem('eventify_current_participant', idValue)
-        try {
-            const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
-            const isReturning = completedUsers.includes(idValue)
-            setIsProfileComplete(isReturning)
-        } catch {
-            setIsProfileComplete(false)
-        }
-
         setSubmitting(true)
-        window.setTimeout(() => {
+        try {
+            // 1. بوابة المنظمة: تفوت فقط كمنظمة
+            // 2. بوابة المستخدم: الأدمن والمشارك من نفس البوابة، والرول بيجي من السيرفر
+            const userRole = roleConfig.id === 'organization'
+                ? await loginOrganization({ email: idValue, password })
+                : await loginUser({ login: idValue, password })
+
+            if (userRole === 'organization') {
+                localStorage.setItem('eventify_org_name', idValue.split('@')[0])
+            }
+
+            if (userRole === 'participant') {
+                localStorage.setItem('eventify_current_participant', idValue)
+                try {
+                    const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
+                    setIsProfileComplete(completedUsers.includes(idValue))
+                } catch {
+                    setIsProfileComplete(false)
+                }
+            }
+
+            navigate(ROLE_HOME[userRole] ?? '/app', { replace: true })
+        } catch (error) {
+            setPassword('')
+            if (error instanceof ApiError && (error.status === 401 || error.status === 422)) {
+                setAuthError(t('auth.login.invalidCredentials'))
+            } else if (error instanceof ApiError && error.status === 429) {
+                setAuthError(error.message || t('auth.login.tooManyAttempts'))
+            } else if (error instanceof ApiError) {
+                // 403: suspended / banned / rejected organization — server message explains why
+                setAuthError(error.message)
+            } else {
+                setAuthError(t('auth.login.serverUnreachable'))
+            }
+        } finally {
             setSubmitting(false)
-            navigate('/app')
-        }, 600)
+        }
     }
 
-    const canSubmit = identifier.trim() && password.trim()
 
     return (
         <AuthLayout visual={<Visual t={t} />}>
@@ -187,7 +180,7 @@ export default function Login() {
                                 onBlur={(e) => setIdentifierError(validateIdentifier(e.target.value))}
                             />
                         </div>
-                        {identifierError && <p className="text-sm text-error fade-in" role="alert">{identifierError}</p>}
+                        {identifierError && <p className="text-sm text-error fade-in" role="alert">{t(identifierError)}</p>}
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -213,7 +206,7 @@ export default function Login() {
                                 <span className="material-symbols-outlined text-[20px]">{showPassword ? 'visibility' : 'visibility_off'}</span>
                             </button>
                         </div>
-                        {passwordError && <p className="text-sm text-error fade-in" role="alert">{passwordError}</p>}
+                        {passwordError && <p className="text-sm text-error fade-in" role="alert">{t(passwordError)}</p>}
                         {authError && <p className="text-sm text-error fade-in" role="alert">{authError}</p>}
                     </div>
 
@@ -227,7 +220,7 @@ export default function Login() {
                     <button
                         className="w-full h-12 bg-primary text-on-primary rounded-full font-label-lg text-label-lg btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
                         type="submit"
-                        disabled={!canSubmit || submitting}
+                        disabled={submitting}
                     >
                         {submitting ? (
                             <>

@@ -34,6 +34,7 @@ const Login = lazy(() => import('./pages/auth/Login'))
 const Signup = lazy(() => import('./pages/auth/Signup'))
 const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'))
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'))
+const ConfirmEmail = lazy(() => import('./pages/auth/ConfirmEmail'))
 const OrganizationVerification = lazy(() => import('./pages/auth/OrganizationVerification'))
 const OrganizationPending = lazy(() => import('./pages/auth/OrganizationPending'))
 const Privacy = lazy(() => import('./pages/auth/Privacy'))
@@ -64,6 +65,7 @@ const OrgCreateEvent = lazy(() => import('./pages/org/org-create-event.jsx'))
 const OrgApplicants = lazy(() => import('./pages/org/org-applicants.jsx'))
 const OrgReportCenter = lazy(() => import('./pages/org/org-report-center.jsx'))
 const OrgSettings = lazy(() => import('./pages/org/org-settings.jsx'))
+const OrgNotifications = lazy(() => import('./pages/org/org-notifications.jsx'))
 const AdminDashboard = lazy(() => import('./pages/admin/admin-dashboard.jsx'))
 const AdminEvents = lazy(() => import('./pages/admin/admin-events.jsx'))
 const AdminEventReviewDetails = lazy(() => import('./pages/admin/admin-event-review-details.jsx'))
@@ -178,6 +180,10 @@ export default function App() {
                 <Route path="/auth/signup" element={<Signup />} />
                 <Route path="/auth/forgot-password" element={<ForgotPassword />} />
                 <Route path="/auth/reset-password" element={<ResetPassword />} />
+                {/* Links emailed by the API (see FRONTEND_*_URL in eventify-backend/.env) */}
+                <Route path="/auth/org/reset-password" element={<ResetPassword />} />
+                <Route path="/auth/confirm-email" element={<ConfirmEmail />} />
+                <Route path="/org/confirm-email" element={<ConfirmEmail />} />
                 <Route path="/auth/organization-verification" element={<OrganizationVerification />} />
                 <Route path="/auth/organization-pending" element={<OrganizationPending />} />
                 <Route path="/upload-cv" element={<UploadCV />} />
@@ -209,7 +215,7 @@ export default function App() {
                     <Route path="profile" element={<Profile />} />
                     <Route path="rafeeq" element={<Rafeeq />} />
                     <Route path="rafeeq/voice" element={<RafeeqVoice />} />
-                    <Route path="*" element={<ComingSoon title={t('comingSoon.app')} />} />
+                    <Route path="*" element={<ComingSoon title={t('comingSoon.app')} home="/app" />} />
                 </Route>
 
                 <Route
@@ -231,7 +237,8 @@ export default function App() {
                     <Route path="applicants" element={<OrgApplicants />} />
                     <Route path="report-center" element={<OrgReportCenter />} />
                     <Route path="settings" element={<OrgSettings />} />
-                    <Route path="*" element={<ComingSoon title={t('comingSoon.org')} />} />
+                    <Route path="notifications" element={<OrgNotifications />} />
+                    <Route path="*" element={<ComingSoon title={t('comingSoon.org')} home="/org" />} />
                 </Route>
 
                 <Route
@@ -253,7 +260,7 @@ export default function App() {
                     <Route path="categories" element={<AdminCategories />} />
                     <Route path="reports" element={<AdminReports />} />
                     <Route path="audit-log" element={<AdminAuditLog />} />
-                    <Route path="*" element={<ComingSoon title={t('comingSoon.admin')} />} />
+                    <Route path="*" element={<ComingSoon title={t('comingSoon.admin')} home="/admin" />} />
                 </Route>
 
                 <Route element={<VisitorLayout />}>

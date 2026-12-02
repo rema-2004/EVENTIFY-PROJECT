@@ -1,0 +1,3 @@
+$kind: collection
+description: Student profile endpoints, email confirmation, and multipart file uploads (select a local file in Body -> form-data before sending). Uses {{token}}.
+order: 2000

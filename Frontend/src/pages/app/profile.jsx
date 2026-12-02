@@ -4,16 +4,17 @@ import AppSidebar from '../../components/app/AppSidebar'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useLanguage } from '../../hooks/useLanguage'
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
-import { clearSession } from '../../services/api.js'
-import { useOnboarding } from '../../context/OnboardingContext'
 import { autoAbout, isAutoAbout } from '../../utils/autoAbout'
+import { useAuth } from '../../hooks/useAuth'
+import { profileService } from '../../services/user/profileService.js'
+import { courseService } from '../../services/user/courseService.js'
+import { challengeService } from '../../services/user/challengeService.js'
+import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage } from './studentApi.js'
+import { toast as showGlobalToast } from '../../utils/toast.js'
 
 const DEFAULT_COVER = 'https://lh3.googleusercontent.com/aida-public/AB6AXuBeHOaLhImSXpSf94lw-SYxPYBwlc5gBXk7btOOFAhqx_oZFBSKtgn_P2pIGvFfCBhoMLxLxt6nkAaVv6TstLXm2DSDLS1AOT6QH_IRGTfXo2OtjjsArXHvWKur1GZZ2eDK6qHuSbQcfxMGo0fzNj2QnZzFWPIyhuDuCUdRosBAChWJFtM6RTcO8__ey71pVTFe5E9QEaseLBt6QNApMCSG2FDAAUMEE4xtjtfwbTwTctscv_cpXmi6Kt9_szB4pNw3Yn5KbAGVUlRw'
-const DEFAULT_AVATAR = 'https://lh3.googleusercontent.com/aida-public/AB6AXuDsQh5xOHYdmYcFmjJRpba3iiPC5g3JPTyK7qlEyYGrWLO_FtAHZOzRW4cX1RMPUClIy0d90XrNRLcOHNKGQkJKGdAt1u1Ukq4lYdrRDfJqdzzKVIyNbQ2FgWThdiwD06oY_uvI63tt40yB9wAi_f92Yb_O6IrGry-GNDu_3j-NEv3cU8WRQgm1fNlsToUpHXTKZszchQ4CRvtQhgyxMTzzWqjh7YpyYoacng83yN5O38dvrRRbO8B2iYc2p5lfWbCbUaTJ-KCVF07o'
-
-const PROFILE_KEY = 'eventify:participant-profile'
 const SKILL_STYLES = [
     'bg-primary/5 text-primary border border-primary/10',
     'bg-secondary/5 text-secondary border border-secondary/10',
@@ -25,14 +26,21 @@ const PRESS = 'transition-all duration-200 hover:-translate-y-0.5 active:transla
 const INPUT = 'w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface outline-none transition-shadow focus:border-primary focus:ring-2 focus:ring-primary/20'
 const LABEL = 'flex flex-col gap-1 font-label-md text-label-md text-on-surface'
 const LEGEND = 'flex items-center gap-2 px-2 font-label-md text-label-md font-semibold text-on-surface'
-
-function loadProfile() {
-    try {
-        return JSON.parse(localStorage.getItem(PROFILE_KEY)) || null
-    } catch {
-        return null
-    }
-}
+const EMPTY_PW = { current_password: '', password: '', password_confirmation: '' }
+const EMPTY_EMAIL = { email: '', current_password: '' }
+// Days between asking to delete the account and the final deletion (signing in cancels it).
+const DELETE_GRACE_DAYS = 14
+const DELETE_REASONS = [
+    { key: 'not_using', ar: 'ما عدت أستخدم المنصة', en: 'I no longer use the platform' },
+    { key: 'other_account', ar: 'عندي حساب آخر', en: 'I have another account' },
+    { key: 'privacy', ar: 'مخاوف تتعلق بالخصوصية', en: 'Privacy concerns' },
+    { key: 'other', ar: 'سبب آخر', en: 'Other reason' },
+]
+const EMPTY_COURSE = { id: null, title: '', provider: '', completed_at: '', image: null, preview: '', imageUrl: '' }
+const CERT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+const CERT_FILE_MAX_BYTES = 2 * 1024 * 1024
+const isPdfFile = (f) => (f instanceof File ? f.type === 'application/pdf' : /\.pdf(\?|$)/i.test(String(f || '')))
+const todayISO = () => new Date().toISOString().slice(0, 10)
 
 export default function Profile() {
     const navigate = useNavigate()
@@ -40,94 +48,431 @@ export default function Profile() {
     const { isDark, setTheme } = useTheme()
     const { language, toggleLanguage } = useLanguage()
     const ar = language === 'ar'
-    const { userProfile, updateProfile } = useOnboarding()
+    const { account, refresh, logout } = useAuth()
 
-
-
-    // Fields the participant has edited; anything missing falls back to the built-in sample text.
-    const [saved, setSaved] = useState(loadProfile)
     const [editOpen, setEditOpen] = useState(false)
     const [draft, setDraft] = useState(null)
     const [editError, setEditError] = useState('')
+    const [savingProfile, setSavingProfile] = useState(false)
 
-
-    const [coverImg, setCoverImg] = useState(DEFAULT_COVER)
-    const [cvFile, setCvFile] = useState(null)
     const [certModal, setCertModal] = useState(null)
     const [toast, setToast] = useState(null)
 
+    // Change password (PATCH /password): the server checks the current password
+    // and signs out every other device; this session's token stays valid.
+    const [pwOpen, setPwOpen] = useState(false)
+    const [pw, setPw] = useState(EMPTY_PW)
+    const [pwErrors, setPwErrors] = useState({})
+    const [pwBusy, setPwBusy] = useState(false)
+
+    // Courses (shown as certifications) and challenge submissions (shown as featured projects).
+    const [courses, setCourses] = useState([])
+    const [submissions, setSubmissions] = useState([])
+    const loadLists = useCallback(() => {
+        fetchAllPages(courseService.list).then(({ items }) => setCourses(items)).catch(() => {})
+        fetchAllPages(challengeService.list).then(({ items }) => setSubmissions(items)).catch(() => {})
+    }, [])
+    useEffect(() => { loadLists() }, [loadLists])
+
     const coverInputRef = useRef(null)
     const cvInputRef = useRef(null)
+    const avatarInputRef = useRef(null)
+
+    // Shared "are you sure?" dialog for the delete actions on this page.
+    // { title, message, confirmLabel, run: async () => {} }
+    const [confirmBox, setConfirmBox] = useState(null)
+    const [confirmBusy, setConfirmBusy] = useState(false)
+
+    // Add / edit course dialog (POST /my/courses, PATCH /my/courses/{id}).
+    const [courseForm, setCourseForm] = useState(null)
+    const [courseErrors, setCourseErrors] = useState({})
+    const [courseBusy, setCourseBusy] = useState(false)
 
     const showToast = (msg, tone = 'success') => {
         setToast({ msg, tone })
         setTimeout(() => setToast(null), 2800)
     }
 
-    const handleCoverChange = (e) => {
+    const openPw = () => {
+        setPw(EMPTY_PW)
+        setPwErrors({})
+        setPwOpen(true)
+    }
+    const closePw = () => { if (!pwBusy) setPwOpen(false) }
+
+    // Privacy settings: a small menu that leads to "change password" or "change email".
+    const [privacyOpen, setPrivacyOpen] = useState(false)
+    const openPrivacy = () => setPrivacyOpen(true)
+    const closePrivacy = () => setPrivacyOpen(false)
+
+    // Change email (PATCH /profile { email, current_password }). The new address
+    // is saved as pending_email and only replaces the login email once the owner
+    // opens the confirmation link (/auth/confirm-email).
+    const [emailOpen, setEmailOpen] = useState(false)
+    const [emailForm, setEmailForm] = useState(EMPTY_EMAIL)
+    const [emailErrors, setEmailErrors] = useState({})
+    const [emailBusy, setEmailBusy] = useState(false)
+    const openEmail = () => {
+        setPrivacyOpen(false)
+        setEmailForm(EMPTY_EMAIL)
+        setEmailErrors({})
+        setEmailOpen(true)
+    }
+    const closeEmail = () => { if (!emailBusy) setEmailOpen(false) }
+    const openPwFromPrivacy = () => {
+        setPrivacyOpen(false)
+        openPw()
+    }
+    // Delete my account — third option of Privacy Settings, in 3 steps:
+    // 1. reason (optional)  2. what happens  3. password + typing the confirm phrase.
+    // DELETE /profile { current_password, reason }: the account is deactivated now and
+    // deleted for good after DELETE_GRACE_DAYS; signing in before that cancels it.
+    const [deleteOpen, setDeleteOpen] = useState(false)
+    const [deleteStep, setDeleteStep] = useState(1)
+    const [deleteReason, setDeleteReason] = useState('')
+    const [deleteReasonOther, setDeleteReasonOther] = useState('')
+    const [deletePassword, setDeletePassword] = useState('')
+    const [deletePhrase, setDeletePhrase] = useState('')
+    const [deleteError, setDeleteError] = useState('')
+    const [deleteBusy, setDeleteBusy] = useState(false)
+    const deleteConfirmPhrase = ar ? 'حذف حسابي' : 'delete my account'
+    const phraseOk = deletePhrase.trim().toLowerCase() === deleteConfirmPhrase
+    const openDelete = () => {
+        setPrivacyOpen(false)
+        setDeleteStep(1)
+        setDeleteReason('')
+        setDeleteReasonOther('')
+        setDeletePassword('')
+        setDeletePhrase('')
+        setDeleteError('')
+        setDeleteOpen(true)
+    }
+    const closeDelete = () => { if (!deleteBusy) setDeleteOpen(false) }
+    const handleDeleteAccount = async (e) => {
+        e.preventDefault()
+        if (deleteStep < 3) { setDeleteStep((n) => n + 1); return }
+        if (!deletePassword) {
+            setDeleteError(ar ? 'أدخل كلمة المرور الحالية' : 'Enter your current password')
+            return
+        }
+        if (!phraseOk || deleteBusy) return
+        const reasonText = deleteReason === 'other' ? deleteReasonOther.trim() : deleteReason
+        setDeleteBusy(true)
+        setDeleteError('')
+        try {
+            const res = await profileService.deleteAccount({
+                current_password: deletePassword,
+                ...(reasonText ? { reason: reasonText } : {}),
+            })
+            // The server says when the account is deleted for good; fall back to today + grace days.
+            const when = res?.data?.deletion_scheduled_at
+                ? new Date(res.data.deletion_scheduled_at)
+                : new Date(Date.now() + DELETE_GRACE_DAYS * 24 * 60 * 60 * 1000)
+            const whenText = formatDate(when.toISOString(), ar)
+            setDeleteOpen(false)
+            logout()
+            navigate('/auth/login', { replace: true })
+            showGlobalToast(ar
+                ? `سيُحذف حسابك نهائياً بتاريخ ${whenText}. سجّل الدخول قبل ذلك لإلغاء الحذف.`
+                : `Your account will be deleted on ${whenText}. Sign in before then to cancel.`)
+        } catch (err) {
+            if (err?.errors?.current_password?.[0]) {
+                setDeleteError(err.errors.current_password[0])
+            } else if (err?.status === 404 || err?.status === 405) {
+                // The endpoint is not on the server yet.
+                setDeleteError(ar ? 'حذف الحساب غير متاح حالياً، حاول لاحقاً.' : 'Account deletion is not available yet. Please try later.')
+            } else {
+                setDeleteError(apiErrorMessage(err, ar))
+            }
+        } finally {
+            setDeleteBusy(false)
+        }
+    }
+
+    const handleEmailField = (e) => {
+        const { name, value } = e.target
+        setEmailForm((prev) => ({ ...prev, [name]: value }))
+        if (emailErrors[name]) setEmailErrors((prev) => ({ ...prev, [name]: '' }))
+    }
+
+    const handleChangeEmail = async (e) => {
+        e.preventDefault()
+        const email = emailForm.email.trim().toLowerCase()
+        const next = {}
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) next.email = ar ? 'أدخل بريداً إلكترونياً صحيحاً' : 'Enter a valid email address'
+        else if (email === (account?.email || '').toLowerCase()) next.email = ar ? 'هذا هو بريدك الحالي' : 'This is already your email'
+        if (!emailForm.current_password) next.current_password = ar ? 'أدخل كلمة المرور الحالية' : 'Enter your current password'
+        setEmailErrors(next)
+        if (Object.keys(next).length) return
+        setEmailBusy(true)
+        try {
+            await profileService.update({ email, current_password: emailForm.current_password })
+            await refresh()
+            setEmailOpen(false)
+            setEmailForm(EMPTY_EMAIL)
+            showToast(ar
+                ? `أرسلنا رابط تأكيد إلى ${email}. افتحه لإكمال تغيير البريد.`
+                : `We sent a confirmation link to ${email}. Open it to finish changing your email.`)
+        } catch (err) {
+            if (err?.errors) {
+                setEmailErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
+            } else {
+                showToast(apiErrorMessage(err, ar), 'error')
+            }
+        } finally {
+            setEmailBusy(false)
+        }
+    }
+
+    // The navbar menu links here with { openChangePassword: true } (the settings
+    // panel is desktop-only). Open the dialog, then drop the flag so a refresh
+    // or going back doesn't open it again.
+    useEffect(() => {
+        if (!location.state?.openChangePassword) return
+        setPw(EMPTY_PW)
+        setPwErrors({})
+        setPwOpen(true)
+        navigate(location.pathname, { replace: true, state: {} })
+    }, [location.state, location.pathname, navigate])
+
+    const handlePwField = (e) => {
+        const { name, value } = e.target
+        setPw((prev) => ({ ...prev, [name]: value }))
+        if (pwErrors[name]) setPwErrors((prev) => ({ ...prev, [name]: '' }))
+    }
+
+    const handleChangePassword = async (e) => {
+        e.preventDefault()
+        const next = {}
+        if (!pw.current_password) next.current_password = ar ? 'أدخل كلمة المرور الحالية' : 'Enter your current password'
+        if (pw.password.length < 8) next.password = ar ? 'استخدم 8 أحرف على الأقل' : 'Use at least 8 characters'
+        if (pw.password_confirmation !== pw.password) next.password_confirmation = ar ? 'كلمتا المرور غير متطابقتين' : 'The passwords do not match'
+        setPwErrors(next)
+        if (Object.keys(next).length) return
+        setPwBusy(true)
+        try {
+            await profileService.changePassword(pw)
+            setPwOpen(false)
+            setPw(EMPTY_PW)
+            showToast(ar ? 'تم تغيير كلمة المرور' : 'Password changed')
+        } catch (err) {
+            if (err?.errors) {
+                setPwErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
+            } else {
+                showToast(apiErrorMessage(err, ar), 'error')
+            }
+        } finally {
+            setPwBusy(false)
+        }
+    }
+
+    const handleCoverChange = async (e) => {
         const file = e.target.files[0]
-        if (file) {
-            setCoverImg(URL.createObjectURL(file))
+        e.target.value = ''
+        if (!file) return
+        try {
+            await profileService.uploadCover(file)
+            await refresh()
             showToast(ar ? 'تم تحديث صورة الغلاف' : 'Cover photo updated')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
         }
     }
 
-    const handleCvChange = (e) => {
+    const handleCvChange = async (e) => {
         const file = e.target.files[0]
-        if (file) {
-            setCvFile(file)
+        e.target.value = ''
+        if (!file) return
+        try {
+            await profileService.uploadCv(file)
+            await refresh()
             showToast(ar ? `تم رفع ${file.name} بنجاح` : `${file.name} uploaded successfully`)
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
         }
     }
 
-    const handlePreviewCv = () => {
-        if (cvFile) {
-            window.open(URL.createObjectURL(cvFile), '_blank')
-        } else {
-            showToast(ar ? 'لا يوجد ملف محدّث، يتم فتح السيرة الأخيرة' : 'Opening last saved CV')
+    const handleAvatarChange = async (e) => {
+        const file = e.target.files[0]
+        e.target.value = ''
+        if (!file) return
+        try {
+            await profileService.uploadAvatar(file)
+            await refresh()
+            showToast(ar ? 'تم تحديث الصورة الشخصية' : 'Profile photo updated')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
         }
     }
 
-    const defaults = {
-        name: userProfile?.fullName || saved?.name || 'John Nanna',
-        headline: userProfile?.education
-            ? `${userProfile.education} • ${ar ? 'مشارك في Eventify' : 'Eventify Participant'}`
-            : (saved?.headline || (ar ? 'طالب أبحاث ذكاء اصطناعي وقائد فريق هاكاثون' : 'AI Research Student & Hackathon Team Lead')),
-        location: saved?.location || (ar ? 'عمّان، الأردن • 3 هاكاثونات فائزة' : 'Amman, Jordan • 3 Hackathons Won'),
-        about: saved?.about || (ar
-            ? 'شغوف بالتقاطع بين الذكاء الاصطناعي وتطوير البرمجيات. أمضيت السنتين الماضيتين في بناء مشاريع جانبية مدعومة بالذكاء الاصطناعي وقيادة الفرق في الهاكاثونات. أبحث حاليًا عن مسابقات وورش عمل لتطوير مهاراتي عبر Eventify.'
-            : 'Passionate about the intersection of Artificial Intelligence and Human-Computer Interaction. Currently looking for competitions and workshops that sharpen my machine learning and product skills through Eventify.'),
+    const askDelete = (kind) => {
+        const boxes = {
+            avatar: {
+                title: ar ? 'حذف الصورة الشخصية؟' : 'Remove profile photo?',
+                message: ar ? 'ستظهر الأحرف الأولى من اسمك بدلاً منها.' : 'Your initials will show instead.',
+                done: ar ? 'تم حذف الصورة الشخصية' : 'Profile photo removed',
+                run: profileService.deleteAvatar,
+            },
+            cover: {
+                title: ar ? 'حذف صورة الغلاف؟' : 'Remove cover photo?',
+                message: ar ? 'سيظهر الغلاف الافتراضي بدلاً منها.' : 'The default cover will show instead.',
+                done: ar ? 'تم حذف صورة الغلاف' : 'Cover photo removed',
+                run: profileService.deleteCover,
+            },
+            cv: {
+                title: ar ? 'حذف السيرة الذاتية؟' : 'Delete your CV?',
+                message: ar ? 'لن تتمكن الجهات المنظمة من رؤيتها بعد الحذف.' : 'Organizations will no longer be able to see it.',
+                done: ar ? 'تم حذف السيرة الذاتية' : 'CV deleted',
+                run: profileService.deleteCv,
+            },
+        }
+        const box = boxes[kind]
+        setConfirmBox({
+            title: box.title,
+            message: box.message,
+            confirmLabel: ar ? 'حذف' : 'Delete',
+            run: async () => {
+                await box.run()
+                await refresh()
+                showToast(box.done)
+            },
+        })
     }
-    const profile = { ...defaults, ...(saved || {}) }
+
+    const runConfirm = async () => {
+        if (!confirmBox || confirmBusy) return
+        setConfirmBusy(true)
+        try {
+            await confirmBox.run()
+            setConfirmBox(null)
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
+        } finally {
+            setConfirmBusy(false)
+        }
+    }
+    const closeConfirm = () => { if (!confirmBusy) setConfirmBox(null) }
+
+    const openCourse = (course) => {
+        setCourseForm(course
+            ? { id: course.id, title: course.title || '', provider: course.provider || '', completed_at: course.completed_at || '', image: null, preview: '', imageUrl: course.file || course.image || '' }
+            : EMPTY_COURSE)
+        setCourseErrors({})
+    }
+    const closeCourse = () => {
+        if (courseBusy) return
+        if (courseForm?.preview) URL.revokeObjectURL(courseForm.preview)
+        setCourseForm(null)
+    }
+
+    const pickCourseImage = (e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (!file) return
+        if (!CERT_FILE_TYPES.includes(file.type)) {
+            setCourseErrors((prev) => ({ ...prev, image: ar ? 'اختر صورة (JPG أو PNG أو WEBP) أو ملف PDF.' : 'Choose an image (JPG, PNG or WEBP) or a PDF file.' }))
+            return
+        }
+        if (file.size > CERT_FILE_MAX_BYTES) {
+            setCourseErrors((prev) => ({ ...prev, image: ar ? 'حجم الملف أكبر من 2MB.' : 'The file is larger than 2MB.' }))
+            return
+        }
+        setCourseErrors((prev) => ({ ...prev, image: undefined }))
+        setCourseForm((prev) => {
+            if (prev.preview) URL.revokeObjectURL(prev.preview)
+            return { ...prev, image: file, preview: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) }
+        })
+    }
+
+    const handleSaveCourse = async (e) => {
+        e.preventDefault()
+        const next = {}
+        if (!courseForm.title.trim()) next.title = ar ? 'اسم الشهادة مطلوب' : 'Title is required'
+        if (!courseForm.id && !courseForm.image) {
+            next.image = ar ? 'ارفع صورة أو ملف PDF للشهادة.' : 'Upload an image or a PDF of the certificate.'
+        }
+        if (courseForm.completed_at && courseForm.completed_at > todayISO()) {
+            next.completed_at = ar ? 'تاريخ الإنجاز لا يمكن أن يكون في المستقبل' : 'The completion date cannot be in the future'
+        }
+        setCourseErrors(next)
+        if (Object.keys(next).length) return
+        let body = {
+            title: courseForm.title.trim(),
+            provider: courseForm.provider.trim() || null,
+            completed_at: courseForm.completed_at || null,
+        }
+        if (courseForm.image) {
+            // With a picked file (image or PDF) the request is multipart (it travels as "file").
+            const fd = new FormData()
+            fd.append('title', body.title)
+            fd.append('provider', body.provider || '')
+            fd.append('completed_at', body.completed_at || '')
+            fd.append('file', courseForm.image)
+            body = fd
+        }
+        setCourseBusy(true)
+        try {
+            if (courseForm.id) await courseService.update(courseForm.id, body)
+            else await courseService.create(body)
+            setCourseForm(null)
+            loadLists()
+            showToast(courseForm.id ? (ar ? 'تم تعديل الشهادة' : 'Certificate updated') : (ar ? 'تمت إضافة الشهادة' : 'Certificate added'))
+        } catch (err) {
+            if (err?.errors) {
+                setCourseErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
+            } else {
+                showToast(apiErrorMessage(err, ar), 'error')
+            }
+        } finally {
+            setCourseBusy(false)
+        }
+    }
+
+    const askDeleteCourse = (course) => {
+        setConfirmBox({
+            title: ar ? 'حذف الشهادة؟' : 'Delete certificate?',
+            message: course.title,
+            confirmLabel: ar ? 'حذف' : 'Delete',
+            run: async () => {
+                await courseService.remove(course.id)
+                loadLists()
+                showToast(ar ? 'تم حذف الشهادة' : 'Certificate deleted')
+            },
+        })
+    }
+
+    const handlePreviewCv = async () => {
+        if (!account?.has_cv) {
+            showToast(ar ? 'لم ترفع سيرة ذاتية بعد' : 'You have not uploaded a CV yet', 'info')
+            return
+        }
+        try {
+            const blob = await profileService.downloadCv()
+            window.open(URL.createObjectURL(blob), '_blank')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
+        }
+    }
+
+    // Everything below comes from the API account (/me).
+    const profile = {
+        name: account?.name || '',
+        headline: account?.headline || '',
+        location: account?.location || '',
+        about: account?.about || '',
+    }
     // A bio generated from the quick questions follows the site language.
-    if (userProfile?.education && isAutoAbout(profile.about, userProfile.education)) {
-        profile.about = autoAbout(userProfile.education, ar)
-    } else if (!profile.about) {
-        profile.about = defaults.about
-    }
-    // The setup forms pre-fill the location in whichever language was active; show that default in the current one.
-    if (profile.location === 'Amman, Jordan' || profile.location === 'عمّان، الأردن') {
-        profile.location = ar ? 'عمّان، الأردن' : 'Amman, Jordan'
+    if (profile.headline && isAutoAbout(profile.about, profile.headline)) {
+        profile.about = autoAbout(profile.headline, ar)
     }
 
-    // Synchronize skills between onboarding profile and saved profile
-    const effectiveSkills = (saved?.skills && saved.skills.length > 0)
-        ? saved.skills
-        : (userProfile?.skills && userProfile.skills.length > 0)
-            ? userProfile.skills
-            : SKILLS.map((s) => s.label)
-
-    // Synchronize interests between onboarding profile and saved profile
-    const effectiveInterests = (saved?.interests && saved.interests.length > 0)
-        ? saved.interests
-        : (userProfile?.interests && userProfile.interests.length > 0)
-            ? userProfile.interests
-            : [ar ? 'الذكاء الاصطناعي وتعلم الآلة' : 'AI & Machine Learning', ar ? 'الأمن السيبراني وCTF' : 'Cybersecurity & CTF', ar ? 'تطوير الويب' : 'Web Development']
+    const effectiveSkills = Array.isArray(account?.skills) ? account.skills : []
+    const effectiveInterests = Array.isArray(account?.interests) ? account.interests : []
 
     // `focus` ('experience' | 'projects') appends a blank entry and scrolls the form to that section.
     const openEdit = (focus) => {
-        const experience = (saved?.experience ?? EXPERIENCE).map(({ title, org, period, desc }) => ({ title, org, period, desc }))
-        const projects = (saved?.projects ?? DEFAULT_PROJECTS).map(({ title, desc }) => ({ title, desc }))
+        const experience = shownExperience.map(({ title, org, period, desc }) => ({ title, org: org || '', period: period || '', desc: desc || '' }))
+        const projects = shownProjects.map(({ id, title, desc }) => ({ id, title, desc: desc || '' }))
         if (focus === 'experience') experience.push({ title: '', org: '', period: '', desc: '' })
         if (focus === 'projects') projects.push({ title: '', desc: '' })
         setDraft({ ...profile, skills: effectiveSkills.join(', '), interests: effectiveInterests.join(', '), experience, projects })
@@ -158,8 +503,9 @@ export default function Profile() {
         document.body.style.overflow = ''
     }
 
-    const handleSaveProfile = (e) => {
+    const handleSaveProfile = async (e) => {
         if (e?.preventDefault) e.preventDefault()
+        if (savingProfile) return
         const keepFilled = (list, requiredKey) => (list || [])
             .map((item) => Object.fromEntries(Object.entries(item).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : (v ?? '')])))
             .filter((item) => item[requiredKey])
@@ -182,20 +528,47 @@ export default function Profile() {
             return
         }
         setEditError('')
-        try { localStorage.setItem(PROFILE_KEY, JSON.stringify(next)) } catch { /* storage unavailable */ }
-        setSaved(next)
-        if (typeof updateProfile === 'function') {
-            updateProfile({
-                fullName: next.name,
-                education: next.headline,
-                skills: next.skills,
-                interests: next.interests,
-                experience: next.experience,
-                projects: next.projects,
+        setSavingProfile(true)
+        try {
+            // PATCH /profile — lists are sent whole and replace what was saved.
+            await profileService.update({
+                name: next.name,
+                headline: next.headline || null,
+                location: next.location || null,
+                about: next.about || null,
+                skills: [...new Map(next.skills.map((x) => [x.toLowerCase(), x])).values()],
+                interests: [...new Map(next.interests.map((x) => [x.toLowerCase(), x])).values()],
+                experience: next.experience.map((x) => ({
+                    title: x.title,
+                    organization: x.org || null,
+                    period: x.period || null,
+                    description: x.desc || null,
+                })),
             })
+            // Featured projects = challenge submissions: create new, update changed, delete removed.
+            const keptIds = new Set(next.projects.filter((x) => x.id).map((x) => x.id))
+            const jobs = []
+            submissions.forEach((sub) => { if (!keptIds.has(sub.id)) jobs.push(challengeService.remove(sub.id)) })
+            next.projects.forEach((proj) => {
+                const body = { title: proj.title, description: proj.desc || null }
+                if (!proj.id) jobs.push(challengeService.create(body))
+                else {
+                    const before = submissions.find((sub) => sub.id === proj.id)
+                    if (!before || before.title !== proj.title || (before.description || '') !== (proj.desc || '')) {
+                        jobs.push(challengeService.update(proj.id, body))
+                    }
+                }
+            })
+            await Promise.all(jobs)
+            await refresh()
+            loadLists()
+            closeEdit()
+            showToast(ar ? 'تم حفظ الملف الشخصي' : 'Profile saved')
+        } catch (err) {
+            setEditError(apiErrorMessage(err, ar))
+        } finally {
+            setSavingProfile(false)
         }
-        closeEdit()
-        showToast(ar ? 'تم حفظ الملف الشخصي' : 'Profile saved')
     }
 
     // While the dialog is open the page behind it must not scroll; Escape closes it.
@@ -217,16 +590,16 @@ export default function Profile() {
             icon: 'emoji_events',
             color: 'text-primary',
             bg: 'bg-primary/10',
-            value: '7',
+            value: String(account?.stats?.competitions_joined ?? 0),
             label: ar ? 'مسابقات انضممت إليها' : 'Competitions Joined',
-            sub: ar ? '+2 هذا العام' : '+2 this year',
+            sub: ar ? 'انقر للعرض' : 'Click to view',
             to: '/app/my-applications',
         },
         {
             icon: 'bookmark_added',
             color: 'text-secondary',
             bg: 'bg-secondary/10',
-            value: '18',
+            value: String(account?.stats?.saved ?? 0),
             label: ar ? 'فرص محفوظة' : 'Saved Opportunities',
             sub: ar ? 'انقر للعرض' : 'Click to view',
             to: '/app/saved',
@@ -235,66 +608,41 @@ export default function Profile() {
             icon: 'group',
             color: 'text-tertiary',
             bg: 'bg-tertiary/10',
-            value: '4',
+            value: String(account?.stats?.teams_led ?? 0),
             label: ar ? 'فرق قدتها' : 'Teams Led',
-            sub: ar ? 'أعلى 5%' : 'Top 5%',
-            to: '/app/teams',
+            sub: ar ? 'انقر للعرض' : 'Click to view',
+            to: '/app/team-dashboard',
         },
     ]
 
-    const EXPERIENCE = [
-        {
-            icon: 'hub', iconColor: 'text-primary',
-            title: ar ? 'قائد فريق، تحدي الابتكار العالمي بالذكاء الاصطناعي' : 'Team Lead, Global AI Innovation Challenge',
-            org: ar ? 'هاكاثون Eventify • وُجد عبر Eventify' : 'Eventify Hackathon • Found via Eventify', orgColor: 'text-primary',
-            period: ar ? 'أكتوبر 2024 • فريق من 4 أشخاص' : 'Oct 2024 • 4-person team',
-            desc: ar ? 'قدت فريقًا من 4 أشخاص خلال هاكاثون 48 ساعة، وبنينا نظام توصية بالفرص مدعوم بالذكاء الاصطناعي حل ضمن أفضل 3.' : 'Led a 4-person team through a 48-hour hackathon, building an AI-powered opportunity matcher that placed in the top 3.',
-        },
-        {
-            icon: 'terminal', iconColor: 'text-secondary',
-            title: ar ? 'متدرب تعلم آلة' : 'Machine Learning Intern',
-            org: ar ? 'مختبر أبحاث الجامعة • 3 أشهر' : 'University Research Lab • 3 months', orgColor: 'text-secondary',
-            period: ar ? 'صيف 2024' : 'Summer 2024',
-            desc: ar ? 'بنيت ونقّيت نماذج توصية لمشروع بحثي جامعي حول مسارات التعلم الشخصية.' : 'Built and evaluated recommendation models for a university research project on personalized learning paths.',
-        },
-    ]
+    // Certifications = the student's courses (GET /my/courses).
+    const CERTS = courses.map((c) => ({
+        id: String(c.id),
+        course: c,
+        image: c.file || c.image || '',
+        title: c.title,
+        sub: [
+            c.provider,
+            c.is_completed
+                ? (ar ? `أُنجزت ${formatDate(c.completed_at, ar)}` : `Completed ${formatDate(c.completed_at, ar)}`)
+                : (ar ? 'قيد التعلّم' : 'In progress'),
+        ].filter(Boolean).join(' - '),
+    }))
 
-    const SKILLS = [
-        { label: ar ? 'الذكاء الاصطناعي' : 'Artificial Intelligence', cls: 'bg-primary/5 text-primary border border-primary/10' },
-        { label: ar ? 'تصميم UX/UI' : 'UI/UX Design', cls: 'bg-secondary/5 text-secondary border border-secondary/10' },
-        { label: ar ? 'استراتيجية المنتج' : 'Product Strategy', cls: 'bg-surface-container-high text-on-surface-variant' },
-        { label: 'Web3', cls: 'bg-surface-container-high text-on-surface-variant' },
-        { label: ar ? 'هندسة الأنظمة' : 'System Architecture', cls: 'bg-surface-container-high text-on-surface-variant' },
-        { label: ar ? 'تعلم الآلة' : 'Machine Learning', cls: 'bg-primary/5 text-primary border border-primary/10' },
-        { label: ar ? 'إتقان Figma' : 'Figma Mastery', cls: 'bg-secondary/5 text-secondary border border-secondary/10' },
-    ]
+    const shownExperience = (Array.isArray(account?.experience) ? account.experience : []).map((item, i) => ({
+        icon: i % 2 ? 'terminal' : 'hub',
+        iconColor: i % 2 ? 'text-secondary' : 'text-primary',
+        orgColor: i % 2 ? 'text-secondary' : 'text-primary',
+        title: item.title,
+        org: item.organization || '',
+        period: item.period || '',
+        desc: item.description || '',
+    }))
+    // Featured projects = challenge submissions (GET /my/challenge-submissions).
+    const shownProjects = submissions.map((sub) => ({ id: sub.id, img: null, title: sub.title, desc: sub.description || '', link: sub.link }))
 
-    const CERTS = [
-        { id: '4471', title: ar ? 'متخصص ذكاء اصطناعي معتمد من Eventify' : 'Eventify Certified AI Specialist', sub: ar ? 'مسار التعلم بالذكاء الاصطناعي - مايو 2025' : 'AI learning path - May 2025' },
-        { id: '3892', title: ar ? 'تميّز UX من Eventify' : 'Eventify UX Excellence', sub: ar ? 'مسار UX المتقدم - فبراير 2025' : 'Advanced UX track - Feb 2025' },
-        { id: '3105', title: ar ? 'نمو مهني من Eventify' : 'Eventify Career Growth', sub: ar ? 'برنامج التطوير المهني - ديسمبر 2024' : 'Career development program - Dec 2024' },
-        { id: '2847', title: ar ? 'إتقان البيانات من Eventify' : 'Eventify Data Mastery', sub: ar ? 'مسار إتقان البيانات - أغسطس 2024' : 'Data mastery pathway - Aug 2024' },
-    ]
-
-    const DEFAULT_PROJECTS = [
-                        {
-                            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDCpvGQnNSgyBkfeKNI1KzqCGukBowAFe9bpr4Biw9DbjP1RWrLw0k5LOSotFyKqYwFOuAfNA5pKZEB2JGkGyceEJOcskEeJ3yo6bIFV8xTMUMf4sUGXn8cX9PQ0WSUHozy4mjKLeDyW9_qm5Ahuab-hxhkgQbQWVKd3g45u-9iCZE0kxul3mTn4VVEYPZLfh6wNdWaxd9HHp_aUPHxbpnO1xmmAyEActsVW7OGdfVecfbEy6XWnJsSkhSZ4VV2X6d_8jAlbyg8cDWL',
-                            title: ar ? 'NeuralMesh — محرك تطابق الفرص بالذكاء الاصطناعي' : 'NeuralMesh — AI Opportunity Matcher',
-                            desc: ar ? 'المركز الثالث في تحدي الابتكار العالمي: محرك توصية يطابق الطلاب بالمسابقات.' : 'Top 3 finish at the Global AI Innovation Challenge: a recommendation engine that matches students to competitions.',
-                        },
-                        {
-                            img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCEJY6yyoRdZ_CRUZSXJwzE3ox-OqrFeSHeY3Oo3ym3Xxnd9ro2HyG2GyX1Z6xfO1A8KB3Bp-h-CTp6Ek3EOsKXNaeValVc4zw9Vwfq7pUDeqnMN0grO7waWQreeR8Y-ZWPiHh8fy9vmEUKkRt4_gOGVz6EFbqboaKUe5WSe4Ql4XQWITBfhfS2IR3XHHePa02Dw2grCSlvjWwGvmP4xHq2cSiydzuQY0tVFdV-H9SQe0YH60IcWOn_nA-ztK2kYf8KXUEXADThyjTS',
-                            title: ar ? 'نموذج مسار التعلم الشخصي' : 'Personalized Learning Path Model',
-                            desc: ar ? 'مشروع بحثي جامعي يوصي بتسلسلات الدورات بناءً على الفجوات المهارية للطالب.' : 'University research project recommending course sequences based on a student\'s skill gaps.',
-                        },
-    ]
-
-    const shownExperience = saved?.experience
-        ? saved.experience.map((item, i) => ({ icon: i % 2 ? 'terminal' : 'hub', iconColor: i % 2 ? 'text-secondary' : 'text-primary', orgColor: i % 2 ? 'text-secondary' : 'text-primary', ...item }))
-        : EXPERIENCE
-    const shownProjects = saved?.projects
-        ? saved.projects.map((item) => ({ img: DEFAULT_PROJECTS.find((d) => d.title === item.title)?.img, ...item }))
-        : DEFAULT_PROJECTS
+    const coverImg = account?.cover_image || DEFAULT_COVER
+    const avatarImg = account?.avatar || initialsAvatar(profile.name)
 
     return (
         <>
@@ -303,6 +651,102 @@ export default function Profile() {
             {/* Hidden file inputs */}
             <input ref={coverInputRef} type="file" accept="image/*" className="hidden" onChange={handleCoverChange} />
             <input ref={cvInputRef} type="file" accept=".pdf,.docx" className="hidden" onChange={handleCvChange} />
+            <input ref={avatarInputRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
+
+            {/* Confirm delete dialog */}
+            {confirmBox && (
+                <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeConfirm() }}>
+                    <div
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-sm w-full shadow-2xl border border-gray-100 dark:border-white/10 p-6 space-y-4"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="alertdialog"
+                        aria-modal="true"
+                        aria-labelledby="confirm-box-title"
+                    >
+                        <h3 id="confirm-box-title" className="text-lg font-bold text-gray-900 dark:text-white">{confirmBox.title}</h3>
+                        {confirmBox.message && <p className="text-sm text-on-surface-variant">{confirmBox.message}</p>}
+                        <div className="flex justify-end gap-3 pt-2">
+                            <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closeConfirm} disabled={confirmBusy}>
+                                {ar ? 'إلغاء' : 'Cancel'}
+                            </button>
+                            <button type="button" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: '#B3261E', color: '#ffffff' }} onClick={runConfirm} disabled={confirmBusy}>
+                                {confirmBusy ? (ar ? 'جارٍ الحذف...' : 'Deleting...') : confirmBox.confirmLabel}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Add / Edit Course Modal */}
+            {courseForm && (
+                <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeCourse() }}>
+                    <form
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="course-form-title"
+                        onSubmit={handleSaveCourse}
+                        noValidate
+                    >
+                        <header className="flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                            <h3 id="course-form-title" className="text-lg font-bold text-gray-900 dark:text-white">
+                                {courseForm.id ? (ar ? 'تعديل الشهادة' : 'Edit certificate') : (ar ? 'إضافة شهادة' : 'Add certificate')}
+                            </h3>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closeCourse}>
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </header>
+                        <div className="px-6 py-5 space-y-4">
+                            <label className={LABEL}>
+                                {ar ? 'اسم الشهادة / الكورس' : 'Certificate / course title'}
+                                <input className={INPUT} maxLength={150} value={courseForm.title} onChange={(e) => setCourseForm({ ...courseForm, title: e.target.value })} aria-invalid={courseErrors.title ? true : undefined} />
+                                {courseErrors.title && <span className="text-sm text-error font-normal" role="alert">{courseErrors.title}</span>}
+                            </label>
+                            <label className={LABEL}>
+                                {ar ? 'الجهة المانحة (اختياري)' : 'Provider (optional)'}
+                                <input className={INPUT} maxLength={100} value={courseForm.provider} onChange={(e) => setCourseForm({ ...courseForm, provider: e.target.value })} placeholder={ar ? 'مثال: Coursera' : 'e.g. Coursera'} />
+                                {courseErrors.provider && <span className="text-sm text-error font-normal" role="alert">{courseErrors.provider}</span>}
+                            </label>
+                            <label className={LABEL}>
+                                {ar ? 'تاريخ الإنجاز' : 'Completion date'}
+                                <input className={INPUT} type="date" max={todayISO()} value={courseForm.completed_at} onChange={(e) => setCourseForm({ ...courseForm, completed_at: e.target.value })} aria-invalid={courseErrors.completed_at ? true : undefined} />
+                                <span className="text-xs text-outline font-normal">{ar ? 'اتركه فارغاً إذا كنت ما زلت تتعلّم.' : 'Leave empty if you are still learning.'}</span>
+                                {courseErrors.completed_at && <span className="text-sm text-error font-normal" role="alert">{courseErrors.completed_at}</span>}
+                            </label>
+                            <div className={LABEL}>
+                                {ar ? `ملف الشهادة: صورة أو PDF${courseForm.id ? ' (اختياري)' : ''}` : `Certificate file: image or PDF${courseForm.id ? ' (optional)' : ''}`}
+                                <label className={`${PRESS} flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface px-3 py-3 hover:border-primary`}>
+                                    {(courseForm.image && isPdfFile(courseForm.image)) || (!courseForm.image && courseForm.imageUrl && isPdfFile(courseForm.imageUrl)) ? (
+                                        <span className="material-symbols-outlined text-[36px] text-primary">picture_as_pdf</span>
+                                    ) : courseForm.preview || courseForm.imageUrl ? (
+                                        <img src={courseForm.preview || courseForm.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-md border border-outline-variant object-cover" />
+                                    ) : (
+                                        <span className="material-symbols-outlined text-[28px] text-outline">upload_file</span>
+                                    )}
+                                    <span className="text-sm font-normal text-on-surface-variant">
+                                        {courseForm.image
+                                            ? courseForm.image.name
+                                            : courseForm.imageUrl
+                                                ? (ar ? 'اضغط لاستبدال الملف' : 'Click to replace the file')
+                                                : (ar ? 'ارفع شهادتك (صورة JPG أو PNG أو WEBP، أو PDF، حتى 2MB)' : 'Upload your certificate (JPG, PNG, WEBP or PDF, up to 2MB)')}
+                                    </span>
+                                    <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={pickCourseImage} />
+                                </label>
+                                {courseErrors.image && <span className="text-sm text-error font-normal" role="alert">{courseErrors.image}</span>}
+                            </div>
+                        </div>
+                        <footer className="flex justify-end gap-3 px-6 py-4 border-t border-outline-variant/40">
+                            <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closeCourse}>
+                                {ar ? 'إلغاء' : 'Cancel'}
+                            </button>
+                            <button type="submit" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} disabled={courseBusy}>
+                                {courseBusy ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : (ar ? 'حفظ' : 'Save')}
+                            </button>
+                        </footer>
+                    </form>
+                </div>
+            )}
 
             {/* Toast */}
             {toast && (
@@ -449,10 +893,326 @@ export default function Profile() {
                                 <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closeEdit}>
                                     {ar ? 'إلغاء' : 'Cancel'}
                                 </button>
-                                <button type="button" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg`} style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} onClick={handleSaveProfile}>
-                                    {ar ? 'حفظ' : 'Save'}
+                                <button type="button" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} onClick={handleSaveProfile} disabled={savingProfile}>
+                                    {savingProfile ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : (ar ? 'حفظ' : 'Save')}
                                 </button>
                             </div>
+                        </footer>
+                    </form>
+                </div>
+            )}
+
+            {/* Change Password Modal */}
+            {pwOpen && (
+                <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closePw() }}>
+                    <form
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="change-password-title"
+                        onSubmit={handleChangePassword}
+                        noValidate
+                    >
+                        <header className="flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                            <div>
+                                <h3 id="change-password-title" className="text-lg font-bold text-gray-900 dark:text-white">{ar ? 'تغيير كلمة المرور' : 'Change Password'}</h3>
+                                <p className="text-sm text-on-surface-variant">{ar ? 'سيتم تسجيل خروجك من الأجهزة الأخرى.' : 'You will be signed out on your other devices.'}</p>
+                            </div>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closePw}>
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </header>
+                        <div className="px-6 py-5 space-y-4">
+                            {[
+                                { name: 'current_password', label: ar ? 'كلمة المرور الحالية' : 'Current password', auto: 'current-password' },
+                                { name: 'password', label: ar ? 'كلمة المرور الجديدة' : 'New password', auto: 'new-password' },
+                                { name: 'password_confirmation', label: ar ? 'تأكيد كلمة المرور الجديدة' : 'Confirm new password', auto: 'new-password' },
+                            ].map(({ name, label, auto }) => (
+                                <label key={name} className={LABEL}>
+                                    {label}
+                                    <input
+                                        className={INPUT}
+                                        name={name}
+                                        type="password"
+                                        autoComplete={auto}
+                                        value={pw[name]}
+                                        onChange={handlePwField}
+                                        aria-invalid={pwErrors[name] ? true : undefined}
+                                    />
+                                    {pwErrors[name] && <span className="text-sm text-error font-normal" role="alert">{pwErrors[name]}</span>}
+                                </label>
+                            ))}
+                            <p className="text-sm text-on-surface-variant">{ar ? '8 أحرف على الأقل، وفيها حرف كبير وحرف صغير ورقم.' : 'At least 8 characters, with upper and lower case letters and a number.'}</p>
+                        </div>
+                        <footer className="flex justify-end gap-3 px-6 py-4 border-t border-outline-variant/40">
+                            <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closePw}>
+                                {ar ? 'إلغاء' : 'Cancel'}
+                            </button>
+                            <button type="submit" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} disabled={pwBusy}>
+                                {pwBusy ? (ar ? 'جارٍ الحفظ...' : 'Saving...') : (ar ? 'تغيير' : 'Update')}
+                            </button>
+                        </footer>
+                    </form>
+                </div>
+            )}
+
+            {/* Privacy Settings Modal: choose what to change */}
+            {privacyOpen && (
+                <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closePrivacy() }}>
+                    <div
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="privacy-settings-title"
+                    >
+                        <header className="flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                            <div>
+                                <h3 id="privacy-settings-title" className="text-lg font-bold text-gray-900 dark:text-white">{ar ? 'إعدادات الخصوصية' : 'Privacy Settings'}</h3>
+                                <p className="text-sm text-on-surface-variant">{ar ? 'إدارة بيانات تسجيل الدخول لحسابك.' : 'Manage the sign-in details of your account.'}</p>
+                            </div>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closePrivacy}>
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </header>
+                        <div className="px-6 py-5 space-y-3">
+                            {[
+                                { icon: 'lock_reset', label: ar ? 'تغيير كلمة المرور' : 'Change Password', hint: ar ? 'سيتم تسجيل خروجك من الأجهزة الأخرى.' : 'You will be signed out on your other devices.', action: openPwFromPrivacy },
+                                { icon: 'alternate_email', label: ar ? 'تغيير البريد الإلكتروني' : 'Change Email', hint: account?.email || '', action: openEmail },
+                                { icon: 'delete_forever', label: ar ? 'حذف الحساب' : 'Delete Account', hint: ar ? 'حذف حسابك نهائياً من المنصة.' : 'Permanently delete your account.', action: openDelete, danger: true },
+                            ].map(({ icon, label, hint, action, danger }) => (
+                                <button
+                                    key={label}
+                                    type="button"
+                                    onClick={action}
+                                    className={`${PRESS} w-full flex items-center gap-3 p-4 rounded-xl border text-start transition-colors ${danger ? 'border-error/40 hover:border-error hover:bg-error/5' : 'border-outline-variant/60 hover:border-primary hover:bg-primary/5'}`}
+                                >
+                                    <span className={`material-symbols-outlined ${danger ? 'text-error' : 'text-primary'}`}>{icon}</span>
+                                    <span className="flex-1 min-w-0">
+                                        <span className={`block font-label-md text-label-md ${danger ? 'text-error' : 'text-on-surface dark:text-white'}`}>{label}</span>
+                                        {hint && <span className="block text-sm text-on-surface-variant truncate" dir="auto">{hint}</span>}
+                                    </span>
+                                    <span className={`material-symbols-outlined text-outline text-[18px] ${ar ? 'rotate-180' : ''}`}>chevron_right</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Delete Account Modal — 3 steps */}
+            {deleteOpen && (
+                <div className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDelete() }}>
+                    <form
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="delete-account-title"
+                        onSubmit={handleDeleteAccount}
+                        noValidate
+                    >
+                        <header className="flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                            <div className="flex items-start gap-3">
+                                <span className="w-10 h-10 shrink-0 rounded-full bg-error/10 text-error flex items-center justify-center">
+                                    <span className="material-symbols-outlined">warning</span>
+                                </span>
+                                <div>
+                                    <h3 id="delete-account-title" className="text-lg font-bold text-error">{ar ? 'حذف الحساب' : 'Delete Account'}</h3>
+                                    <p className="text-sm text-on-surface-variant">
+                                        {ar ? `الخطوة ${deleteStep} من 3` : `Step ${deleteStep} of 3`}
+                                        {' — '}
+                                        {deleteStep === 1
+                                            ? (ar ? 'لماذا تريد حذف حسابك؟' : 'Why are you leaving?')
+                                            : deleteStep === 2
+                                                ? (ar ? 'ماذا سيحدث' : 'What will happen')
+                                                : (ar ? 'التأكيد' : 'Confirm')}
+                                    </p>
+                                </div>
+                            </div>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closeDelete}>
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </header>
+
+                        {/* progress */}
+                        <div className="flex gap-1.5 px-6 pt-4" aria-hidden="true">
+                            {[1, 2, 3].map((n) => (
+                                <span key={n} className={`h-1.5 flex-1 rounded-full ${n <= deleteStep ? 'bg-error' : 'bg-outline-variant/40'}`} />
+                            ))}
+                        </div>
+
+                        <div className="px-6 py-5 space-y-4">
+                            {deleteStep === 1 && (
+                                <fieldset className="space-y-2.5">
+                                    <legend className="text-sm text-on-surface-variant mb-2">{ar ? 'اختياري — يساعدنا رأيك على تحسين المنصة.' : 'Optional — your answer helps us improve.'}</legend>
+                                    {DELETE_REASONS.map((r) => (
+                                        <label key={r.key} className={`flex items-center gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${deleteReason === r.key ? 'border-error bg-error/5' : 'border-outline-variant/60 hover:bg-surface-container'}`}>
+                                            <input
+                                                type="radio"
+                                                name="delete-reason"
+                                                value={r.key}
+                                                checked={deleteReason === r.key}
+                                                onChange={() => setDeleteReason(r.key)}
+                                                className="text-error focus:ring-error/30"
+                                            />
+                                            <span className="text-sm text-on-surface">{ar ? r.ar : r.en}</span>
+                                        </label>
+                                    ))}
+                                    {deleteReason === 'other' && (
+                                        <textarea
+                                            className={`${INPUT} min-h-[80px]`}
+                                            maxLength={500}
+                                            dir="auto"
+                                            placeholder={ar ? 'اكتب السبب...' : 'Tell us why...'}
+                                            value={deleteReasonOther}
+                                            onChange={(e) => setDeleteReasonOther(e.target.value)}
+                                            aria-label={ar ? 'سبب آخر' : 'Other reason'}
+                                        />
+                                    )}
+                                </fieldset>
+                            )}
+
+                            {deleteStep === 2 && (
+                                <div className="rounded-xl bg-error/5 border border-error/20 p-4 text-sm text-on-surface">
+                                    <ul className="space-y-2 list-disc ps-5 text-on-surface-variant">
+                                        <li>
+                                            <span className="font-semibold text-on-surface">
+                                                {ar
+                                                    ? `يتوقف حسابك فوراً، ويُحذف نهائياً بعد ${DELETE_GRACE_DAYS} يوماً.`
+                                                    : `Your account is deactivated now and deleted for good after ${DELETE_GRACE_DAYS} days.`}
+                                            </span>
+                                        </li>
+                                        <li>
+                                            {ar
+                                                ? `إذا سجّلت الدخول خلال ${DELETE_GRACE_DAYS} يوماً يُلغى الحذف.`
+                                                : `Signing in within ${DELETE_GRACE_DAYS} days cancels the deletion.`}
+                                        </li>
+                                        <li>{ar ? 'يُلغى تسجيلك في الفعاليات القادمة، وتخرج من فرقك.' : 'Your registrations in upcoming events are cancelled and you leave your teams.'}</li>
+                                        <li>{ar ? 'إن كنت قائد فريق، تنتقل القيادة إلى أقدم عضو.' : 'If you lead a team, the longest-standing member becomes the leader.'}</li>
+                                        <li>{ar ? 'ستصلك رسالة على بريدك الإلكتروني بموعد الحذف.' : 'We will email you the deletion date.'}</li>
+                                    </ul>
+                                </div>
+                            )}
+
+                            {deleteStep === 3 && (
+                                <>
+                                    <label className={LABEL}>
+                                        {ar ? 'كلمة المرور الحالية' : 'Current password'}
+                                        <input
+                                            className={INPUT}
+                                            name="current_password"
+                                            type="password"
+                                            autoComplete="current-password"
+                                            value={deletePassword}
+                                            onChange={(e) => { setDeletePassword(e.target.value); if (deleteError) setDeleteError('') }}
+                                            aria-invalid={deleteError ? true : undefined}
+                                        />
+                                        {deleteError && <span className="text-sm text-error font-normal" role="alert">{deleteError}</span>}
+                                    </label>
+                                    <label className={LABEL}>
+                                        <span>
+                                            {ar ? 'اكتب ' : 'Type '}
+                                            <bdi className="font-bold text-error">{deleteConfirmPhrase}</bdi>
+                                            {ar ? ' للتأكيد' : ' to confirm'}
+                                        </span>
+                                        <input
+                                            className={INPUT}
+                                            name="confirm_phrase"
+                                            type="text"
+                                            autoComplete="off"
+                                            value={deletePhrase}
+                                            onChange={(e) => setDeletePhrase(e.target.value)}
+                                            aria-invalid={deletePhrase && !phraseOk ? true : undefined}
+                                        />
+                                    </label>
+                                </>
+                            )}
+                        </div>
+
+                        <footer className="flex justify-between gap-3 px-6 py-4 border-t border-outline-variant/40">
+                            <button
+                                type="button"
+                                className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`}
+                                onClick={() => (deleteStep === 1 ? closeDelete() : setDeleteStep((n) => n - 1))}
+                                disabled={deleteBusy}
+                            >
+                                {deleteStep === 1 ? (ar ? 'تراجع' : 'Cancel') : (ar ? 'السابق' : 'Back')}
+                            </button>
+                            <button
+                                type="submit"
+                                className={`${PRESS} px-6 py-2.5 rounded-full font-semibold bg-error text-white hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0`}
+                                disabled={deleteStep === 3 && (!deletePassword || !phraseOk || deleteBusy)}
+                            >
+                                {deleteStep < 3
+                                    ? (ar ? 'التالي' : 'Next')
+                                    : deleteBusy ? (ar ? 'جارٍ الحذف...' : 'Deleting...') : (ar ? 'حذف حسابي' : 'Delete my account')}
+                            </button>
+                        </footer>
+                    </form>
+                </div>
+            )}
+
+            {/* Change Email Modal */}
+            {emailOpen && (
+                <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeEmail() }}>
+                    <form
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="change-email-title"
+                        onSubmit={handleChangeEmail}
+                        noValidate
+                    >
+                        <header className="flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                            <div>
+                                <h3 id="change-email-title" className="text-lg font-bold text-gray-900 dark:text-white">{ar ? 'تغيير البريد الإلكتروني' : 'Change Email'}</h3>
+                                <p className="text-sm text-on-surface-variant">{ar ? 'سنرسل رابط تأكيد إلى البريد الجديد، ويبقى بريدك الحالي فعّالاً حتى تأكيده.' : 'We will send a confirmation link to the new email. Your current email keeps working until then.'}</p>
+                            </div>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closeEmail}>
+                                <span className="material-symbols-outlined text-[20px]">close</span>
+                            </button>
+                        </header>
+                        <div className="px-6 py-5 space-y-4">
+                            <div className="text-sm">
+                                <span className="text-on-surface-variant">{ar ? 'البريد الحالي: ' : 'Current email: '}</span>
+                                <bdi className="font-semibold text-on-surface dark:text-white">{account?.email}</bdi>
+                            </div>
+                            {account?.pending_email && (
+                                <p className="text-sm rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 px-3 py-2" role="status">
+                                    {ar ? 'بانتظار تأكيد: ' : 'Waiting for confirmation: '}<bdi className="font-semibold">{account.pending_email}</bdi>
+                                    {ar ? ' — افتح الرابط المرسل إليه، أو أدخل بريداً آخر أدناه.' : ' — open the link we sent there, or enter another email below.'}
+                                </p>
+                            )}
+                            {[
+                                { name: 'email', type: 'email', label: ar ? 'البريد الإلكتروني الجديد' : 'New email', auto: 'email' },
+                                { name: 'current_password', type: 'password', label: ar ? 'كلمة المرور الحالية' : 'Current password', auto: 'current-password' },
+                            ].map(({ name, type, label, auto }) => (
+                                <label key={name} className={LABEL}>
+                                    {label}
+                                    <input
+                                        className={INPUT}
+                                        name={name}
+                                        type={type}
+                                        dir={type === 'email' ? 'ltr' : undefined}
+                                        autoComplete={auto}
+                                        value={emailForm[name]}
+                                        onChange={handleEmailField}
+                                        aria-invalid={emailErrors[name] ? true : undefined}
+                                    />
+                                    {emailErrors[name] && <span className="text-sm text-error font-normal" role="alert">{emailErrors[name]}</span>}
+                                </label>
+                            ))}
+                        </div>
+                        <footer className="flex justify-end gap-3 px-6 py-4 border-t border-outline-variant/40">
+                            <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closeEmail}>
+                                {ar ? 'إلغاء' : 'Cancel'}
+                            </button>
+                            <button type="submit" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} disabled={emailBusy}>
+                                {emailBusy ? (ar ? 'جارٍ الإرسال...' : 'Sending...') : (ar ? 'إرسال رابط التأكيد' : 'Send confirmation link')}
+                            </button>
                         </footer>
                     </form>
                 </div>
@@ -468,10 +1228,19 @@ export default function Profile() {
                             </div>
                             <h3 className="text-lg font-bold text-gray-900 dark:text-white">{certModal.title}</h3>
                             <p className="font-body-sm text-body-sm text-gray-500 dark:text-gray-400">{certModal.sub}</p>
-                            <div className="border border-dashed border-primary/40 rounded-xl p-4 bg-primary/5">
-                                <p className="text-sm font-semibold text-primary">{ar ? 'شهادة موثّقة من EVENTIFY' : 'Verified by EVENTIFY'}</p>
-                                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">ALI • ID: EV-2025-{certModal.id}</p>
-                            </div>
+                            {certModal.image && isPdfFile(certModal.image) ? (
+                                <a href={certModal.image} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
+                                    <span className="material-symbols-outlined">picture_as_pdf</span>
+                                    {ar ? 'فتح ملف الشهادة (PDF)' : 'Open certificate (PDF)'}
+                                </a>
+                            ) : certModal.image ? (
+                                <img src={certModal.image} alt={certModal.title} className="w-full max-h-72 rounded-xl border border-outline-variant object-contain bg-surface" />
+                            ) : (
+                                <div className="border border-dashed border-primary/40 rounded-xl p-4 bg-primary/5">
+                                    <p className="text-sm font-semibold text-primary">{ar ? 'شهادة أضفتها بنفسك' : 'A certificate you added yourself'}</p>
+                                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{ar ? 'لم يُرفع ملف لهذه الشهادة بعد.' : 'No file has been uploaded for this certificate yet.'}</p>
+                                </div>
+                            )}
                             <button className="w-full py-3 rounded-full font-semibold transition-all duration-200 hover:opacity-85 active:scale-95" style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }} onClick={() => setCertModal(null)}>
                                 {ar ? 'إغلاق' : 'Close'}
                             </button>
@@ -492,18 +1261,56 @@ export default function Profile() {
                     {/* Profile Header Card */}
                     <section className="ev-fade-up ev-stagger-1 bg-surface-container-lowest rounded-2xl overflow-hidden premium-shadow border border-outline-variant/50">
                         <div className="h-48 w-full bg-cover bg-center relative" style={{ backgroundImage: `url("${coverImg}")` }}>
-                            <button
-                                className={`absolute top-4 ${ar ? 'left-4' : 'right-4'} bg-surface/80 backdrop-blur-md p-2 rounded-full text-on-surface-variant hover:text-primary transition-colors`}
-                                aria-label={ar ? 'تعديل الغلاف' : 'Edit cover'}
-                                onClick={() => coverInputRef.current?.click()}
-                            >
-                                <span className="material-symbols-outlined">edit</span>
-                            </button>
+                            <div className={`absolute top-4 ${ar ? 'left-4' : 'right-4'} flex gap-2`}>
+                                {account?.cover_image && (
+                                    <button
+                                        type="button"
+                                        className="bg-surface/80 backdrop-blur-md p-2 rounded-full text-on-surface-variant hover:text-error transition-colors"
+                                        aria-label={ar ? 'حذف الغلاف' : 'Remove cover'}
+                                        title={ar ? 'حذف الغلاف' : 'Remove cover'}
+                                        onClick={() => askDelete('cover')}
+                                    >
+                                        <span className="material-symbols-outlined">delete</span>
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="bg-surface/80 backdrop-blur-md p-2 rounded-full text-on-surface-variant hover:text-primary transition-colors"
+                                    aria-label={ar ? 'تعديل الغلاف' : 'Edit cover'}
+                                    title={ar ? 'تغيير الغلاف' : 'Change cover'}
+                                    onClick={() => coverInputRef.current?.click()}
+                                >
+                                    <span className="material-symbols-outlined">edit</span>
+                                </button>
+                            </div>
                         </div>
                         <div className="px-8 pb-8 relative z-10 space-y-5">
                             <div className={`flex flex-col md:flex-row md:items-end gap-6 ${ar ? 'md:flex-row-reverse' : ''}`}>
-                                <div className="-mt-2 w-28 h-28 rounded-full border-4 border-surface-container-lowest overflow-hidden premium-shadow bg-surface shrink-0 ring-4 ring-transparent hover:ring-[#FF4D2E]/30 hover:shadow-[0_0_30px_rgba(255,77,46,0.3)] transition-all duration-500 group">
-                                    <img className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={ar ? 'صورة الملف الشخصي' : 'Profile'} src={DEFAULT_AVATAR} />
+                                <div className="-mt-2 relative w-28 h-28 shrink-0">
+                                    <div className="w-28 h-28 rounded-full border-4 border-surface-container-lowest overflow-hidden premium-shadow bg-surface ring-4 ring-transparent hover:ring-[#FF4D2E]/30 hover:shadow-[0_0_30px_rgba(255,77,46,0.3)] transition-all duration-500 group">
+                                        <img className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={ar ? 'صورة الملف الشخصي' : 'Profile'} src={avatarImg} />
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className={`absolute bottom-0 ${ar ? 'left-0' : 'right-0'} w-9 h-9 rounded-full flex items-center justify-center shadow-md border-2 border-surface-container-lowest transition-transform hover:scale-110 active:scale-95`}
+                                        style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                                        aria-label={ar ? 'تغيير الصورة الشخصية' : 'Change profile photo'}
+                                        title={ar ? 'تغيير الصورة الشخصية' : 'Change profile photo'}
+                                        onClick={() => avatarInputRef.current?.click()}
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">photo_camera</span>
+                                    </button>
+                                    {account?.avatar && (
+                                        <button
+                                            type="button"
+                                            className={`absolute top-0 ${ar ? 'left-0' : 'right-0'} w-8 h-8 rounded-full flex items-center justify-center shadow-md bg-surface text-on-surface-variant hover:text-error border border-outline-variant transition-transform hover:scale-110 active:scale-95`}
+                                            aria-label={ar ? 'حذف الصورة الشخصية' : 'Remove profile photo'}
+                                            title={ar ? 'حذف الصورة الشخصية' : 'Remove profile photo'}
+                                            onClick={() => askDelete('avatar')}
+                                        >
+                                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                                        </button>
+                                    )}
                                 </div>
                                 <div className={`flex-1 min-w-0 ${ar ? 'text-right' : ''}`}>
                                     <div className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
@@ -525,9 +1332,6 @@ export default function Profile() {
                                 </button>
                                 <Link className="flex-1 md:flex-none text-center px-6 py-2.5 rounded-full font-label-md text-label-md transition-colors hover:opacity-90" style={{ backgroundColor: '#FF4D2E', color: '#fff' }} to="/app/explore">
                                     {ar ? 'أبحث عن فرص' : 'Looking for opportunities'}
-                                </Link>
-                                <Link className="flex-1 md:flex-none text-center px-6 py-2.5 border border-outline-variant text-primary rounded-full font-label-md text-label-md hover:bg-surface-container-low transition-colors" to="/app/create-team">
-                                    {ar ? 'إضافة قسم' : 'Add Section'}
                                 </Link>
                             </div>
                         </div>
@@ -686,15 +1490,26 @@ export default function Profile() {
                                 <div className={ar ? 'text-right' : ''}>
                                     <p className="font-label-md text-label-md">{ar ? 'السيرة الذاتية الحالية' : 'Current resume'}</p>
                                     <p className="font-label-md text-label-md text-on-surface-variant">
-                                        {cvFile ? cvFile.name : (userProfile?.resumeFileName || 'John_Nanna_CV.pdf')} • {cvFile ? (ar ? 'تم الرفع للتو' : 'Just uploaded') : (ar ? 'محللة بالذكاء الاصطناعي' : 'AI Analyzed')}
+                                        {account?.has_cv ? `${account.cv_name || 'CV'} • ${ar ? 'محفوظة' : 'Saved'}` : (ar ? 'لم ترفع سيرة ذاتية بعد' : 'No CV uploaded yet')}
                                     </p>
                                 </div>
-                                <button
-                                    className="rounded-full border border-primary px-4 py-2 text-primary font-label-md text-label-md hover:bg-primary/5 transition-colors shrink-0"
-                                    onClick={handlePreviewCv}
-                                >
-                                    {ar ? 'معاينة' : 'Preview'}
-                                </button>
+                                <div className={`flex gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    {account?.has_cv && (
+                                        <button
+                                            type="button"
+                                            className="rounded-full border border-error/60 px-4 py-2 text-error font-label-md text-label-md hover:bg-error/5 transition-colors"
+                                            onClick={() => askDelete('cv')}
+                                        >
+                                            {ar ? 'حذف' : 'Delete'}
+                                        </button>
+                                    )}
+                                    <button
+                                        className="rounded-full border border-primary px-4 py-2 text-primary font-label-md text-label-md hover:bg-primary/5 transition-colors"
+                                        onClick={handlePreviewCv}
+                                    >
+                                        {ar ? 'معاينة' : 'Preview'}
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </section>
@@ -737,13 +1552,24 @@ export default function Profile() {
                             <div className={ar ? 'text-right' : ''}>
                                 <h3 className="font-headline-md text-headline-md">{ar ? 'الشهادات' : 'Certifications'}</h3>
                                 <p className="font-body-md text-body-md text-on-surface-variant mt-2">
-                                    {ar ? 'شهاداتك الموثّقة من Eventify معروضة هنا بتنسيق نظيف وسهل القراءة.' : 'Your verified certificates from Eventify are listed here in a clean, easy-to-scan format.'}
+                                    {ar ? 'شهاداتك ودوراتك التي أضفتها بنفسك، معروضة هنا بتنسيق نظيف وسهل القراءة.' : 'The certificates and courses you added yourself, listed here in a clean, easy-to-scan format.'}
                                 </p>
                             </div>
-                            <span className={`inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-primary font-label-sm text-label-sm ${ar ? 'flex-row-reverse' : ''}`}>
-                                <span className="material-symbols-outlined">school</span>
-                                {ar ? '4 شهادات' : '4 certificates'}
-                            </span>
+                            <div className={`flex items-center gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                                <span className={`inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-primary font-label-sm text-label-sm ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <span className="material-symbols-outlined">school</span>
+                                    {ar ? `${CERTS.length} شهادات` : `${CERTS.length} certificates`}
+                                </span>
+                                <button
+                                    type="button"
+                                    className={`inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md transition-opacity hover:opacity-85 gap-2 ${ar ? 'flex-row-reverse' : ''}`}
+                                    style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
+                                    onClick={() => openCourse(null)}
+                                >
+                                    <span className="material-symbols-outlined">add</span>
+                                    {ar ? 'إضافة شهادة' : 'Add certificate'}
+                                </button>
+                            </div>
                         </div>
                         <div className="overflow-hidden rounded-[28px] bg-white dark:bg-slate-900 border border-outline-variant shadow-sm">
                             <div className={`grid grid-cols-[1fr_auto] gap-4 px-5 py-4 font-label-sm text-label-sm text-on-surface-variant border-b border-outline-variant/50 ${ar ? 'flex-row-reverse text-right' : ''}`}>
@@ -761,15 +1587,40 @@ export default function Profile() {
                                             <p className="font-label-md text-label-md text-on-surface">{cert.title}</p>
                                             <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">{cert.sub}</p>
                                         </div>
-                                        <button
-                                            className="inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md shrink-0 transition-all duration-200 hover:opacity-85 active:scale-95"
-                                            style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
-                                            onClick={() => setCertModal(cert)}
-                                        >
-                                            {ar ? 'عرض الشهادة' : 'View certificate'}
-                                        </button>
+                                        <div className={`flex items-center gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <button
+                                                type="button"
+                                                className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
+                                                aria-label={ar ? `تعديل ${cert.title}` : `Edit ${cert.title}`}
+                                                title={ar ? 'تعديل' : 'Edit'}
+                                                onClick={() => openCourse(cert.course)}
+                                            >
+                                                <span className="material-symbols-outlined text-[20px]">edit</span>
+                                            </button>
+                                            <button
+                                                type="button"
+                                                className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-error hover:bg-error/10 transition-colors"
+                                                aria-label={ar ? `حذف ${cert.title}` : `Delete ${cert.title}`}
+                                                title={ar ? 'حذف' : 'Delete'}
+                                                onClick={() => askDeleteCourse(cert.course)}
+                                            >
+                                                <span className="material-symbols-outlined text-[20px]">delete</span>
+                                            </button>
+                                            <button
+                                                className="inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md transition-all duration-200 hover:opacity-85 active:scale-95"
+                                                style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
+                                                onClick={() => setCertModal(cert)}
+                                            >
+                                                {ar ? 'عرض الشهادة' : 'View certificate'}
+                                            </button>
+                                        </div>
                                     </div>
                                 ))}
+                                {CERTS.length === 0 && (
+                                    <p className="py-8 text-center font-body-md text-body-md text-on-surface-variant">
+                                        {ar ? 'لم تضف أي شهادة بعد.' : 'You have not added any certificates yet.'}
+                                    </p>
+                                )}
                             </div>
                         </div>
                     </section>
@@ -784,7 +1635,7 @@ export default function Profile() {
                         {[
                             { icon: 'person_edit', label: ar ? 'تعديل الملف' : 'Edit Profile', action: openEdit },
                             { icon: 'upload_file', label: ar ? 'تحديث السيرة' : 'Update CV', cv: true },
-                            { icon: 'privacy_tip', label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings', action: () => showToast(ar ? 'إعدادات الخصوصية قريباً' : 'Privacy settings coming soon', 'info') },
+                            { icon: 'privacy_tip', label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings', action: openPrivacy },
                         ].map(({ icon, label, cv, action }) => (
                             <button key={label} onClick={() => (cv ? cvInputRef.current?.click() : action?.())} className={`flex items-center justify-between w-full p-3 hover:bg-surface-container dark:hover:bg-slate-800 rounded-lg transition-colors group text-on-surface dark:text-gray-200 ${ar ? 'flex-row-reverse' : ''}`}>
                                 <div className={`flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
@@ -830,7 +1681,7 @@ export default function Profile() {
                     </div>
 
                     <div className="mt-2 pt-2 border-t border-outline-variant/30 dark:border-white/10">
-                        <Link className={`flex items-center gap-3 w-full p-3 rounded-lg transition-colors text-error hover:bg-error/10 ${ar ? 'flex-row-reverse' : ''}`} to="/auth/login" onClick={clearSession}>
+                        <Link className={`flex items-center gap-3 w-full p-3 rounded-lg transition-colors text-error hover:bg-error/10 ${ar ? 'flex-row-reverse' : ''}`} to="/auth/login" onClick={logout}>
                             <span className="material-symbols-outlined text-[18px] text-error">logout</span>
                             <span className="font-label-md text-label-md">{ar ? 'تسجيل الخروج' : 'Sign out'}</span>
                         </Link>
@@ -843,8 +1694,8 @@ export default function Profile() {
                         </div>
                         <p className={`font-label-sm text-label-sm text-gray-600 dark:text-gray-300 ${ar ? 'text-right' : ''}`} style={{ textTransform: 'none' }}>
                             {ar
-                                ? <>قوة ملفك الشخصي: <span style={{ color: '#FF4D2E', fontWeight: 700 }}>خبير</span>. إضافة شهادتين إضافيتين قد يزيد وصولك بنسبة 25%.</>
-                                : <>Your profile strength is <span style={{ color: '#FF4D2E', fontWeight: 700 }}>Expert</span>. Adding 2 more certifications could increase reach by 25%.</>}
+                                ? <>اكتمال ملفك الشخصي: <span style={{ color: '#FF4D2E', fontWeight: 700 }}>{account?.profile_completion ?? 0}%</span>. {(account?.profile_completion ?? 0) >= 100 ? 'ملفك مكتمل، وهذا يساعدنا نقترح لك فرصاً أدق.' : 'أكمل الأقسام الناقصة لتحصل على توصيات أدق.'}</>
+                                : <>Your profile is <span style={{ color: '#FF4D2E', fontWeight: 700 }}>{account?.profile_completion ?? 0}%</span> complete. {(account?.profile_completion ?? 0) >= 100 ? 'Your profile is complete, which helps us suggest better matches.' : 'Fill the missing sections for better matches.'}</>}
                         </p>
                     </div>
                 </aside>

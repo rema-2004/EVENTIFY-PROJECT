@@ -1,0 +1,7 @@
+$kind: http-request
+description: Mark all organization notifications as read.
+url: "{{base_url}}/org/notifications/read-all"
+method: PATCH
+headers:
+  Accept: application/json
+order: 4000

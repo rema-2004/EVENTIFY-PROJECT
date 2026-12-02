@@ -1,5 +1,5 @@
 // Downloads a report in its own format (PDF / Excel / CSV) from plain table data.
-// No libraries: the PDF is a tiny hand-built single-font document, Excel is an HTML table
+// No libraries: the PDF is hand-built from canvas pages (Arabic-safe), Excel is an HTML table
 // that Excel opens natively, CSV is UTF-8 with a BOM so Excel reads Arabic correctly.
 
 function saveBlob(filename, blob) {
@@ -15,51 +15,96 @@ function saveBlob(filename, blob) {
 
 const escHtml = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
-// Minimal PDF (Helvetica, WinAnsi). Characters outside Latin-1 become "?".
+// PDF built page by page: each page is drawn on a canvas (so Arabic letters are shaped
+// and right-to-left text works with the system fonts) and embedded as a JPEG image.
 function buildPdf(title, lines) {
-    const latin = (t) => String(t)
-        .replace(/[‒-―]/g, '-')
-        .replace(/[‘’]/g, "'")
-        .replace(/[“”]/g, '"')
-        .replace(/·/g, '-')
-        .replace(/[^\x20-\x7E]/g, '?')
-    const esc = (t) => latin(t).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
-    const perPage = 46
-    const pages = []
-    for (let i = 0; i < Math.max(lines.length, 1); i += perPage) pages.push(lines.slice(i, i + perPage))
-    const objs = []
-    objs[1] = '<< /Type /Catalog /Pages 2 0 R >>'
-    objs[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>'
-    objs[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'
-    const kids = []
-    pages.forEach((chunk, i) => {
-        const pageNo = 5 + i * 2
-        let y = 800
-        let body = `BT /F2 16 Tf 50 ${y} Td (${esc(title)}) Tj ET\n`
-        y -= 30
-        chunk.forEach((line) => {
-            body += `BT /F1 10 Tf 50 ${y} Td (${esc(line)}) Tj ET\n`
-            y -= 15
+    const W = 1190
+    const H = 1684
+    const M = 80
+    const rtl = /[؀-ۿ]/.test(String(title) + lines.join(''))
+    const FONT = '"Segoe UI", Tahoma, Arial, "Noto Naskh Arabic", sans-serif'
+    const canvas = document.createElement('canvas')
+    canvas.width = W
+    canvas.height = H
+    const ctx = canvas.getContext('2d')
+    const pagesJpeg = []
+    let y = M
+
+    const newPage = () => {
+        ctx.fillStyle = '#ffffff'
+        ctx.fillRect(0, 0, W, H)
+        ctx.fillStyle = '#111111'
+        ctx.direction = rtl ? 'rtl' : 'ltr'
+        ctx.textAlign = rtl ? 'right' : 'left'
+        ctx.textBaseline = 'top'
+        y = M
+    }
+    const flush = () => pagesJpeg.push(canvas.toDataURL('image/jpeg', 0.92).split(',')[1])
+    const wrap = (text, maxW) => {
+        const words = String(text).split(' ')
+        const out = []
+        let cur = ''
+        words.forEach((w) => {
+            const next = cur ? cur + ' ' + w : w
+            if (cur && ctx.measureText(next).width > maxW) { out.push(cur); cur = w } else cur = next
         })
-        objs[pageNo] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageNo + 1} 0 R >>`
-        objs[pageNo + 1] = `<< /Length ${body.length} >>\nstream\n${body}endstream`
-        kids.push(`${pageNo} 0 R`)
+        out.push(cur)
+        return out
+    }
+    const x = rtl ? W - M : M
+    const draw = (text, size, weight, step) => {
+        ctx.font = `${weight} ${size}px ${FONT}`
+        wrap(text, W - 2 * M).forEach((row) => {
+            if (y + step > H - M) { flush(); newPage() }
+            ctx.fillText(row, x, y)
+            y += step
+        })
+    }
+
+    newPage()
+    draw(title, 38, 'bold', 58)
+    y += 12
+    lines.forEach((line) => {
+        if (line === '') { y += 20; return }
+        draw(line, 24, 'normal', 38)
     })
-    objs[2] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`
-    let out = '%PDF-1.4\n'
+    flush()
+
+    // Assemble the PDF as bytes (the JPEG data is binary).
+    const NL = String.fromCharCode(10)
+    const enc = new TextEncoder()
+    const parts = []
+    let pos = 0
+    const push = (u8) => { parts.push(u8); pos += u8.length }
+    const pushStr = (str) => push(enc.encode(str))
     const offsets = []
-    for (let n = 1; n < objs.length; n++) {
-        if (!objs[n]) continue
-        offsets[n] = out.length
-        out += `${n} 0 obj\n${objs[n]}\nendobj\n`
-    }
-    const xref = out.length
-    out += `xref\n0 ${objs.length}\n0000000000 65535 f \n`
-    for (let n = 1; n < objs.length; n++) {
-        out += offsets[n] !== undefined ? `${String(offsets[n]).padStart(10, '0')} 00000 n \n` : '0000000000 65535 f \n'
-    }
-    out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`
-    return new Blob([out], { type: 'application/pdf' })
+    const obj = (n, body) => { offsets[n] = pos; pushStr([`${n} 0 obj`, body, 'endobj', ''].join(NL)) }
+    const count = pagesJpeg.length
+    pushStr('%PDF-1.4' + NL)
+    obj(1, '<< /Type /Catalog /Pages 2 0 R >>')
+    obj(2, `<< /Type /Pages /Kids [${pagesJpeg.map((_, i) => `${4 + i * 3} 0 R`).join(' ')}] /Count ${count} >>`)
+    pagesJpeg.forEach((b64, i) => {
+        const bin = atob(b64)
+        const bytes = new Uint8Array(bin.length)
+        for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k)
+        const img = 3 + i * 3
+        const page = 4 + i * 3
+        const content = 5 + i * 3
+        offsets[img] = pos
+        pushStr([`${img} 0 obj`, `<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${bytes.length} >>`, 'stream', ''].join(NL))
+        push(bytes)
+        pushStr([ '', 'endstream', 'endobj', ''].join(NL))
+        obj(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ${img} 0 R >> >> /Contents ${content} 0 R >>`)
+        const stream = 'q 595 0 0 842 0 0 cm /Im0 Do Q'
+        obj(content, [`<< /Length ${stream.length} >>`, 'stream', stream, 'endstream'].join(NL))
+    })
+    const size = 3 + count * 3
+    const xref = pos
+    let table = ['xref', `0 ${size}`, '0000000000 65535 f ', ''].join(NL)
+    for (let n = 1; n < size; n++) table += `${String(offsets[n]).padStart(10, '0')} 00000 n ` + NL
+    table += ['trailer', `<< /Size ${size} /Root 1 0 R >>`, 'startxref', `${xref}`, '%%EOF'].join(NL)
+    pushStr(table)
+    return new Blob(parts, { type: 'application/pdf' })
 }
 
 /**

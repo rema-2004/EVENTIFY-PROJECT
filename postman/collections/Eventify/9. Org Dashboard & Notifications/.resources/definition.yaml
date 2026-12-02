@@ -1,0 +1,9 @@
+$kind: collection
+description: Organization KPIs, charts, recent activity, and notifications. Uses {{org_token}} and captures {{org_notification_id}}.
+auth:
+  - id: 32c56b6e-fd56-4760-b2c3-51f99f3da26b
+    type: bearer
+    name: bearer auth
+    credentials:
+      token: "{{org_token}}"
+order: 9000

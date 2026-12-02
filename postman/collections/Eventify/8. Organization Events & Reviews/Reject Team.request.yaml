@@ -1,0 +1,13 @@
+$kind: http-request
+description: Reject a submitted team with a reason.
+url: "{{base_url}}/org/events/{{competition_slug}}/teams/{{team_id}}/reject"
+method: PATCH
+headers:
+  Accept: application/json
+body:
+  type: json
+  content: |-
+    {
+      "reason": "Team size does not meet competition rules."
+    }
+order: 12000

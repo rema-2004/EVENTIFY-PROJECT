@@ -1,35 +1,43 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
-import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
-import { clearSession } from '../../services/api.js'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import { useLanguage } from '../../hooks/useLanguage'
-import { STATUS_BADGE, formatDeadline, getDisplayName, getDisplayMeta, loadAllOpportunities, deleteOpportunity, DRAFT_KEY } from './org-opportunities-data.js'
+import { STATUS_BADGE as BASE_STATUS_BADGE, formatDeadline, DRAFT_KEY } from './org-opportunities-data.js'
+import { loadOrgOpportunities } from './org-events-api.js'
+import { eventService } from '../../services/organization/eventService.js'
+import { toast } from '../../utils/toast.js'
 import '../../styles/org/sidebar.css'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
+import { OrgNotifMenu, OrgProfileMenu } from '../../components/org/OrgTopbarMenus'
 import CreateEventLink from '../../components/org/CreateEventLink'
+import ConfirmDialog from '../../components/shared/ConfirmDialog'
 import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-opportunities.css'
 
-const FILTER_TABS = [
-    { key: 'all',      label: 'All',      labelAr: 'الكل' },
-    { key: 'live',     label: 'Live',     labelAr: 'مباشر' },
-    { key: 'upcoming', label: 'Upcoming', labelAr: 'قادم' },
-    { key: 'pending',  label: 'Pending',  labelAr: 'معلق' },
-    { key: 'ended',    label: 'Ended',    labelAr: 'منتهي' },
-    { key: 'rejected', label: 'Rejected', labelAr: 'مرفوض' },
+const KPI_FILTERS = [
+    { key: 'all',      label: 'All',       labelAr: 'الكل',    icon: 'apps' },
+    { key: 'live',     label: 'Live',      labelAr: 'مباشر',   icon: 'play_circle' },
+    { key: 'upcoming', label: 'Upcoming',  labelAr: 'قادم',    icon: 'event_upcoming' },
+    { key: 'pending',  label: 'Pending',   labelAr: 'معلق',    icon: 'hourglass_top' },
+    { key: 'draft',    label: 'Draft',     labelAr: 'مسودة',   icon: 'edit_note' },
+    { key: 'ended',    label: 'Ended',     labelAr: 'منتهي',   icon: 'task_alt' },
+    { key: 'rejected', label: 'Rejected',  labelAr: 'مرفوض',   icon: 'cancel' },
+    { key: 'cancelled', label: 'Cancelled', labelAr: 'ملغاة',  icon: 'event_busy' },
 ]
 
-const KPI_FILTERS = [
-    { key: 'live',     label: 'Live',     labelAr: 'مباشر',  icon: 'play_circle' },
-    { key: 'upcoming', label: 'Upcoming', labelAr: 'قادم',   icon: 'event_upcoming' },
-    { key: 'pending',  label: 'Pending',  labelAr: 'معلق',   icon: 'hourglass_top' },
-    { key: 'ended',    label: 'Ended',    labelAr: 'منتهي',  icon: 'task_alt' },
-    { key: 'rejected', label: 'Rejected', labelAr: 'مرفوض',  icon: 'cancel' },
-]
+// Server drafts and cancelled events have no badge in the shared map.
+const STATUS_BADGE = {
+    ...BASE_STATUS_BADGE,
+    draft:     { cls: 'badge', label: 'Draft', labelAr: 'مسودة' },
+    cancelled: { cls: 'badge badge--cancelled', label: 'Cancelled', labelAr: 'ملغاة' },
+}
+
+// Real event titles/locations have one language: show them as they are.
+const getDisplayName = (opp) => opp?.name || ''
+const getDisplayMeta = (opp) => opp?.meta || ''
 
 function AnimatedNumber({ value, duration = 650 }) {
     const [displayVal, setDisplayVal] = useState(0)
@@ -69,15 +77,42 @@ export default function OrgOpportunities() {
     useOrgPageControls()
     const { isRtl } = useLanguage()
 
-    const [opportunities, setOpportunities] = useState(() => loadAllOpportunities())
+    const [opportunities, setOpportunities] = useState([])
+    const [loadState, setLoadState] = useState({ loading: true, error: null })
     const [activeFilter, setActiveFilter] = useState('all')
     const [search, setSearch] = useState('')
     const [deleteModal, setDeleteModal] = useState({ open: false, id: null, name: '' })
+    const [deleting, setDeleting] = useState(false)
 
-    function handleDelete() {
-        deleteOpportunity(deleteModal.id)
-        setOpportunities(loadAllOpportunities())
-        setDeleteModal({ open: false, id: null, name: '' })
+    // GET /org/events (all statuses, every page) + applicant numbers
+    useEffect(() => {
+        let cancelled = false
+        loadOrgOpportunities()
+            .then((list) => {
+                if (cancelled) return
+                setOpportunities(list)
+                setLoadState({ loading: false, error: null })
+            })
+            .catch((err) => {
+                if (!cancelled) setLoadState({ loading: false, error: err?.message || 'Could not load your events.' })
+            })
+        return () => { cancelled = true }
+    }, [])
+
+    // DELETE /org/events/{slug} — the API only deletes drafts.
+    async function handleDelete() {
+        const slug = deleteModal.id
+        setDeleting(true)
+        try {
+            await eventService.deleteEvent(slug)
+            setOpportunities((list) => list.filter((o) => o.id !== slug))
+            toast(isRtl ? 'تم حذف المسودة' : 'Draft deleted', 'success')
+            setDeleteModal({ open: false, id: null, name: '' })
+        } catch (err) {
+            toast(err?.message || (isRtl ? 'تعذر الحذف' : 'Could not delete'), 'error')
+        } finally {
+            setDeleting(false)
+        }
     }
 
     // مسودة إنشاء فعالية غير مكتملة (إنشاء جديد فقط، ما إلها علاقة بالتعديل) — مسودة وحدة بكل وقت
@@ -107,11 +142,13 @@ export default function OrgOpportunities() {
     // (العدادات الخمسة + الفلترة الرئيسية) من جديد على كامل القائمة بكل render
     const counts = useMemo(() => ({
         all:      opportunities.length,
-        live:     opportunities.filter(o => o.status === 'live').length,
+        draft:    opportunities.filter(o => o.status === 'draft').length,
+        live:    opportunities.filter(o => o.status === 'live').length,
         upcoming: opportunities.filter(o => o.status === 'upcoming').length,
         pending:  opportunities.filter(o => o.status === 'pending').length,
         ended:    opportunities.filter(o => o.status === 'ended').length,
         rejected: opportunities.filter(o => o.status === 'rejected').length,
+        cancelled: opportunities.filter(o => o.status === 'cancelled').length,
     }), [opportunities])
 
     const visible = useMemo(() => opportunities.filter(o => {
@@ -128,7 +165,7 @@ export default function OrgOpportunities() {
     }), [opportunities, activeFilter, search])
 
     function handleKpiClick(key) {
-        setActiveFilter(f => f === key ? 'all' : key)
+        setActiveFilter(f => (key === 'all' || f === key) ? 'all' : key)
     }
 
     return (
@@ -141,88 +178,12 @@ export default function OrgOpportunities() {
                     <div className="org-topbar">
                         <h1 className="org-topbar__title">{isRtl ? 'فرصي وفعالياتي' : 'My Opportunities'}</h1>
                         <div className="org-topbar__right">
-                            <div className="org-dropdown">
-                                <button className="icon-btn" id="org-notif-toggle" type="button" aria-label={isRtl ? 'الإشعارات (3 غير مقروءة)' : 'Notifications (3 unread)'} aria-expanded="false">
-                                    <span className="material-symbols-outlined">notifications</span>
-                                    <span className="icon-btn__dot" />
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--notif" id="org-notif-panel" hidden role="menu" aria-label={isRtl ? 'الإشعارات' : 'Notifications'}>
-                                    <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <span className="font-semibold text-xs text-on-surface">{isRtl ? 'الإشعارات' : 'Notifications'}</span>
-                                        <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">{isRtl ? '3 جديدة' : '3 unread'}</span>
-                                    </div>
-                                    <div className="space-y-1">
-                                        <Link className="org-dropdown__item" to="/org/applicants">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">person_add</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">
-                                                    {isRtl ? 'أحمد علي قدّم على تحدي الابتكار العالمي للذكاء الاصطناعي' : 'Ahmed Ali applied to Global AI Innovation Challenge'}
-                                                </span>
-                                                <span className="org-dropdown__meta">{isRtl ? 'منذ ساعتين' : '2 hours ago'}</span>
-                                            </span>
-                                        </Link>
-                                        <Link className="org-dropdown__item" to="/org/opportunities">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">hourglass_top</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">
-                                                    {isRtl ? 'دورة ديف أوبس الاحترافية بانتظار الاعتماد' : 'DevOps Masterclass is awaiting approval'}
-                                                </span>
-                                                <span className="org-dropdown__meta">{isRtl ? 'أمس' : 'Yesterday'}</span>
-                                            </span>
-                                        </Link>
-                                        <Link className="org-dropdown__item" to="/org/applicants">
-                                            <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--surface-2)", color: "var(--accent)" }}>
-                                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">star</span>
-                                            </span>
-                                            <span className="flex-1 min-w-0">
-                                                <span className="block font-medium text-xs leading-snug">
-                                                    {isRtl ? 'معالجو الواجهة الأمامية تلقى تقييم 5 نجوم' : 'Frontend Wizards received a new 5-star rating'}
-                                                </span>
-                                                <span className="org-dropdown__meta">{isRtl ? 'منذ يومين' : '2 days ago'}</span>
-                                            </span>
-                                        </Link>
-                                    </div>
-                                    <div className="pt-2 mt-1 border-t border-outline-variant/40">
-                                        <Link to="/org/applicants" className="block text-center text-xs font-semibold text-primary hover:underline py-1">
-                                            {isRtl ? 'عرض كل النشاطات ←' : 'View all activity →'}
-                                        </Link>
-                                    </div>
-                                </div>
-                            </div>
+                            <OrgNotifMenu ar={isRtl} />
                             <LangToggleBtn />
                             <button className="theme-toggle icon-btn" type="button" title={isRtl ? 'تبديل المظهر' : 'Switch theme'} aria-label={isRtl ? 'تبديل المظهر' : 'Switch theme'}>
                                 <span className="material-symbols-outlined icon-dark">dark_mode</span><span className="material-symbols-outlined icon-light">light_mode</span>
                             </button>
-                            <div className="org-dropdown">
-                                <button className="dash-profile" id="org-profile-toggle" type="button" aria-label={isRtl ? 'قائمة المنظمة' : 'Organization menu'} aria-expanded="false">
-                                    <span className="dash-profile__avatar">TG</span>
-                                    <span style={{ fontSize: 13, fontWeight: 600 }}>{isRtl ? 'مختبرات تيك جينيوس' : 'TechGenius Labs'}</span>
-                                    <span className="material-symbols-outlined" style={{ fontSize: 18, color: "var(--text-muted)" }}>expand_more</span>
-                                </button>
-                                <div className="org-dropdown__panel org-dropdown__panel--profile" id="org-profile-panel" hidden role="menu" aria-label={isRtl ? 'قائمة المنظمة' : 'Organization menu'}>
-                                    <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
-                                        <p className="font-semibold text-xs text-on-surface">{isRtl ? 'مختبرات تيك جينيوس' : 'TechGenius Labs'}</p>
-                                        <p className="text-[11px] text-on-surface-variant truncate">{isRtl ? 'منظمة موثقة منذ 2024' : 'Verified organizer since 2024'}</p>
-                                    </div>
-                                    <Link className="org-dropdown__item" to="/org/profile">
-                                        <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">apartment</span>
-                                        <span>{isRtl ? 'ملف المنظمة' : 'Organization Profile'}</span>
-                                    </Link>
-                                    <Link className="org-dropdown__item" to="/org/settings">
-                                        <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">settings</span>
-                                        <span>{isRtl ? 'الإعدادات' : 'Settings'}</span>
-                                    </Link>
-                                    <div className="my-1 border-t border-outline-variant/40" />
-                                    <Link className="org-dropdown__item text-error hover:bg-error/10" to="/auth/login" onClick={clearSession}>
-                                        <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>
-                                        <span className="text-error font-medium">{isRtl ? 'تسجيل الخروج' : 'Sign out'}</span>
-                                    </Link>
-                                </div>
-                            </div>
+                            <OrgProfileMenu ar={isRtl} />
                         </div>
                     </div>
 
@@ -241,12 +202,6 @@ export default function OrgOpportunities() {
                                 ? 'تتبع مسوداتك وطلبات الاعتماد والفعاليات المباشرة والمنتهية.'
                                 : 'Track every draft, submission, approval, and ended opportunity.'}
                         </p>
-                        <div className="org-page-header__actions">
-                            <CreateEventLink className="btn-primary">
-                                <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: "middle" }}>add</span>
-                                {isRtl ? 'إنشاء حدث' : 'Create opportunity'}
-                            </CreateEventLink>
-                        </div>
                     </div>
 
                     {/* Draft Banner: unfinished "create opportunity" draft, saved to this device only */}
@@ -280,6 +235,7 @@ export default function OrgOpportunities() {
                                 type="button"
                                 className={`stat-card${activeFilter === key ? ' stat-card--active' : ''}`}
                                 title={`Filter by ${label} opportunities`}
+                                aria-pressed={activeFilter === key}
                                 onClick={() => handleKpiClick(key)}
                             >
                                 <div className="stat-card__top">
@@ -295,20 +251,6 @@ export default function OrgOpportunities() {
 
                     {/* Filter + Search */}
                     <div className="opp-controls">
-                        <div className="opp-filter-tabs" role="group" aria-label="Filter opportunities by status">
-                            {FILTER_TABS.map(tab => (
-                                <button
-                                    key={tab.key}
-                                    type="button"
-                                    className="opp-filter-btn"
-                                    aria-pressed={activeFilter === tab.key}
-                                    onClick={() => setActiveFilter(tab.key)}
-                                >
-                                    {isRtl ? tab.labelAr : tab.label}{' '}
-                                    <span className="filter-count"><AnimatedNumber value={counts[tab.key] ?? counts.all} duration={400} /></span>
-                                </button>
-                            ))}
-                        </div>
                         <div className="opp-search">
                             <span className="material-symbols-outlined" aria-hidden="true">search</span>
                             <input
@@ -328,10 +270,24 @@ export default function OrgOpportunities() {
 
                     {/* Table */}
                     <section className="opp-panel">
-                        {visible.length > 0 ? (
+                        {loadState.loading || loadState.error ? (
+                            <div className="opp-empty">
+                                <div className="opp-empty__icon">
+                                    <span className="material-symbols-outlined" style={{ fontSize: 26 }} aria-hidden="true">
+                                        {loadState.error ? 'error' : 'hourglass_top'}
+                                    </span>
+                                </div>
+                                <h3 className="opp-empty__title">
+                                    {loadState.error
+                                        ? (isRtl ? 'تعذر تحميل الفعاليات' : 'Could not load your opportunities')
+                                        : (isRtl ? 'جارِ التحميل...' : 'Loading...')}
+                                </h3>
+                                {loadState.error && <p className="opp-empty__desc">{loadState.error}</p>}
+                            </div>
+                        ) : visible.length > 0 ? (
                             <div className="table-scroll">
                                 <table className="opp-table">
-                                    <caption className="sr-only">List of your organization's opportunities</caption>
+                                    <caption className="sr-only">{isRtl ? "قائمة فعاليات منظمتك" : "List of your organization's opportunities"}</caption>
                                     <thead>
                                         <tr>
                                             <th>{isRtl ? 'الفعالية' : 'Opportunity'}</th>
@@ -346,12 +302,15 @@ export default function OrgOpportunities() {
                                             const badge = STATUS_BADGE[opp.status]
                                             const isEnded = opp.status === 'ended'
                                             const isRejected = opp.status === 'rejected'
-                                            const isPending = opp.status === 'pending'
+                                            const isDraft = opp.status === 'draft'
+                                            const isCancelled = opp.status === 'cancelled'
                                             const isUnpublished = ['pending', 'draft', 'rejected'].includes(opp.status)
-                                            const rejectionText = isRtl && opp.rejectionReasonAr ? opp.rejectionReasonAr : opp.rejectionReason
+                                            const rejectionText = opp.rejectionReason
                                             const isPulsing = pulseId === opp.id
                                             const isRegistrationClosed = opp.status === 'upcoming' && opp.registrationStatus === 'closed'
                                             const isRegistrationNotOpenYet = isRegistrationClosed && opp.registrationClosedReason === 'not_open_yet'
+                                            // اكتمل العدد: فعالية جارية/قادمة لها سعة وما ضل فيها مقاعد
+                                            const isFull = ['live', 'upcoming'].includes(opp.status) && (opp.isFull || (Boolean(opp.capacity) && opp.seatsLeft === 0))
 
                                             return (
                                                 <tr
@@ -405,6 +364,12 @@ export default function OrgOpportunities() {
                                                                         : (isRtl ? 'انتهت فترة التسجيل' : 'Registration Closed')}
                                                                 </span>
                                                             )}
+                                                            {isFull && (
+                                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-700 dark:text-red-400 bg-red-500/10 px-2 py-0.5 rounded-full border border-red-500/30">
+                                                                    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">group_off</span>
+                                                                    {isRtl ? 'اكتمل العدد' : 'Full'}
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </td>
                                                     <td className="mono whitespace-nowrap">{formatDeadline(opp.deadline, isRtl)}</td>
@@ -421,7 +386,7 @@ export default function OrgOpportunities() {
                                                                 <div className="flex items-center gap-2 flex-wrap">
                                                                     <Link
                                                                         to={`/org/edit-opportunity/${opp.id}`}
-                                                                        aria-label={`Edit ${opp.name}`}
+                                                                        aria-label={isRtl ? `تعديل ${opp.name}` : `Edit ${opp.name}`}
                                                                         className="org-action--primary"
                                                                     >
                                                                         {isRtl ? 'تعديل وإرفاق' : 'Edit & Fix'}
@@ -430,14 +395,14 @@ export default function OrgOpportunities() {
                                                             ) : isUnpublished ? (
                                                                 /* Pending / Unpublished events: Hide Applicants button completely, show only Edit (+ Delete for pending, no applicants yet) */
                                                                 <div className="flex items-center gap-2 flex-wrap">
-                                                                    <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={`Edit ${opp.name}`} className="org-action--primary">
+                                                                    <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={isRtl ? `تعديل ${opp.name}` : `Edit ${opp.name}`} className="org-action--primary">
                                                                         {isRtl ? 'تعديل' : 'Edit'}
                                                                     </Link>
-                                                                    {isPending && (
+                                                                    {isDraft && (
                                                                         <button
                                                                             type="button"
                                                                             className="org-action--danger"
-                                                                            aria-label={`Delete ${opp.name}`}
+                                                                            aria-label={isRtl ? `حذف ${opp.name}` : `Delete ${opp.name}`}
                                                                             onClick={() => setDeleteModal({ open: true, id: opp.id, name: getDisplayName(opp, isRtl) })}
                                                                         >
                                                                             {isRtl ? 'حذف' : 'Delete'}
@@ -446,16 +411,21 @@ export default function OrgOpportunities() {
                                                                 </div>
                                                             ) : isEnded ? (
                                                                 /* الفعالية منتهية رسمياً: الإجراء الأساسي الوحيد هو عرض التقرير النهائي */
-                                                                <Link to={`/org/report-center?event=${opp.id}`} className="org-action--primary" aria-label={`View report for ${opp.name}`}>
+                                                                <Link to={`/org/report-center?event=${opp.id}`} className="org-action--primary" aria-label={isRtl ? `تقرير ${opp.name}` : `View report for ${opp.name}`}>
                                                                     {isRtl ? 'عرض التقرير' : 'View report'}
+                                                                </Link>
+                                                            ) : isCancelled ? (
+                                                                /* فعالية ملغاة: ما في تعديل ممكن، بس يفيد يشوف المتقدمين اللي سجّلوا قبل الإلغاء */
+                                                                <Link to={`/org/applicants?event=${opp.id}`} aria-label={isRtl ? `متقدمو ${opp.name}` : `View applicants for ${opp.name}`}>
+                                                                    {isRtl ? 'المتقدمون' : 'Applicants'}
                                                                 </Link>
                                                             ) : (
                                                                 /* Accepted live / upcoming events */
                                                                 <>
-                                                                    <Link to={`/org/applicants?event=${opp.id}`} className="org-action--primary" aria-label={`View applicants for ${opp.name}`}>
+                                                                    <Link to={`/org/applicants?event=${opp.id}`} className="org-action--primary" aria-label={isRtl ? `متقدمو ${opp.name}` : `View applicants for ${opp.name}`}>
                                                                         {isRtl ? 'المتقدمون' : 'Applicants'}
                                                                     </Link>
-                                                                    <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={`Edit ${opp.name}`}>
+                                                                    <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={isRtl ? `تعديل ${opp.name}` : `Edit ${opp.name}`}>
                                                                         {isRtl ? 'تعديل' : 'Edit'}
                                                                     </Link>
                                                                 </>
@@ -467,6 +437,23 @@ export default function OrgOpportunities() {
                                         })}
                                     </tbody>
                                 </table>
+                            </div>
+                        ) : opportunities.length === 0 ? (
+                            /* منظمة جديدة ما عندها ولا فعالية: دعوة لإنشاء أول فعالية بدل رسالة "لا نتائج للفلتر" */
+                            <div className="opp-empty">
+                                <div className="opp-empty__icon">
+                                    <span className="material-symbols-outlined" style={{ fontSize: 26 }} aria-hidden="true">event_available</span>
+                                </div>
+                                <h3 className="opp-empty__title">{isRtl ? 'لا توجد فعاليات بعد' : 'No opportunities yet'}</h3>
+                                <p className="opp-empty__desc">
+                                    {isRtl
+                                        ? 'أنشئ أول فعالية لمنظمتك وأرسلها للاعتماد، وستظهر هنا مع حالتها وعدد المتقدمين.'
+                                        : 'Create your first opportunity and submit it for review. It will appear here with its status and applicants.'}
+                                </p>
+                                <CreateEventLink className="btn-primary mt-2">
+                                    <span className="material-symbols-outlined" style={{ fontSize: 18, verticalAlign: 'middle' }} aria-hidden="true">add</span>{' '}
+                                    {isRtl ? 'إنشاء أول فعالية' : 'Create your first opportunity'}
+                                </CreateEventLink>
                             </div>
                         ) : (
                             <div className="opp-empty">
@@ -489,37 +476,16 @@ export default function OrgOpportunities() {
             </div>
 
             {/* Delete Confirm Modal (pending opportunities only — no real applicants to lose) */}
-            {deleteModal.open && createPortal(
-                <div
-                    className="flex items-center justify-center p-4 fade-in"
-                    style={{
-                        position: 'fixed',
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        zIndex: 60,
-                        background: 'rgba(14, 17, 22, 0.45)',
-                        backdropFilter: 'blur(4px)',
-                        WebkitBackdropFilter: 'blur(4px)',
-                    }}
-                    onClick={e => { if (e.target === e.currentTarget) setDeleteModal({ open: false, id: null, name: '' }) }}
-                >
-                    <div className="confirm-dialog fade-in-up" style={{ position: 'static', margin: 0 }}>
-                        <h3>{isRtl ? 'هل أنت متأكد من حذف هذه الفرصة؟' : 'Are you sure you want to delete this opportunity?'}</h3>
-                        <p>{deleteModal.name}</p>
-                        <div className="confirm-dialog__actions">
-                            <button type="button" className="btn-secondary" onClick={() => setDeleteModal({ open: false, id: null, name: '' })}>
-                                {isRtl ? 'إلغاء' : 'Cancel'}
-                            </button>
-                            <button type="button" className="btn-primary" style={{ background: 'var(--error, #B3261E)' }} onClick={handleDelete}>
-                                {isRtl ? 'حذف الفرصة' : 'Delete Opportunity'}
-                            </button>
-                        </div>
-                    </div>
-                </div>,
-                document.body
-            )}
+            {/* native <dialog>: Escape يغلقه والتركيز يبقى داخله */}
+            <ConfirmDialog
+                open={deleteModal.open}
+                title={isRtl ? 'هل أنت متأكد من حذف هذه الفرصة؟' : 'Are you sure you want to delete this opportunity?'}
+                message={deleteModal.name}
+                confirmLabel={isRtl ? 'حذف الفرصة' : 'Delete Opportunity'}
+                busy={deleting}
+                onConfirm={handleDelete}
+                onCancel={() => setDeleteModal({ open: false, id: null, name: '' })}
+            />
 
             {/* Mobile Navigation Drawer */}
             </>

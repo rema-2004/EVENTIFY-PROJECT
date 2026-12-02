@@ -18,6 +18,7 @@ const LABEL_KEYS = {
     'Team dashboard': 'teamDashboard',
     'Create team': 'createTeam',
     Dashboard: 'dashboard',
+    "Here's how your events are performing.": 'orgDashHeroSubtitle',
     Overview: 'overview',
     'Competitions & Events': 'competitionsEvents',
     Participants: 'participants',
@@ -49,6 +50,8 @@ const LABEL_KEYS = {
     Status: 'status',
     Date: 'date',
     Actions: 'actions',
+    Yes: 'yes',
+    No: 'no',
     Refresh: 'refresh',
     Export: 'export',
     Download: 'download',
@@ -734,6 +737,24 @@ const LABEL_KEYS = {
     'Registrations Report': 'registrationsReport',
     'Analyze registrations and participation': 'analyzeRegistrations',
     'Organizations Report': 'organizationsReport',
+    'New This Period': 'adminRptNewThisPeriod',
+    'Suspended Accounts': 'adminRptSuspendedAccounts',
+    Joined: 'adminRptColJoined',
+    'Acceptance Rate': 'adminRptAcceptanceRate',
+    'Verified': 'adminRptVerified',
+    'Opportunities Published': 'adminRptOpportunitiesPublished',
+    'Uptime (Availability)': 'adminRptUptimeAvailability',
+    'Avg Latency (Response)': 'adminRptAvgLatency',
+    'Active Concurrent Sessions': 'adminRptActiveConcurrentSessions',
+    'System Error Rate': 'adminRptSystemErrorRate',
+    'Field': 'adminRptColField',
+    'Service Component': 'adminRptColServiceComponent',
+    'Core REST API Gateway': 'adminRptCoreApiGateway',
+    'Dashboard sections': 'adminDashSections',
+    'Created, active and completed': 'adminDashCompCreatedActiveCompleted',
+    'Healthy (Operational)': 'adminRptHealthyOperational',
+    'Health Status': 'adminRptColHealthStatus',
+    'Uptime SLA': 'adminRptColUptimeSla',
     'Analyze organization performance and activity': 'analyzeOrganizations',
     'AI Matching Report': 'aiMatchingReport',
     'Analyze AI matching system usage': 'analyzeAiMatching',
@@ -1272,6 +1293,7 @@ function localizeDates(value) {
 // [pattern, builder(match, translateRemainder)]
 const DYNAMIC_RULES = [
     [/^Updated (\d{1,2}:\d{2})$/, (m) => `آخر تحديث ${m[1]}`],
+    [/^Created (\d{4}-\d{2}-\d{2})$/, (m) => `أُنشئ بتاريخ ${m[1]}`],
     [/^([\d,]+) active$/, (m) => `${m[1]} نشط`],
     [/^([\d,]+) participants$/, (m) => `${m[1]} مشارك`],
     [/^([\d,]+) applications total$/, (m) => `إجمالي ${m[1]} طلب`],
@@ -1370,7 +1392,8 @@ function localizeElement(element, t) {
 }
 
 function localizeTextNode(textNode, t) {
-    if (textNode.parentElement?.closest('script, style, textarea, .material-symbols-outlined, [aria-hidden="true"]')) return
+    // translate="no": text that must stay as written (e.g. an organization's initials "TO" must not become "إلى")
+    if (textNode.parentElement?.closest('script, style, textarea, .material-symbols-outlined, [aria-hidden="true"], [translate="no"]')) return
 
     const originalText = textNode.nodeValue
     const saved = TEXT_ORIGINALS.get(textNode)

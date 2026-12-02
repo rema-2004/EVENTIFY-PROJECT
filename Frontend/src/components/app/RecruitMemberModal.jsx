@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../../hooks/useLanguage';
 import { readJSON, writeJSON } from '../../utils/storage';
+import { APP_TIME_ZONE } from '../../utils/dateTime';
 
 const SUGGESTED_CANDIDATES = [
   {
@@ -309,7 +310,7 @@ export default function RecruitMemberModal({
 
       const newInvites = selectedList.map((item) => ({
         ...item,
-        date: new Date().toLocaleDateString(ar ? 'ar-JO' : 'en-US'),
+        date: new Date().toLocaleDateString(ar ? 'ar-JO' : 'en-US', { timeZone: APP_TIME_ZONE }),
       }));
 
       const current = readJSON(pendingInvitesKey, []);

@@ -1,0 +1,7 @@
+$kind: http-request
+description: List all events owned by the authenticated organization.
+url: "{{base_url}}/org/events"
+method: GET
+headers:
+  Accept: application/json
+order: 1000

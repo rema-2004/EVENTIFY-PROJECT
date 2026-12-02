@@ -3,11 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import AuthLayout from '../../layouts/AuthLayout'
 import { useOnboarding } from '../../context/OnboardingContext'
-import { saveSession } from '../../services/api'
+import { useAuth } from '../../hooks/useAuth'
+import { ApiError } from '../../services/http'
+import { errorText } from '../../utils/errorText'
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
 const isPhone = (v) => /^[+]?([0-9][\s-()]*){7,15}$/.test(v)
-const isUrl = (v) => { try { new URL(v); return true } catch { return false } }
 
 function getPasswordStrength(value) {
     if (value.length < 8) return 'weak'
@@ -83,11 +84,11 @@ export default function Signup() {
     const { t } = useTranslation()
     const navigate = useNavigate()
     const { setIsProfileComplete } = useOnboarding()
+    const { registerUser, registerOrganization } = useAuth()
 
     const [accountType, setAccountType] = useState('personal')
     const [fullName, setFullName] = useState('')
     const [phone, setPhone] = useState('')
-    const [website, setWebsite] = useState('')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
@@ -97,22 +98,19 @@ export default function Signup() {
     const [termsError, setTermsError] = useState('')
     const [errors, setErrors] = useState(emptyErrors)
     const [submitting, setSubmitting] = useState(false)
+    const [formError, setFormError] = useState('')
 
     const isOrg = accountType === 'organization'
     const strength = getPasswordStrength(password)
 
     function validateField(field, value) {
         if (field === 'phone' && isOrg) return ''
-        if (field === 'website') {
-            if (!isOrg || !value.trim()) return ''
-            return isUrl(value.trim()) ? '' : t('auth.common.invalidUrl')
-        }
         const v = value.trim()
-        if (!v) return t('auth.common.required')
-        if (field === 'phone' && !isPhone(v)) return t('auth.common.invalidPhone')
-        if (field === 'email' && !isEmail(v)) return t('auth.common.invalidEmail')
-        if (field === 'password' && v.length < 8) return t('auth.signup.passwordTooShort')
-        if (field === 'confirmPassword' && v !== password) return t('auth.signup.passwordMismatch')
+        if (!v) return 'auth.common.required'
+        if (field === 'phone' && !isPhone(v)) return 'auth.common.invalidPhone'
+        if (field === 'email' && !isEmail(v)) return 'auth.common.invalidEmail'
+        if (field === 'password' && v.length < 8) return 'auth.signup.passwordTooShort'
+        if (field === 'confirmPassword' && v !== password) return 'auth.signup.passwordMismatch'
         return ''
     }
 
@@ -120,8 +118,10 @@ export default function Signup() {
         setErrors((prev) => ({ ...prev, [field]: validateField(field, value) }))
     }
 
-    function handleSubmit(e) {
+    async function handleSubmit(e) {
         e.preventDefault()
+        if (submitting) return
+        setFormError('')
         const next = {
             fullName: validateField('fullName', fullName),
             phone: validateField('phone', phone),
@@ -130,26 +130,51 @@ export default function Signup() {
             confirmPassword: validateField('confirmPassword', confirmPassword),
         }
         setErrors(next)
-        setTermsError(terms ? '' : t('auth.signup.termsRequired'))
+        setTermsError(terms ? '' : 'auth.signup.termsRequired')
         if (Object.values(next).some(Boolean) || !terms) return
 
         setSubmitting(true)
-        if (isOrg) {
-            saveSession({ token: 'mock-org-token-' + Date.now(), accountType: 'organization', role: 'organization' })
-        } else {
-            const idValue = email.trim().toLowerCase()
-            saveSession({ token: 'mock-participant-token-' + Date.now(), accountType: 'user', role: 'participant' })
-            localStorage.setItem('eventify_current_participant', idValue)
-            setIsProfileComplete(false)
-            try {
-                const existing = JSON.parse(localStorage.getItem('eventify_userProfile') || '{}')
-                localStorage.setItem('eventify_userProfile', JSON.stringify({ ...existing, fullName: fullName.trim() }))
-            } catch {}
+        const idValue = email.trim().toLowerCase()
+        const payload = {
+            name: fullName.trim(),
+            email: idValue,
+            password,
+            password_confirmation: confirmPassword,
         }
-        window.setTimeout(() => {
+        try {
+            if (isOrg) {
+                await registerOrganization(payload)
+            } else {
+                // Backend accepts digits with an optional leading + only.
+                const cleanPhone = phone.replace(/[\s\-()]/g, '')
+                await registerUser({ ...payload, phone: cleanPhone || undefined })
+                localStorage.setItem('eventify_current_participant', idValue)
+                setIsProfileComplete(false)
+                try {
+                    const existing = JSON.parse(localStorage.getItem('eventify_userProfile') || '{}')
+                    localStorage.setItem('eventify_userProfile', JSON.stringify({ ...existing, fullName: fullName.trim() }))
+                } catch { /* storage blocked */ }
+            }
+            navigate(isOrg ? '/auth/organization-verification' : '/app', { replace: true })
+        } catch (error) {
+            if (error instanceof ApiError && error.status === 422 && error.errors) {
+                // Map Laravel field names → form fields
+                const first = (key) => error.errors[key]?.[0] || ''
+                setErrors((prev) => ({
+                    ...prev,
+                    fullName: first('name'),
+                    email: first('email'),
+                    phone: first('phone'),
+                    password: first('password'),
+                }))
+            } else if (error instanceof ApiError) {
+                setFormError(error.message)
+            } else {
+                setFormError(t('auth.common.serverUnreachable'))
+            }
+        } finally {
             setSubmitting(false)
-            navigate(isOrg ? '/auth/organization-verification' : '/app')
-        }, 900)
+        }
     }
 
     return (
@@ -208,7 +233,7 @@ export default function Signup() {
                             onChange={(e) => setFullName(e.target.value)}
                             onBlur={(e) => handleBlur('fullName', e.target.value)}
                         />
-                        {errors.fullName && <p className="text-sm text-error fade-in" role="alert">{errors.fullName}</p>}
+                        {errors.fullName && <p className="text-sm text-error fade-in" role="alert">{errorText(t, errors.fullName)}</p>}
                     </div>
 
                     {!isOrg && (
@@ -223,24 +248,7 @@ export default function Signup() {
                                 onChange={(e) => setPhone(e.target.value)}
                                 onBlur={(e) => handleBlur('phone', e.target.value)}
                             />
-                            {errors.phone && <p className="text-sm text-error fade-in" role="alert">{errors.phone}</p>}
-                        </div>
-                    )}
-
-                    {isOrg && (
-                        <div className="flex flex-col gap-2 fade-in">
-                            <label className="font-label-md text-label-md" htmlFor="org-website">
-                                {t('auth.signup.websiteLabel')} <span className="text-on-surface-variant font-normal">({t('auth.signup.optional')})</span>
-                            </label>
-                            <input
-                                className="ev-input h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all"
-                                id="org-website"
-                                placeholder="https://yourorganization.com"
-                                type="url"
-                                value={website}
-                                onChange={(e) => setWebsite(e.target.value)}
-                                onBlur={(e) => handleBlur('website', e.target.value)}
-                            />
+                            {errors.phone && <p className="text-sm text-error fade-in" role="alert">{errorText(t, errors.phone)}</p>}
                         </div>
                     )}
 
@@ -258,7 +266,7 @@ export default function Signup() {
                             onChange={(e) => setEmail(e.target.value)}
                             onBlur={(e) => handleBlur('email', e.target.value)}
                         />
-                        {errors.email && <p className="text-sm text-error fade-in" role="alert">{errors.email}</p>}
+                        {errors.email && <p className="text-sm text-error fade-in" role="alert">{errorText(t, errors.email)}</p>}
                     </div>
 
                     <div className="flex flex-col gap-2">
@@ -283,7 +291,7 @@ export default function Signup() {
                                 <span className="material-symbols-outlined text-[20px]">{showPassword ? 'visibility' : 'visibility_off'}</span>
                             </button>
                         </div>
-                        {errors.password && <p className="text-sm text-error fade-in" role="alert">{errors.password}</p>}
+                        {errors.password && <p className="text-sm text-error fade-in" role="alert">{errorText(t, errors.password)}</p>}
                         {password && (
                             <p className="text-sm text-on-surface-variant fade-in">
                                 {t('auth.signup.strengthLabel')}{' '}
@@ -316,7 +324,7 @@ export default function Signup() {
                                 <span className="material-symbols-outlined text-[20px]">{showConfirmPassword ? 'visibility' : 'visibility_off'}</span>
                             </button>
                         </div>
-                        {errors.confirmPassword && <p className="text-sm text-error" role="alert">{errors.confirmPassword}</p>}
+                        {errors.confirmPassword && <p className="text-sm text-error" role="alert">{errorText(t, errors.confirmPassword)}</p>}
                     </div>
 
                     <div className="flex flex-col gap-1.5">
@@ -334,8 +342,10 @@ export default function Signup() {
                                 <Link className="text-primary hover:underline font-semibold" to="/auth/privacy">{t('footer.privacy')}</Link>
                             </span>
                         </label>
-                        {termsError && <p className="text-sm text-error" role="alert">{termsError}</p>}
+                        {termsError && <p className="text-sm text-error" role="alert">{errorText(t, termsError)}</p>}
                     </div>
+
+                    {formError && <p className="text-sm text-error fade-in" role="alert">{formError}</p>}
 
                     <button
                         className="w-full h-12 bg-primary text-on-primary rounded-full font-label-lg text-label-lg btn-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"

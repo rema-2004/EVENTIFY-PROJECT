@@ -2,6 +2,8 @@ import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import LangToggleBtn from './LangToggleBtn'
 import CreateEventLink from './CreateEventLink'
+import { useAuth } from '../../hooks/useAuth'
+import { orgStatusLine } from './orgFormat'
 
 export { LangToggleBtn }
 
@@ -118,6 +120,7 @@ export function OrgMobileHeader() {
 export default function OrgSidebar() {
     const { pathname } = useLocation()
     const { language } = useLanguage()
+    const { account } = useAuth()
     const ar = language === 'ar'
 
     const isCurrentActive = (item) => {
@@ -166,7 +169,7 @@ export default function OrgSidebar() {
                             )
                             if (item.to === '/org/create-event') {
                                 return (
-                                    <CreateEventLink key={item.to} className="nav-link">
+                                    <CreateEventLink key={item.to} className="nav-link" aria-current={active ? 'page' : undefined}>
                                         {icon}
                                         {ar ? item.labelAr : item.label}
                                     </CreateEventLink>
@@ -191,10 +194,10 @@ export default function OrgSidebar() {
                         {ar ? 'المنظمة' : 'ORGANIZATION'}
                     </p>
                     <p className="mb-1 font-label-md text-label-md text-on-surface font-semibold">
-                        TechGenius Labs
+                        {account?.name}
                     </p>
-                    <p className="text-label-sm font-label-sm text-success">
-                        {ar ? 'منظم موثّق منذ 2024' : 'Verified organizer since 2024'}
+                    <p className={`text-label-sm font-label-sm ${account?.status === 'approved' ? 'text-success' : 'text-on-surface-variant'}`}>
+                        {orgStatusLine(account, ar)}
                     </p>
                 </div>
             </aside>
@@ -244,7 +247,7 @@ export default function OrgSidebar() {
                         )
                         if (item.to === '/org/create-event') {
                             return (
-                                <CreateEventLink key={item.to} className="nav-link">
+                                <CreateEventLink key={item.to} className="nav-link" aria-current={active ? 'page' : undefined}>
                                     {icon}
                                     {ar ? item.labelAr : item.label}
                                 </CreateEventLink>
@@ -268,10 +271,10 @@ export default function OrgSidebar() {
                         {ar ? 'المنظمة' : 'ORGANIZATION'}
                     </p>
                     <p className="mb-1 font-label-md text-label-md text-on-surface font-semibold">
-                        TechGenius Labs
+                        {account?.name}
                     </p>
-                    <p className="text-label-sm font-label-sm text-success">
-                        {ar ? 'منظم موثّق منذ 2024' : 'Verified organizer since 2024'}
+                    <p className={`text-label-sm font-label-sm ${account?.status === 'approved' ? 'text-success' : 'text-on-surface-variant'}`}>
+                        {orgStatusLine(account, ar)}
                     </p>
                 </div>
             </nav>
