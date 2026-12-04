@@ -89,23 +89,6 @@ export default function AdminDashboard() {
                         </button>
                     </div>
                     <div data-tab-panel="overview">
-                    {/* 0. PENDING ACTIONS */}
-                    <section
-                        className="dash-section adm-enter"
-                        style={{ marginTop: 24, animationDelay: "0.1s" }}
-                        aria-label="Pending actions"
-                    >
-                        <div className="dash-section__head" style={{ marginBottom: 12 }}>
-                            <div>
-                                <h2>Pending Actions</h2>
-                                <p>Items waiting on admin review right now.</p>
-                            </div>
-                        </div>
-                        <div
-                            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
-                            id="pending-actions"
-                        />
-                    </section>
                     {/* 1. PRIMARY KPIs */}
                     <section id="stat-blocks" aria-live="polite" style={{ marginTop: 8 }} />
                     {/* 2. PLATFORM GROWTH */}
