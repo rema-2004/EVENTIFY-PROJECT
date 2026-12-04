@@ -971,6 +971,10 @@ export default function OrgReportCenter() {
                 </main>
             </div>
 
+            {/* Modals are portalled to <body>: the page wrapper keeps a CSS transform after its
+                entry animation, which turns it into the containing block of position:fixed and
+                made the dialogs centre on the whole page height instead of the screen. */}
+            {createPortal(<>
             {/* Create Report Modal */}
             {createModal.open && (
                 <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 org-report-backdrop fade-in"
@@ -1240,6 +1244,7 @@ export default function OrgReportCenter() {
                     </div>
                 )
             })()}
+            </>, document.body)}
         </>
     )
 }

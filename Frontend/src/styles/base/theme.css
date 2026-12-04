@@ -1085,7 +1085,10 @@ html.dark .empty-state__icon { background: rgba(255, 77, 46, 0.14); }
 }
 
 .page-transition {
-    animation: page-fade-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    /* "backwards" (not "both"): a retained end-state transform would make this wrapper the
+       containing block of every position:fixed modal inside the page, so dialogs centred on
+       the whole page height instead of the screen. The end state equals the natural state. */
+    animation: page-fade-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Staggered Row Entry Animation */
