@@ -618,7 +618,8 @@ export default function OrgReportCenter() {
     function openCreateModal(prefillType) {
         const type = prefillType || 'Event Performance'
         setCreateForm({ name: '', type, event: eventForType(type, 'All Events'), period: 'This Month', format: 'PDF' })
-        setCreateModal({ open: true })
+        // Opened from a type card → the type is already chosen, so it is shown fixed.
+        setCreateModal({ open: true, lockedType: Boolean(prefillType) })
     }
 
     function handleCreate(e) {
@@ -996,11 +997,21 @@ export default function OrgReportCenter() {
                             <div className="form-row">
                                 <label>
                                     {isAr ? 'نوع التقرير' : 'Report Type'}
-                                    <select className="input-primary" value={createForm.type} onChange={e => setCreateForm(f => ({ ...f, type: e.target.value, event: eventForType(e.target.value, f.event) }))}>
-                                        {REPORT_TYPES.map(t => (
-                                            <option key={t.type} value={t.type}>{isAr ? t.title.ar : t.title.en}</option>
-                                        ))}
-                                    </select>
+                                    {createModal.lockedType ? (
+                                        <input
+                                            type="text"
+                                            className="input-primary"
+                                            readOnly
+                                            tabIndex={-1}
+                                            value={(() => { const t = REPORT_TYPES.find(x => x.type === createForm.type); return t ? (isAr ? t.title.ar : t.title.en) : createForm.type })()}
+                                        />
+                                    ) : (
+                                        <select className="input-primary" value={createForm.type} onChange={e => setCreateForm(f => ({ ...f, type: e.target.value, event: eventForType(e.target.value, f.event) }))}>
+                                            {REPORT_TYPES.map(t => (
+                                                <option key={t.type} value={t.type}>{isAr ? t.title.ar : t.title.en}</option>
+                                            ))}
+                                        </select>
+                                    )}
                                 </label>
                                 <label>
                                     {isAr ? 'الفعالية المستهدفة' : 'Event'}
