@@ -12,7 +12,6 @@ import { ammanDateIso } from '../../utils/dateTime.js'
     const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
     // Server text (event titles, applicant names) goes into innerHTML: escape it.
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const emptyRow = (cols, text) => `<tr><td colspan="${cols}" class="text-on-surface-variant" style="text-align:center;padding:24px">${text}</td></tr>`;
     const emptyBlock = (text) => `<p class="rank-row__meta" style="padding:16px 0;text-align:center">${text}</p>`;
 
     const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

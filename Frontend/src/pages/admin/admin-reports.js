@@ -32,7 +32,6 @@ export function initAdminReports() {
     function isDark() { return document.documentElement.classList.contains('dark'); }
     function ink(opacity) { return isDark() ? `rgba(245,244,241,${opacity})` : `rgba(14,17,22,${opacity})`; }
 
-    const STATUS_BADGE = { Completed: 'badge--active', 'In Progress': 'badge--pending', Failed: 'badge--rejected', Scheduled: 'badge--upcoming' };
 
     function exportReport(report, format) {
         const content = store.buildPreview(report.type, report.period);

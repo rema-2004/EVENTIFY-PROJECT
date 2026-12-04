@@ -5,7 +5,6 @@
 // Chart with the app's language plugin registered (loaded only by chart pages)
 import Chart from '../../i18n/chartLocalization'
 import './dashboard-data.js'
-import { toast as showToast } from '../../utils/toast'
 
 (function () {
     const getApi = () => window.EventifyAdminAPI;
@@ -21,7 +20,6 @@ import { toast as showToast } from '../../utils/toast'
     const num = n => n.toLocaleString('en-US');
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const icon = name => `<span class="material-symbols-outlined" aria-hidden="true">${name}</span>`;
-    const toast = (msg, tone) => showToast(msg, tone);
 
     function themeColors() {
         const dark = document.documentElement.classList.contains('dark');

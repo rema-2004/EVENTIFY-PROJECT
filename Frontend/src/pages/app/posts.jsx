@@ -342,7 +342,7 @@ export default function Posts() {
                             </p>
                         </div>
                     ) : (
-                        filteredPosts.map((post, idx) => {
+                        filteredPosts.map((post) => {
                             const isSaved = savedPostIds.has(post.id)
                             const isExpanded = expandedIds.has(post.id)
 
