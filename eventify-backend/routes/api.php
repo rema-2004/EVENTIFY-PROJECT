@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
 use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
 use App\Http\Controllers\Api\V1\Organization\VerificationController;
+use App\Http\Controllers\Api\V1\Organization\ReportController;
 use App\Http\Middleware\EnsureFullOrganizationToken;
 use Illuminate\Support\Facades\Route;
 
@@ -119,7 +120,7 @@ Route::prefix('v1')->group(function () {
         Route::delete('/events/{event}/save', [SavedOpportunityController::class, 'destroy']);
     });
 
-       // — Public Events routes (no auth required) ——————————————————————
+    // — Public Events routes (no auth required) ——————————————————————
     Route::get('/events', [EventController::class, 'index']);
     Route::get('/events/{event}', [EventController::class, 'show']);
     Route::post('/events/{event}/share', [EventShareController::class, 'store'])->middleware('throttle:5,1');
@@ -172,6 +173,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/org/notifications', [NotificationController::class, 'index']);
         Route::patch('/org/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::patch('/org/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+        // Organization reports center (options must come before {report})
+        Route::get('/org/reports', [ReportController::class, 'index']);
+        Route::get('/org/reports/options', [ReportController::class, 'options']);
+        Route::post('/org/reports', [ReportController::class, 'store'])->middleware('throttle:30,1');
+        Route::get('/org/reports/{report}', [ReportController::class, 'show']);
+        Route::patch('/org/reports/{report}', [ReportController::class, 'update']);
+        Route::delete('/org/reports/{report}', [ReportController::class, 'destroy']);
     });
 
     // — Protected Admin routes (require Bearer token + role=admin) ————————
