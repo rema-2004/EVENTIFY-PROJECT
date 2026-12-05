@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\OrgAuthController;
 use App\Http\Controllers\Api\V1\EventController;
+use App\Http\Controllers\Api\V1\EventShareController;
 use App\Http\Controllers\Api\V1\EventRegistrationController;
 use App\Http\Controllers\Api\V1\TeamController;
 use App\Http\Controllers\Api\V1\TeamMembershipController;
@@ -118,9 +119,10 @@ Route::prefix('v1')->group(function () {
         Route::delete('/events/{event}/save', [SavedOpportunityController::class, 'destroy']);
     });
 
-    // — Public Events routes (no auth required) ——————————————————————
+       // — Public Events routes (no auth required) ——————————————————————
     Route::get('/events', [EventController::class, 'index']);
     Route::get('/events/{event}', [EventController::class, 'show']);
+    Route::post('/events/{event}/share', [EventShareController::class, 'store'])->middleware('throttle:5,1');
 
     // — Step 2 of organization sign-up (the registration token works only here) —
     Route::middleware(['auth:organization', 'throttle:30,1'])->group(function () {

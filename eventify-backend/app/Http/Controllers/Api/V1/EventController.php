@@ -10,6 +10,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Models\EventView;
 
 class EventController extends Controller
 {
@@ -70,14 +71,17 @@ class EventController extends Controller
      * Resolved by slug (getRouteKeyName). Public — 404s if not published,
      * so drafts/pending events stay invisible to the public.
      */
-    public function show(Event $event): JsonResponse
-    {
-        if (! $event->isPublished()) {
-            return $this->error('Event not found.', 404);
-        }
-
-        $event->load(['organization', 'competition']);
-
-        return $this->success(new EventResource($event));
+    public function show(Request $request, Event $event): JsonResponse
+ {
+    if (! $event->isPublished()) {
+        return $this->error('Event not found.', 404);
     }
+
+    EventView::record($event, $request);
+
+    $event->load(['organization', 'competition']);
+
+    return $this->success(new EventResource($event));
+ }
+
 }

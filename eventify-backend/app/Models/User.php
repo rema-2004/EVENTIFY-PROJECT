@@ -32,6 +32,8 @@ class User extends Authenticatable
         'phone',
         'headline',
         'location',
+        'major',
+        'city',
         'about',
         'open_to_opportunities',
         'interests',

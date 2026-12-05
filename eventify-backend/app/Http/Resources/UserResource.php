@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Support\ProfileOptions;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -19,6 +20,11 @@ class UserResource extends JsonResource
             'cover_image'    => $this->cover_image ? asset('storage/' . $this->cover_image) : null,
             'headline'       => $this->headline,
             'location'       => $this->location,
+            // Keys are stored; labels are what the page shows ("غير محدد" when empty).
+            'major'          => $this->major,
+            'major_label'    => ProfileOptions::majorLabel($this->major),
+            'city'           => $this->city,
+            'city_label'     => ProfileOptions::cityLabel($this->city),
             'about'          => $this->about,
             'open_to_opportunities' => (bool) ($this->open_to_opportunities ?? true),
             'interests'      => $this->interests ?? [],

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Student;
 
 use App\Models\User;
+use App\Support\ProfileOptions;
 use App\Traits\ApiResponse;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
@@ -64,6 +65,9 @@ class UpdateProfileRequest extends FormRequest
             ],
             'headline' => ['nullable', 'string', 'max:150'],
             'location' => ['nullable', 'string', 'max:150'],
+            // Fixed lists (see App\Support\ProfileOptions); null clears the value.
+            'major' => ['nullable', 'string', Rule::in(array_keys(ProfileOptions::MAJORS))],
+            'city' => ['nullable', 'string', Rule::in(array_keys(ProfileOptions::CITIES))],
             'about' => ['nullable', 'string', 'max:600'],
             'open_to_opportunities' => ['sometimes', 'boolean'],
             // Lists are sent whole: what arrives replaces what was saved.
@@ -85,6 +89,8 @@ class UpdateProfileRequest extends FormRequest
             'email.unique' => 'This email is already registered.',
             'phone.unique' => 'This phone number is already registered.',
             'phone.regex' => 'Please enter a valid phone number (8-15 digits, optionally starting with +).',
+            'major.in' => 'Please choose a major from the list.',
+            'city.in' => 'Please choose a city from the list.',
             'about.max' => 'The about text must not be longer than 600 characters.',
             'skills.max' => 'You can add up to 30 skills.',
             'skills.*.distinct' => 'Each skill can be added only once.',
