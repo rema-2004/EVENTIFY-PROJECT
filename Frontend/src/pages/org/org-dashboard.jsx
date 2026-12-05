@@ -1,6 +1,6 @@
 ﻿import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import '../../styles/org/sidebar.css'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
