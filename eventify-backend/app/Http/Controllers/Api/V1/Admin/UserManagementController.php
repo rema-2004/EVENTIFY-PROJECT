@@ -7,6 +7,7 @@ use App\Http\Requests\Admin\UserRestrictionRequest;
 use App\Http\Resources\UserResource;
 use App\Models\AuditLog;
 use App\Models\EventRegistration;
+use App\Models\Organization;
 use App\Models\Team;
 use App\Models\TeamMember;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -23,37 +25,90 @@ class UserManagementController extends Controller
 
     /**
      * GET /api/v1/admin/users
-     * GET /api/v1/admin/users?status=suspended&search=sara
-     * Lists student accounts only (admin accounts are never listed).
+     * GET /api/v1/admin/users?role=organization&status=pending&search=sara
+     *
+     * One list of accounts: students and organizations together, newest
+     * first (admin accounts are never listed). Filters, all optional:
+     * - role: student or organization (anything else = both)
+     * - status: a student status (active, suspended, banned) or an
+     *   organization status (pending, approved, rejected, suspended)
+     * - search: part of the name or the email
+     *
+     * Every row is { id, name, email, role, status, joined_at }. A student
+     * and an organization can share the same id, so the pair (role, id)
+     * is what identifies a row.
      */
     public function index(Request $request): JsonResponse
     {
-        $query = User::query()->where('role', User::ROLE_USER);
+        $role = $request->query('role');
 
         // An unknown status value is ignored (same as other list filters).
         $status = $request->query('status');
-        if (in_array($status, [
+        if (! in_array($status, [
             User::STATUS_ACTIVE,
             User::STATUS_SUSPENDED,
             User::STATUS_BANNED,
+            Organization::STATUS_PENDING,
+            Organization::STATUS_APPROVED,
+            Organization::STATUS_REJECTED,
         ], true)) {
-            $query->where('status', $status);
+            $status = null;
         }
 
         $search = trim((string) $request->query('search', ''));
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%");
-            });
+
+        // The two kinds of account, with the same columns so they can be
+        // put in one list.
+        $students = User::query()
+            ->where('role', User::ROLE_USER)
+            ->select(['id', 'name', 'email', 'status', 'created_at'])
+            ->selectRaw("'student' as account_role");
+
+        $organizations = Organization::query()
+            ->select(['id', 'name', 'email', 'status', 'created_at'])
+            ->selectRaw("'organization' as account_role");
+
+        $parts = match ($role) {
+            'student' => [$students],
+            'organization' => [$organizations],
+            default => [$students, $organizations],
+        };
+
+        foreach ($parts as $part) {
+            if ($status !== null) {
+                $part->where('status', $status);
+            }
+
+            if ($search !== '') {
+                $part->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('email', 'like', "%{$search}%");
+                });
+            }
         }
 
-        $users = $query->latest()->paginate(15);
+        $union = array_shift($parts)->toBase();
+        foreach ($parts as $part) {
+            $union->unionAll($part->toBase());
+        }
 
-        // Wrap each item through the Resource — never leak raw models.
-        $users->through(fn (User $user) => new UserResource($user));
+        $accounts = DB::query()
+            ->fromSub($union, 'accounts')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->orderBy('account_role')
+            ->paginate(15);
 
-        return $this->successWithPagination($users, 'Users retrieved');
+        $accounts->through(fn ($row) => [
+            'id' => (int) $row->id,
+            'name' => $row->name,
+            'email' => $row->email,
+            'role' => $row->account_role,
+            'status' => $row->status,
+            'joined_at' => Carbon::parse($row->created_at, config('app.timezone'))->toIso8601String(),
+        ]);
+
+        return $this->successWithPagination($accounts, 'Users retrieved');
     }
 
     /**
