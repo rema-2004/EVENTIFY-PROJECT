@@ -69,7 +69,7 @@ class EventRejectionEmailTest extends TestCase
         Mail::assertSentCount(1);
     }
 
-    public function test_approving_an_event_sends_no_email(): void
+    public function test_approving_an_event_does_not_send_the_rejection_email(): void
     {
         Mail::fake();
 
@@ -78,7 +78,8 @@ class EventRejectionEmailTest extends TestCase
 
         $this->patchJson("/api/v1/admin/events/{$event->slug}/approve")->assertStatus(200);
 
-        Mail::assertNothingSent();
+        // Approval has its own email (see ApprovalNotificationsTest).
+        Mail::assertNotSent(EventRejectedMail::class);
     }
 
     public function test_a_rejection_that_is_refused_sends_no_email(): void

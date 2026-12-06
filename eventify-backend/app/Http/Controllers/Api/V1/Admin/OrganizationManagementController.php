@@ -13,7 +13,10 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use App\Mail\OrganizationApprovedMail;
 use App\Mail\OrganizationRejectedMail;
+use App\Notifications\PlatformNotification;
+use Throwable;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OrganizationManagementController extends Controller
@@ -76,6 +79,8 @@ class OrganizationManagementController extends Controller
             details: 'Organization application was reviewed and approved.',
         );
 
+        $this->notifyApproved($organization);
+
         return $this->success(
             new AdminOrganizationResource($organization),
             'Organization approved successfully'
@@ -98,12 +103,7 @@ class OrganizationManagementController extends Controller
             'rejection_count' => $organization->rejection_count + 1,
         ]);
 
-        // The reason is also sent by email, with a note about the one retry.
-        Mail::to($organization->email)->send(new OrganizationRejectedMail(
-            $organization->name,
-            $request->validated('admin_notes'),
-            $organization->canReapply(),
-        ));
+        $this->notifyRejected($organization, $request->validated('admin_notes'));
 
         AuditLog::record(
             type: AuditLog::TYPE_REJECT,
@@ -117,6 +117,56 @@ class OrganizationManagementController extends Controller
         return $this->success(
             new AdminOrganizationResource($organization),
             'Organization rejected'
+        );
+    }
+
+    /**
+     * Tells the organization it was approved (email + in-app notification).
+     * The approval is already saved, so a failure here is only logged.
+     */
+    private function notifyApproved(Organization $organization): void
+    {
+        try {
+            Mail::to($organization->email)->send(new OrganizationApprovedMail($organization->name));
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        PlatformNotification::send(
+            $organization,
+            'organization_approved',
+            'Your organization has been approved. You can now publish events.',
+            ['organization_name' => $organization->name],
+        );
+    }
+
+    /**
+     * Tells the organization why it was rejected (email with a note about
+     * the one retry + in-app notification). A failure here is only logged.
+     */
+    private function notifyRejected(Organization $organization, string $reason): void
+    {
+        $canReapply = $organization->canReapply();
+
+        try {
+            Mail::to($organization->email)->send(new OrganizationRejectedMail(
+                $organization->name,
+                $reason,
+                $canReapply,
+            ));
+        } catch (Throwable $e) {
+            report($e);
+        }
+
+        PlatformNotification::send(
+            $organization,
+            'organization_rejected',
+            "Your organization request was not approved. Reason: {$reason}",
+            [
+                'organization_name' => $organization->name,
+                'reason' => $reason,
+                'can_reapply' => $canReapply,
+            ],
         );
     }
 
