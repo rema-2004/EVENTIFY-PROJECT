@@ -195,12 +195,12 @@ Route::prefix('v1')->group(function () {
         Route::patch('/organizations/{organization}/approve', [OrganizationManagementController::class, 'approve']);
         Route::patch('/organizations/{organization}/reject', [OrganizationManagementController::class, 'reject']);
 
-        // Events review
+                // Events review
         Route::get('/events', [EventManagementController::class, 'index']);
+        Route::get('/events/{event}/registrations', [EventManagementController::class, 'registrations']);
         Route::get('/events/{event}', [EventManagementController::class, 'show']);
         Route::patch('/events/{event}/approve', [EventManagementController::class, 'approve']);
         Route::patch('/events/{event}/reject', [EventManagementController::class, 'reject']);
-
         // Users management (students)
         Route::get('/users', [UserManagementController::class, 'index']);
         Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);

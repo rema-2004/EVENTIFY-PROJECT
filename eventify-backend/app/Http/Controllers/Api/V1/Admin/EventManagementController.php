@@ -9,11 +9,16 @@ use App\Mail\EventApprovedMail;
 use App\Mail\EventRejectedMail;
 use App\Models\AuditLog;
 use App\Models\Event;
+use App\Models\EventRegistration;
+use App\Models\Team;
+use App\Models\TeamMember;
 use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -21,13 +26,20 @@ class EventManagementController extends Controller
 {
     use ApiResponse;
 
+    /** Statuses shown in the "approved" tab. */
+    private const APPROVED_STATUSES = [Event::STATUS_PUBLISHED, Event::STATUS_COMPLETED];
+
     /**
      * GET /api/v1/admin/events
-     * GET /api/v1/admin/events?status=pending_review
+     * GET /api/v1/admin/events?status=pending_review|approved|rejected|all
      *
-     * Lists events for admin review, optionally filtered by status.
-     * Defaults to 'pending_review' since that's the admin's main task —
-     * same pattern as OrganizationManagementController::index().
+     * Lists events for admin review. Defaults to 'pending_review' since
+     * that's the admin's main task. "approved" is the tab of events the
+     * admin accepted (published, and completed ones that were published
+     * before). A single raw status (e.g. published) still works.
+     *
+     * meta.counts holds the real numbers of the three tabs, whatever the
+     * current filter is.
      */
     public function index(Request $request): JsonResponse
     {
@@ -35,7 +47,9 @@ class EventManagementController extends Controller
 
         $status = $request->query('status', Event::STATUS_PENDING_REVIEW);
 
-        if ($status !== 'all') {
+        if ($status === 'approved') {
+            $query->whereIn('status', self::APPROVED_STATUSES);
+        } elseif ($status !== 'all') {
             $query->where('status', $status);
         }
 
@@ -43,7 +57,76 @@ class EventManagementController extends Controller
 
         $events->through(fn (Event $event) => new EventResource($event));
 
-        return $this->successWithPagination($events, 'Events retrieved');
+        $payload = $this->successWithPagination($events, 'Events retrieved')->getData(true);
+        $payload['meta']['counts'] = $this->tabCounts();
+
+        return response()->json($payload);
+    }
+
+    /**
+     * GET /api/v1/admin/events/{event}/registrations
+     * ?status=all|confirmed|pending|rejected  &search=  &page=
+     *
+     * Who registered for an event: one row per individual and one row per
+     * team. Teams are listed as a whole, with the leader's email and the
+     * number of approved members, and take the team's own decision
+     * (submitted = pending, approved = confirmed, rejected = rejected).
+     * Cancelled registrations, closed teams and teams that were never
+     * submitted are not part of the list or the cards.
+     */
+    public function registrations(Request $request, Event $event): JsonResponse
+    {
+        if (! in_array($event->status, self::APPROVED_STATUSES, true)) {
+            return $this->error('Registrations are only available for published or completed events.', 404);
+        }
+
+        $request->validate([
+            'status' => ['nullable', 'in:all,confirmed,pending,rejected'],
+            'search' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $all = $this->registrationRows($event);
+
+        $counts = DB::query()->fromSub($all, 'rows')
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $rows = DB::query()->fromSub($all, 'rows');
+
+        $status = $request->query('status', 'all');
+        if ($status !== 'all') {
+            $rows->where('status', $status);
+        }
+
+        if ($search = trim((string) $request->query('search', ''))) {
+            $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $search) . '%';
+            $rows->where(fn ($q) => $q->where('name', 'like', $like)->orWhere('email', 'like', $like));
+        }
+
+        $page = $rows->orderByDesc('registered_at')->orderByDesc('id')->orderBy('type')->paginate(15);
+
+        $page->through(fn ($row) => [
+            'id' => (int) $row->id,
+            'type' => $row->type,
+            'name' => $row->name,
+            'email' => $row->email,
+            'members_count' => $row->type === 'team' ? (int) $row->members_count : null,
+            'status' => $row->status,
+            'registered_at' => $row->registered_at
+                ? Carbon::parse($row->registered_at, 'UTC')->toIso8601String()
+                : null,
+        ]);
+
+        $payload = $this->successWithPagination($page, 'Registrations retrieved')->getData(true);
+        $payload['meta']['summary'] = [
+            'total' => (int) $counts->sum(),
+            'confirmed' => (int) ($counts[EventRegistration::STATUS_CONFIRMED] ?? 0),
+            'pending' => (int) ($counts[EventRegistration::STATUS_PENDING] ?? 0),
+            'rejected' => (int) ($counts[EventRegistration::STATUS_REJECTED] ?? 0),
+        ];
+
+        return response()->json($payload);
     }
 
     /**
@@ -120,6 +203,64 @@ class EventManagementController extends Controller
         $event->load(['organization', 'competition']);
 
         return $this->success(new EventResource($event), 'Event rejected');
+    }
+
+    /**
+     * Real numbers of the three review tabs.
+     *
+     * @return array{pending_review: int, approved: int, rejected: int}
+     */
+    private function tabCounts(): array
+    {
+        $byStatus = Event::query()
+            ->selectRaw('status, count(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        return [
+            'pending_review' => (int) ($byStatus[Event::STATUS_PENDING_REVIEW] ?? 0),
+            'approved' => (int) collect(self::APPROVED_STATUSES)->sum(fn ($s) => $byStatus[$s] ?? 0),
+            'rejected' => (int) ($byStatus[Event::STATUS_REJECTED] ?? 0),
+        ];
+    }
+
+    /**
+     * Individuals and teams of one event as a single list of rows
+     * (type, id, name, email, status, registered_at, members_count).
+     */
+    private function registrationRows(Event $event): \Illuminate\Database\Query\Builder
+    {
+        $individuals = DB::table('event_registrations as r')
+            ->join('users as u', 'u.id', '=', 'r.user_id')
+            ->where('r.event_id', $event->id)
+            ->whereNull('r.team_id')
+            ->where('r.status', '!=', EventRegistration::STATUS_CANCELLED)
+            ->selectRaw("'individual' as type, r.id as id, u.name as name, u.email as email, r.status as status, r.registered_at as registered_at, 1 as members_count");
+
+        $teams = DB::table('teams as t')
+            ->join('users as u', 'u.id', '=', 't.created_by')
+            ->where('t.event_id', $event->id)
+            ->whereNull('t.deleted_at')
+            ->where('t.status', Team::STATUS_OPEN)
+            ->whereIn('t.submission_status', [
+                Team::SUBMISSION_SUBMITTED,
+                Team::SUBMISSION_APPROVED,
+                Team::SUBMISSION_REJECTED,
+            ])
+            ->selectRaw(
+                "'team' as type, t.id as id, t.name as name, u.email as email, "
+                . "case t.submission_status when ? then ? when ? then ? else ? end as status, "
+                . "coalesce(t.submitted_at, t.created_at) as registered_at, "
+                . "(select count(*) from team_members tm where tm.team_id = t.id and tm.status = ?) as members_count",
+                [
+                    Team::SUBMISSION_APPROVED, EventRegistration::STATUS_CONFIRMED,
+                    Team::SUBMISSION_REJECTED, EventRegistration::STATUS_REJECTED,
+                    EventRegistration::STATUS_PENDING,
+                    TeamMember::STATUS_APPROVED,
+                ]
+            );
+
+        return $individuals->unionAll($teams);
     }
 
     /**
