@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\Admin\OrganizationManagementController;
 use App\Http\Controllers\Api\V1\Admin\EventManagementController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
+use App\Http\Controllers\Api\V1\Admin\ReportManagementController;
 use App\Http\Controllers\Api\V1\Organization\EventController as OrgEventController;
 use App\Http\Controllers\Api\V1\Organization\ApplicantController;
 use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
@@ -211,6 +212,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::get('/audit-logs/summary', [AuditLogController::class, 'summary']);
         Route::get('/audit-logs/export', [AuditLogController::class, 'export']);
+
+        // Platform reports (options must come before {adminReport})
+        Route::get('/reports', [ReportManagementController::class, 'index']);
+        Route::get('/reports/options', [ReportManagementController::class, 'options']);
+        Route::post('/reports', [ReportManagementController::class, 'store'])->middleware('throttle:30,1');
+        Route::get('/reports/{adminReport}', [ReportManagementController::class, 'show']);
+        Route::patch('/reports/{adminReport}', [ReportManagementController::class, 'update']);
+        Route::delete('/reports/{adminReport}', [ReportManagementController::class, 'destroy']);
     });
 
 });

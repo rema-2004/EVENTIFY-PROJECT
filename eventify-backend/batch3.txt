@@ -1,0 +1,791 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
+
+class User extends Authenticatable
+{
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+    public const ROLE_ADMIN = 'admin';
+    public const ROLE_USER = 'user';
+
+    public const STATUS_ACTIVE = 'active';
+    public const STATUS_SUSPENDED = 'suspended';
+    public const STATUS_BANNED = 'banned';
+
+    public const PROVIDER_LOCAL = 'local';
+    public const PROVIDER_GOOGLE = 'google';
+
+    protected $fillable = [
+        'name',
+        'email',
+        'phone',
+        'headline',
+        'location',
+        'major',
+        'city',
+        'about',
+        'open_to_opportunities',
+        'interests',
+        'experience',
+        'password',
+        'role',
+        'status',
+        'google_id',
+        'provider',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'email_change_token',
+        'cv_path',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'email_verified_at' => 'datetime',
+            'email_change_expires_at' => 'datetime',
+            'open_to_opportunities' => 'boolean',
+            'interests' => 'array',
+            'experience' => 'array',
+            'password' => 'hashed',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        // The notifications table uses a polymorphic relation (no foreign
+        // key), so the database cannot cascade-delete its rows. Clean them
+        // up on permanent deletion only; a soft-deleted account keeps them.
+        static::forceDeleted(function (self $user) {
+            DatabaseNotification::where('notifiable_type', $user->getMorphClass())
+                ->where('notifiable_id', $user->getKey())
+                ->delete();
+        });
+    }
+
+    public function isAdmin(): bool
+    {
+        return $this->role === self::ROLE_ADMIN;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->status === self::STATUS_ACTIVE;
+    }
+
+    public function isGoogleUser(): bool
+    {
+        return $this->provider === self::PROVIDER_GOOGLE;
+    }
+
+    public static function normalizePhone(?string $phone): ?string
+    {
+        if ($phone === null || trim($phone) === '') {
+            return null;
+        }
+
+        $hasPlus = str_starts_with(trim($phone), '+');
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if ($digits === '') {
+            return null;
+        }
+
+        return ($hasPlus ? '+' : '') . $digits;
+    }
+
+    public static function findByLogin(string $login): ?self
+    {
+        if (filter_var($login, FILTER_VALIDATE_EMAIL)) {
+            return static::where('email', $login)->first();
+        }
+
+        return static::where('phone', static::normalizePhone($login))->first();
+    }
+
+    // ── Relationships ──────────────────────────────────────────
+
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(EventRegistration::class);
+    }
+
+    public function teamMemberships(): HasMany
+    {
+        return $this->hasMany(TeamMember::class);
+    }
+
+    public function ledTeams(): HasMany
+    {
+        return $this->hasMany(Team::class, 'created_by');
+    }
+
+    public function courses(): HasMany
+    {
+        return $this->hasMany(Course::class);
+    }
+
+    public function challengeSubmissions(): HasMany
+    {
+        return $this->hasMany(ChallengeSubmission::class);
+    }
+
+    public function savedOpportunities(): HasMany
+    {
+        return $this->hasMany(SavedOpportunity::class);
+    }
+
+    public function skills(): BelongsToMany
+    {
+        return $this->belongsToMany(Skill::class, 'user_skills')->withTimestamps();
+    }
+
+    // ── Profile ────────────────────────────────────────────────
+
+    /**
+     * What the profile page needs in one go: the skills and the three
+     * numbers on its cards (competitions joined, saved, teams led).
+     */
+    public function loadProfile(): static
+    {
+        return $this->load('skills')->loadCount([
+            'registrations as competitions_joined_count' => fn ($query) => $query
+                ->where('status', EventRegistration::STATUS_CONFIRMED)
+                ->whereHas('event', fn ($event) => $event->where('type', Event::TYPE_COMPETITION)),
+            'savedOpportunities as saved_count',
+            'ledTeams as teams_led_count',
+        ]);
+    }
+
+    /**
+     * The profile is "complete" (matching can start) once it has a
+     * headline and at least one skill, like the setup wizard asks.
+     */
+    public function isProfileComplete(): bool
+    {
+        return filled($this->headline) && $this->hasSkills();
+    }
+
+    /**
+     * 0-100: how many of the 8 parts of a profile are filled.
+     */
+    public function profileCompletion(): int
+    {
+        $parts = [
+            filled($this->avatar),
+            filled($this->headline),
+            filled($this->location),
+            filled($this->about),
+            $this->hasSkills(),
+            ! empty($this->experience),
+            ! empty($this->interests),
+            filled($this->cv_path),
+        ];
+
+        return (int) round(count(array_filter($parts)) / count($parts) * 100);
+    }
+
+    private function hasSkills(): bool
+    {
+        return $this->relationLoaded('skills')
+            ? $this->skills->isNotEmpty()
+            : $this->skills()->exists();
+    }
+
+    // ── Query scopes ──────────────────────────────────────────
+
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_ACTIVE);
+    }
+
+    public function scopeAdmins(Builder $query): Builder
+    {
+        return $query->where('role', self::ROLE_ADMIN);
+    }
+}
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Notifications\Notifiable;
+use Laravel\Sanctum\HasApiTokens;
+
+class Organization extends Authenticatable
+{
+    use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_APPROVED = 'approved';
+    public const STATUS_REJECTED = 'rejected';
+    public const STATUS_SUSPENDED = 'suspended';
+
+    // Same six values the frontend settings page offers.
+    public const TYPE_UNIVERSITY = 'University';
+    public const TYPE_COMPANY = 'Company';
+    public const TYPE_NGO = 'NGO';
+    public const TYPE_GOVERNMENT = 'Government';
+    public const TYPE_STARTUP = 'Startup';
+    public const TYPE_OTHER = 'Other';
+
+    /** After this many rejections the email can no longer register. */
+    public const MAX_REJECTIONS = 2;
+
+    protected $fillable = [
+        'name',
+        'slug',
+        'email',
+        'password',
+        'phone',
+        'logo',
+        'type',
+        'description',
+        'website',
+        'city',
+        'country',
+        'license_document',
+        'status',
+        'admin_notes',
+        'verified_at',
+        'representative_name',
+        'representative_title',
+        'representative_phone',
+        'verification_submitted_at',
+        'authority_confirmed_at',
+        'accuracy_confirmed_at',
+        'rejection_count',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+        'email_change_token',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'verified_at' => 'datetime',
+            'verification_submitted_at' => 'datetime',
+            'authority_confirmed_at' => 'datetime',
+            'accuracy_confirmed_at' => 'datetime',
+            'email_change_expires_at' => 'datetime',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        // The notifications table uses a polymorphic relation (no foreign
+        // key), so the database cannot cascade-delete its rows. Clean them
+        // up on permanent deletion only; a soft-deleted account keeps them.
+        static::forceDeleted(function (self $organization) {
+            DatabaseNotification::where('notifiable_type', $organization->getMorphClass())
+                ->where('notifiable_id', $organization->getKey())
+                ->delete();
+        });
+    }
+
+    /**
+     * Every allowed organization type, for validation.
+     *
+     * @return array<int, string>
+     */
+    public static function types(): array
+    {
+        return [
+            self::TYPE_UNIVERSITY,
+            self::TYPE_COMPANY,
+            self::TYPE_NGO,
+            self::TYPE_GOVERNMENT,
+            self::TYPE_STARTUP,
+            self::TYPE_OTHER,
+        ];
+    }
+
+    public function documents(): HasMany
+    {
+        return $this->hasMany(OrganizationDocument::class);
+    }
+
+    /** Registered (step 1) but never sent the verification request (step 2). */
+    public function isUnsubmitted(): bool
+    {
+        return $this->status === self::STATUS_PENDING && $this->verification_submitted_at === null;
+    }
+
+    /** May this rejected organization register again with the same email? */
+    public function canReapply(): bool
+    {
+        return $this->status === self::STATUS_REJECTED && $this->rejection_count < self::MAX_REJECTIONS;
+    }
+
+    public function isApproved(): bool
+    {
+        return $this->status === self::STATUS_APPROVED;
+    }
+}
+<?php
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\RejectOrganizationRequest;
+use App\Http\Resources\AdminOrganizationResource;
+use App\Models\AuditLog;
+use App\Models\Organization;
+use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use App\Mail\OrganizationRejectedMail;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class OrganizationManagementController extends Controller
+{
+    use ApiResponse;
+
+    /**
+     * GET /api/v1/admin/organizations
+     * GET /api/v1/admin/organizations?status=pending
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $query = Organization::query();
+
+        $status = $request->query('status', Organization::STATUS_PENDING);
+
+        if ($status !== 'all') {
+            $query->where('status', $status);
+        }
+
+        $organizations = $query->latest()->paginate(15);
+
+        // Wrap each item through the Resource — never leak raw models
+        // (password, admin_notes, deleted_at, etc.) even in a paginated list.
+        $organizations->through(fn (Organization $org) => new AdminOrganizationResource($org));
+
+        return $this->successWithPagination($organizations, 'Organizations retrieved');
+    }
+
+    /**
+     * GET /api/v1/admin/organizations/{organization}
+     * Full detail view — needed before the admin decides to approve/reject.
+     */
+    public function show(Organization $organization): JsonResponse
+    {
+        return $this->success(new AdminOrganizationResource($organization));
+    }
+
+    /**
+     * PATCH /api/v1/admin/organizations/{organization}/approve
+     */
+    public function approve(Organization $organization): JsonResponse
+    {
+        if ($organization->status === Organization::STATUS_APPROVED) {
+            return $this->error('This organization is already approved.', 422);
+        }
+
+        $organization->update([
+            'status' => Organization::STATUS_APPROVED,
+            'verified_at' => now(),
+            'admin_notes' => null,
+        ]);
+
+        AuditLog::record(
+            type: AuditLog::TYPE_APPROVE,
+            action: 'Approved Organization',
+            location: AuditLog::LOCATION_ORGANIZATIONS,
+            actor: Auth::user(),
+            target: $organization,
+            details: 'Organization application was reviewed and approved.',
+        );
+
+        return $this->success(
+            new AdminOrganizationResource($organization),
+            'Organization approved successfully'
+        );
+    }
+
+    /**
+     * PATCH /api/v1/admin/organizations/{organization}/reject
+     */
+    public function reject(RejectOrganizationRequest $request, Organization $organization): JsonResponse
+    {
+        if ($organization->status === Organization::STATUS_REJECTED) {
+            return $this->error('This organization is already rejected.', 422);
+        }
+
+        $organization->update([
+            'status' => Organization::STATUS_REJECTED,
+            'admin_notes' => $request->validated('admin_notes'),
+            'verified_at' => null,
+            'rejection_count' => $organization->rejection_count + 1,
+        ]);
+
+        // The reason is also sent by email, with a note about the one retry.
+        Mail::to($organization->email)->send(new OrganizationRejectedMail(
+            $organization->name,
+            $request->validated('admin_notes'),
+            $organization->canReapply(),
+        ));
+
+        AuditLog::record(
+            type: AuditLog::TYPE_REJECT,
+            action: 'Rejected Organization',
+            location: AuditLog::LOCATION_ORGANIZATIONS,
+            actor: Auth::user(),
+            target: $organization,
+            details: $request->validated('admin_notes'),
+        );
+
+        return $this->success(
+            new AdminOrganizationResource($organization),
+            'Organization rejected'
+        );
+    }
+
+    /**
+     * GET /api/v1/admin/organizations/{organization}/license
+     *
+     * Streams the license document file directly to the admin.
+     * This is the ONLY way to access this file — it's never exposed
+     * as a public asset() URL (see OrganizationResource).
+     */
+    public function downloadLicense(Organization $organization): StreamedResponse|JsonResponse
+    {
+        if (! $organization->license_document) {
+            return $this->error('This organization has no license document uploaded.', 404);
+        }
+
+        if (! Storage::disk('local')->exists($organization->license_document)) {
+            return $this->error('License document file not found on server.', 404);
+        }
+
+        // Sensitive: a private document leaves the server.
+        AuditLog::record(
+            type: AuditLog::TYPE_EXPORT,
+            action: 'Downloaded Organization License',
+            location: AuditLog::LOCATION_ORGANIZATIONS,
+            actor: Auth::user(),
+            target: $organization,
+            sensitive: true,
+            details: 'Organization license document was downloaded.',
+        );
+
+        return Storage::disk('local')->download(
+            $organization->license_document,
+            'license-' . $organization->slug . '.pdf'
+        );
+    }
+}
+<?php
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UserRestrictionRequest;
+use App\Http\Resources\UserResource;
+use App\Models\AuditLog;
+use App\Models\EventRegistration;
+use App\Models\Team;
+use App\Models\TeamMember;
+use App\Models\User;
+use App\Notifications\PlatformNotification;
+use App\Traits\ApiResponse;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+class UserManagementController extends Controller
+{
+    use ApiResponse;
+
+    /**
+     * GET /api/v1/admin/users
+     * GET /api/v1/admin/users?status=suspended&search=sara
+     * Lists student accounts only (admin accounts are never listed).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $query = User::query()->where('role', User::ROLE_USER);
+
+        // An unknown status value is ignored (same as other list filters).
+        $status = $request->query('status');
+        if (in_array($status, [
+            User::STATUS_ACTIVE,
+            User::STATUS_SUSPENDED,
+            User::STATUS_BANNED,
+        ], true)) {
+            $query->where('status', $status);
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        $users = $query->latest()->paginate(15);
+
+        // Wrap each item through the Resource — never leak raw models.
+        $users->through(fn (User $user) => new UserResource($user));
+
+        return $this->successWithPagination($users, 'Users retrieved');
+    }
+
+    /**
+     * PATCH /api/v1/admin/users/{user}/suspend
+     * Only an active account can be suspended. A reason is required.
+     */
+    public function suspend(UserRestrictionRequest $request, User $user): JsonResponse
+    {
+        if ($blocked = $this->ensureNotAdmin($user)) {
+            return $blocked;
+        }
+
+        if (! $user->isActive()) {
+            return $this->error('Only active accounts can be suspended.', 422);
+        }
+
+        $this->restrict($user, User::STATUS_SUSPENDED, 'Suspended User', $request->validated('reason'));
+
+        return $this->success(new UserResource($user), 'User suspended successfully');
+    }
+
+    /**
+     * PATCH /api/v1/admin/users/{user}/ban
+     * An active or suspended account can be banned. A reason is required.
+     */
+    public function ban(UserRestrictionRequest $request, User $user): JsonResponse
+    {
+        if ($blocked = $this->ensureNotAdmin($user)) {
+            return $blocked;
+        }
+
+        if ($user->status === User::STATUS_BANNED) {
+            return $this->error('This account is already banned.', 422);
+        }
+
+        $this->restrict($user, User::STATUS_BANNED, 'Banned User', $request->validated('reason'));
+
+        return $this->success(new UserResource($user), 'User banned successfully');
+    }
+
+    /**
+     * PATCH /api/v1/admin/users/{user}/activate
+     * Reactivates a suspended or banned account.
+     */
+    public function activate(User $user): JsonResponse
+    {
+        if ($blocked = $this->ensureNotAdmin($user)) {
+            return $blocked;
+        }
+
+        if ($user->isActive()) {
+            return $this->error('This account is already active.', 422);
+        }
+
+        $user->update(['status' => User::STATUS_ACTIVE]);
+
+        AuditLog::record(
+            type: AuditLog::TYPE_UPDATE,
+            action: 'Activated User',
+            location: AuditLog::LOCATION_USERS,
+            actor: Auth::user(),
+            target: $user,
+            details: 'Account was reactivated by an admin.',
+            metadata: ['status' => User::STATUS_ACTIVE],
+        );
+
+        return $this->success(new UserResource($user), 'User activated successfully');
+    }
+
+    /**
+     * DELETE /api/v1/admin/users/{user}
+     * Body (optional): { "reason": "..." }
+     *
+     * Soft delete: the account disappears and can no longer log in, but
+     * the row stays (history, and the email stays reserved). Before that:
+     * - every session is signed out;
+     * - active registrations in events that have not ended are cancelled
+     *   (finished events keep their history);
+     * - team seats are released. A team leader hands the team to the
+     *   member who has been in it the longest; a team with nobody left
+     *   stops recruiting and its pending requests are declined.
+     */
+    public function destroy(Request $request, User $user): JsonResponse
+    {
+        if ($blocked = $this->ensureNotAdmin($user)) {
+            return $blocked;
+        }
+
+        $reason = $request->validate(['reason' => ['nullable', 'string', 'max:500']])['reason'] ?? null;
+
+        $newLeaders = [];
+
+        DB::transaction(function () use ($user, &$newLeaders) {
+            $user->tokens()->delete();
+
+            $registrations = EventRegistration::where('user_id', $user->id)
+                ->whereIn('status', [EventRegistration::STATUS_PENDING, EventRegistration::STATUS_CONFIRMED])
+                ->whereHas('event', fn ($q) => $q->where(
+                    fn ($e) => $e->whereNull('end_date')->orWhere('end_date', '>=', now())
+                ))
+                ->get();
+
+            foreach ($registrations as $registration) {
+                if ($registration->team_id) {
+                    $successor = $this->releaseTeamSeat($registration->team_id, $user);
+
+                    if ($successor) {
+                        $newLeaders[] = [$successor, $registration->team_id];
+                    }
+                }
+
+                $registration->update(['status' => EventRegistration::STATUS_CANCELLED]);
+            }
+
+            $user->delete();
+        });
+
+        foreach ($newLeaders as [$leader, $teamId]) {
+            $team = Team::find($teamId);
+
+            PlatformNotification::send(
+                $leader,
+                'team_leader_changed',
+                'You are now the leader of the team "' . ($team?->name ?? '') . '".',
+                ['team_id' => $teamId, 'event_id' => $team?->event_id],
+            );
+        }
+
+        AuditLog::record(
+            type: AuditLog::TYPE_DELETE,
+            action: 'Deleted User',
+            location: AuditLog::LOCATION_USERS,
+            actor: Auth::user(),
+            target: $user,
+            sensitive: true,
+            details: $reason ?: 'Account was deleted by an admin.',
+        );
+
+        return $this->success(null, 'User deleted successfully');
+    }
+
+    /**
+     * Takes the user out of a team. Returns the member who became the
+     * leader, if the team had to change hands.
+     */
+    private function releaseTeamSeat(int $teamId, User $user): ?User
+    {
+        $team = Team::whereKey($teamId)->lockForUpdate()->first();
+        $membership = TeamMember::where('team_id', $teamId)
+            ->where('user_id', $user->id)
+            ->whereIn('status', [TeamMember::STATUS_PENDING, TeamMember::STATUS_APPROVED])
+            ->first();
+
+        if (! $team || ! $membership) {
+            return null;
+        }
+
+        $wasLeader = $membership->isLeader();
+
+        $membership->update(['status' => TeamMember::STATUS_LEFT, 'responded_at' => now()]);
+
+        if (! $wasLeader) {
+            return null;
+        }
+
+        $successor = TeamMember::where('team_id', $teamId)
+            ->where('status', TeamMember::STATUS_APPROVED)
+            ->where('user_id', '!=', $user->id)
+            ->orderBy('responded_at')
+            ->orderBy('id')
+            ->first();
+
+        if ($successor) {
+            $successor->update(['role' => TeamMember::ROLE_LEADER]);
+            $team->update(['created_by' => $successor->user_id]);
+
+            return User::find($successor->user_id);
+        }
+
+        // Nobody left: stop recruiting and decline what is waiting.
+        $team->update(['is_recruiting' => false]);
+
+        $waiting = TeamMember::where('team_id', $teamId)->where('status', TeamMember::STATUS_PENDING)->get();
+
+        foreach ($waiting as $request) {
+            $request->update(['status' => TeamMember::STATUS_REJECTED, 'responded_at' => now()]);
+
+            EventRegistration::where('event_id', $team->event_id)
+                ->where('user_id', $request->user_id)
+                ->where('team_id', $teamId)
+                ->where('status', EventRegistration::STATUS_PENDING)
+                ->update(['status' => EventRegistration::STATUS_CANCELLED]);
+        }
+
+        return null;
+    }
+
+    /**
+     * Changes the status AND signs the user out everywhere. The status is
+     * only checked at login, so without deleting the tokens a suspended
+     * student who is already logged in could keep using the API.
+     */
+    private function restrict(User $user, string $status, string $action, string $reason): void
+    {
+        DB::transaction(function () use ($user, $status) {
+            $user->update(['status' => $status]);
+            $user->tokens()->delete();
+        });
+
+        AuditLog::record(
+            type: AuditLog::TYPE_UPDATE,
+            action: $action,
+            location: AuditLog::LOCATION_USERS,
+            actor: Auth::user(),
+            target: $user,
+            sensitive: true,
+            details: $reason,
+            metadata: ['status' => $status],
+        );
+    }
+
+    /**
+     * Admin accounts (including the one making the request) can't be
+     * suspended, banned or activated through these routes.
+     */
+    private function ensureNotAdmin(User $user): ?JsonResponse
+    {
+        if ($user->isAdmin()) {
+            return $this->error('Admin accounts cannot be changed from here.', 403);
+        }
+
+        return null;
+    }
+}

@@ -102,6 +102,7 @@ class ReportController extends Controller
      */
     public function store(StoreReportRequest $request, ReportService $service): JsonResponse
     {
+        /** @var \App\Models\Organization $organization */
         $organization = Auth::guard('organization')->user();
         $data = $request->validated();
 
