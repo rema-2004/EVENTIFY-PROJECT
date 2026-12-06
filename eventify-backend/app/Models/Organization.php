@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -105,6 +106,27 @@ class Organization extends Authenticatable
     public function documents(): HasMany
     {
         return $this->hasMany(OrganizationDocument::class);
+    }
+
+    public function events(): HasMany
+    {
+        return $this->hasMany(Event::class);
+    }
+
+    /**
+     * The only three states the admin side knows: pending, approved and
+     * rejected. An organization is "pending" only once it sent its details
+     * AND its document (the verification request) and waits for the admin.
+     * One that registered but never sent the request is not pending, not
+     * approved and not rejected: it is not counted or listed anywhere.
+     * Use this scope for every list and every number about organizations.
+     */
+    public function scopeRegistrationCompleted(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->where('status', '!=', self::STATUS_PENDING)
+                ->orWhereNotNull('verification_submitted_at');
+        });
     }
 
     /** Registered (step 1) but never sent the verification request (step 2). */

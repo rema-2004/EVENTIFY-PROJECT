@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\RejectOrganizationRequest;
 use App\Http\Resources\AdminOrganizationResource;
 use App\Models\AuditLog;
+use App\Models\Event;
 use App\Models\Organization;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -25,11 +26,22 @@ class OrganizationManagementController extends Controller
 
     /**
      * GET /api/v1/admin/organizations
-     * GET /api/v1/admin/organizations?status=pending
+     * GET /api/v1/admin/organizations?status=approved
+     *
+     * status: pending (the default), approved, rejected, or all. Only
+     * organizations that finished their registration are listed: one that
+     * never sent its verification request is not pending, approved or
+     * rejected, so it is never shown (see Organization::scopeRegistrationCompleted).
+     *
+     * meta.summary has the three cards: pending, approved, rejected
+     * (platform totals, not affected by the status filter).
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Organization::query();
+        $query = Organization::query()
+            ->registrationCompleted()
+            ->with('documents')
+            ->withCount($this->eventsCount());
 
         $status = $request->query('status', Organization::STATUS_PENDING);
 
@@ -43,7 +55,10 @@ class OrganizationManagementController extends Controller
         // (password, admin_notes, deleted_at, etc.) even in a paginated list.
         $organizations->through(fn (Organization $org) => new AdminOrganizationResource($org));
 
-        return $this->successWithPagination($organizations, 'Organizations retrieved');
+        $payload = $this->successWithPagination($organizations, 'Organizations retrieved')->getData(true);
+        $payload['meta']['summary'] = $this->summary();
+
+        return response()->json($payload);
     }
 
     /**
@@ -52,7 +67,50 @@ class OrganizationManagementController extends Controller
      */
     public function show(Organization $organization): JsonResponse
     {
-        return $this->success(new AdminOrganizationResource($organization));
+        return $this->success(new AdminOrganizationResource($this->withDetails($organization)));
+    }
+
+    /**
+     * The three numbers above the list. Only organizations that finished
+     * their registration are counted.
+     *
+     * @return array<string, int>
+     */
+    private function summary(): array
+    {
+        $counts = Organization::query()
+            ->registrationCompleted()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        return [
+            'pending' => (int) ($counts[Organization::STATUS_PENDING] ?? 0),
+            'approved' => (int) ($counts[Organization::STATUS_APPROVED] ?? 0),
+            'rejected' => (int) ($counts[Organization::STATUS_REJECTED] ?? 0),
+        ];
+    }
+
+    /**
+     * The count of events that make an organization's "previous events":
+     * published and completed ones.
+     *
+     * @return array<string, \Closure>
+     */
+    private function eventsCount(): array
+    {
+        return [
+            'events as events_count' => fn ($query) => $query->whereIn('status', [
+                Event::STATUS_PUBLISHED,
+                Event::STATUS_COMPLETED,
+            ]),
+        ];
+    }
+
+    /** Loads what the review cards and the document window need. */
+    private function withDetails(Organization $organization): Organization
+    {
+        return $organization->load('documents')->loadCount($this->eventsCount());
     }
 
     /**
@@ -82,7 +140,7 @@ class OrganizationManagementController extends Controller
         $this->notifyApproved($organization);
 
         return $this->success(
-            new AdminOrganizationResource($organization),
+            new AdminOrganizationResource($this->withDetails($organization)),
             'Organization approved successfully'
         );
     }
@@ -115,7 +173,7 @@ class OrganizationManagementController extends Controller
         );
 
         return $this->success(
-            new AdminOrganizationResource($organization),
+            new AdminOrganizationResource($this->withDetails($organization)),
             'Organization rejected'
         );
     }

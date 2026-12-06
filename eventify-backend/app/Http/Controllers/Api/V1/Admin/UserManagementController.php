@@ -28,7 +28,8 @@ class UserManagementController extends Controller
      * GET /api/v1/admin/users?role=organization&status=pending&search=sara
      *
      * One list of accounts: students and organizations together, newest
-     * first (admin accounts are never listed). Filters, all optional:
+     * first (admin accounts are never listed, nor organizations that never
+     * sent their verification request). Filters, all optional:
      * - role: student or organization (anything else = both)
      * - status: a student status (active, suspended, banned) or an
      *   organization status (pending, approved, rejected, suspended)
@@ -64,7 +65,10 @@ class UserManagementController extends Controller
             ->select(['id', 'name', 'email', 'status', 'created_at'])
             ->selectRaw("'student' as account_role");
 
+        // Only organizations that finished their registration count; one
+        // that never sent its verification request is not listed.
         $organizations = Organization::query()
+            ->registrationCompleted()
             ->select(['id', 'name', 'email', 'status', 'created_at'])
             ->selectRaw("'organization' as account_role");
 

@@ -81,7 +81,7 @@ class AdminUsersListTest extends TestCase
         $this->actAsAdmin();
         $this->makeStudent(['status' => User::STATUS_SUSPENDED]);
         $this->makeStudent(['status' => User::STATUS_ACTIVE]);
-        $this->makeOrganization(['status' => Organization::STATUS_PENDING]);
+        $this->makeOrganization(['status' => Organization::STATUS_PENDING, 'verification_submitted_at' => now()]);
         $this->makeOrganization(['status' => Organization::STATUS_APPROVED]);
         $this->makeOrganization(['status' => Organization::STATUS_SUSPENDED]);
 
@@ -132,6 +132,20 @@ class AdminUsersListTest extends TestCase
             ->assertJsonPath('meta.last_page', 2);
 
         $this->assertCount(5, $this->getJson('/api/v1/admin/users?page=2')->json('data'));
+    }
+
+    public function test_an_organization_that_never_sent_its_request_is_not_listed(): void
+    {
+        $this->actAsAdmin();
+        $this->makeOrganization(['name' => 'Unfinished Org', 'status' => Organization::STATUS_PENDING]);
+        $this->makeOrganization(['name' => 'Waiting Org', 'status' => Organization::STATUS_PENDING, 'verification_submitted_at' => now()]);
+        $this->makeOrganization(['name' => 'Approved Org', 'status' => Organization::STATUS_APPROVED]);
+
+        $names = collect($this->getJson('/api/v1/admin/users')->assertOk()->json('data'))->pluck('name')->sort()->values()->all();
+        $this->assertSame(['Approved Org', 'Waiting Org'], $names);
+
+        $this->assertCount(0, $this->getJson('/api/v1/admin/users?search=Unfinished')->json('data'));
+        $this->assertCount(1, $this->getJson('/api/v1/admin/users?status=pending')->json('data'));
     }
 
     public function test_deleted_accounts_are_not_listed(): void

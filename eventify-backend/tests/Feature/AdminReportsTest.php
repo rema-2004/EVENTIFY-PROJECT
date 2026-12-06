@@ -31,7 +31,7 @@ class AdminReportsTest extends TestCase
         $this->makeStudent(User::STATUS_BANNED);
         $this->makeOrganization(Organization::STATUS_APPROVED);
         $this->makeOrganization(Organization::STATUS_SUSPENDED);
-        $this->makeOrganization(Organization::STATUS_PENDING);
+        $this->makeOrganization(Organization::STATUS_PENDING, 'Org Waiting', ['verification_submitted_at' => now()]);
 
         // An old account: it is in the totals but is not new in this period.
         $old = $this->makeStudent(User::STATUS_ACTIVE);
@@ -252,6 +252,7 @@ class AdminReportsTest extends TestCase
         $a = $this->makeOrganization(Organization::STATUS_APPROVED, 'Org A');
         $b = $this->makeOrganization(Organization::STATUS_APPROVED, 'Org B');
         $this->makeOrganization(Organization::STATUS_PENDING, 'Org C', ['verification_submitted_at' => now()]);
+        // Org D registered but never sent its request: it is not counted anywhere.
         $this->makeOrganization(Organization::STATUS_PENDING, 'Org D');
         $this->makeOrganization(Organization::STATUS_SUSPENDED, 'Org E');
         $this->makeOrganization(Organization::STATUS_REJECTED, 'Org F');
@@ -265,15 +266,15 @@ class AdminReportsTest extends TestCase
 
         $this->postJson('/api/v1/admin/reports', $this->payload(['type' => 'organizations']))
             ->assertStatus(201)
-            ->assertJsonPath('data.snapshot.totals.total_organizations', 6)
+            ->assertJsonPath('data.snapshot.totals.total_organizations', 5)
             ->assertJsonPath('data.snapshot.totals.verified', 2)
             ->assertJsonPath('data.snapshot.totals.awaiting_verification', 1)
             ->assertJsonPath('data.snapshot.totals.published_opportunities', 3)
-            ->assertJsonPath('data.snapshot.totals.new_organizations', 6)
+            ->assertJsonPath('data.snapshot.totals.new_organizations', 5)
             ->assertJsonCount(2, 'data.snapshot.top_organizations')
             ->assertJsonPath('data.snapshot.top_organizations.0.name', 'Org A')
             ->assertJsonPath('data.snapshot.top_organizations.0.published_events', 2)
-            ->assertJsonPath('data.snapshot.table.total', 6)
+            ->assertJsonPath('data.snapshot.table.total', 5)
             ->assertJsonPath('data.snapshot.table.rows.0.name', 'Org A')
             ->assertJsonPath('data.snapshot.table.rows.0.type', 'Company')
             ->assertJsonPath('data.snapshot.table.rows.0.verified', true)
@@ -281,6 +282,30 @@ class AdminReportsTest extends TestCase
             ->assertJsonPath('data.snapshot.table.rows.1.name', 'Org B')
             ->assertJsonPath('data.snapshot.table.rows.2.name', 'Org C')
             ->assertJsonPath('data.snapshot.table.rows.2.verified', false);
+    }
+
+    public function test_a_registration_that_never_sent_its_request_is_not_counted_anywhere(): void
+    {
+        $this->makeOrganization(Organization::STATUS_PENDING, 'Unfinished');
+        $this->makeOrganization(Organization::STATUS_PENDING, 'Waiting', ['verification_submitted_at' => now()]);
+        $this->actAsAdmin();
+
+        $this->postJson('/api/v1/admin/reports', $this->payload(['type' => 'users']))
+            ->assertStatus(201)
+            ->assertJsonPath('data.snapshot.totals.organizations_count', 1)
+            ->assertJsonPath('data.snapshot.totals.total_users', 1)
+            ->assertJsonPath('data.snapshot.totals.new_users', 1)
+            ->assertJsonPath('data.snapshot.table.total', 1)
+            ->assertJsonPath('data.snapshot.table.rows.0.name', 'Waiting')
+            ->assertJsonPath('data.snapshot.table.rows.0.status', 'pending');
+
+        $this->postJson('/api/v1/admin/reports', $this->payload(['type' => 'organizations']))
+            ->assertStatus(201)
+            ->assertJsonPath('data.snapshot.totals.total_organizations', 1)
+            ->assertJsonPath('data.snapshot.totals.awaiting_verification', 1)
+            ->assertJsonPath('data.snapshot.totals.new_organizations', 1)
+            ->assertJsonPath('data.snapshot.table.total', 1)
+            ->assertJsonPath('data.snapshot.table.rows.0.name', 'Waiting');
     }
 
     // -- Saved report never changes --------------------------------
@@ -542,7 +567,7 @@ class AdminReportsTest extends TestCase
         ], $overrides));
     }
 
-        private function makeRegistration(Event $event, string $status, ?\DateTimeInterface $registeredAt = null): EventRegistration
+    private function makeRegistration(Event $event, string $status, ?\DateTimeInterface $registeredAt = null): EventRegistration
     {
         return EventRegistration::create(array_filter([
             'event_id' => $event->id,

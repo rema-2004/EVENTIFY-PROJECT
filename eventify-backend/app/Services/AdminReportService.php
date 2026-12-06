@@ -12,7 +12,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
-
 /**
  * Builds the frozen numbers of an admin (platform) report.
  *
@@ -103,7 +102,8 @@ class AdminReportService
     // -- Users ---------------------------------------------------------
 
     /**
-     * Students and organizations (admin accounts are not counted).
+     * Students and organizations (admin accounts are not counted, nor an
+     * organization that never sent its verification request).
      * Organization "active" = approved.
      *
      * @return array<string, mixed>
@@ -114,10 +114,10 @@ class AdminReportService
         $inPeriod = fn (Builder $query) => $query->whereBetween('created_at', [$from, $to]);
 
         $studentsTotal = $students()->count();
-        $organizationsTotal = Organization::count();
+        $organizationsTotal = Organization::registrationCompleted()->count();
 
         $newStudents = $inPeriod($students());
-        $newOrganizations = $inPeriod(Organization::query());
+        $newOrganizations = $inPeriod(Organization::registrationCompleted());
         $newStudentsCount = (clone $newStudents)->count();
         $newOrganizationsCount = (clone $newOrganizations)->count();
 
@@ -155,9 +155,9 @@ class AdminReportService
                 'organizations_count' => $organizationsTotal,
                 'new_users' => $total,
                 'active_users' => $students()->where('status', User::STATUS_ACTIVE)->count()
-                    + Organization::where('status', Organization::STATUS_APPROVED)->count(),
+                    + Organization::registrationCompleted()->where('status', Organization::STATUS_APPROVED)->count(),
                 'suspended_users' => $students()->where('status', User::STATUS_SUSPENDED)->count()
-                    + Organization::where('status', Organization::STATUS_SUSPENDED)->count(),
+                    + Organization::registrationCompleted()->where('status', Organization::STATUS_SUSPENDED)->count(),
                 'banned_users' => $students()->where('status', User::STATUS_BANNED)->count(),
             ],
             'granularity' => $granularity,
@@ -296,7 +296,7 @@ class AdminReportService
             ->groupBy('organization_id')
             ->pluck('total', 'organization_id');
 
-        $rows = Organization::query()
+        $rows = Organization::registrationCompleted()
             ->get(['id', 'name', 'type', 'status'])
             ->map(fn (Organization $org) => [
                 'name' => $org->name,
@@ -311,12 +311,12 @@ class AdminReportService
         return [
             'totals' => [
                 'total_organizations' => $rows->count(),
-                'verified' => Organization::where('status', Organization::STATUS_APPROVED)->count(),
-                'awaiting_verification' => Organization::where('status', Organization::STATUS_PENDING)
-                    ->whereNotNull('verification_submitted_at')
+                'verified' => Organization::registrationCompleted()->where('status', Organization::STATUS_APPROVED)->count(),
+                'awaiting_verification' => Organization::registrationCompleted()
+                    ->where('status', Organization::STATUS_PENDING)
                     ->count(),
                 'published_opportunities' => (int) $published->sum(),
-                'new_organizations' => Organization::whereBetween('created_at', [$from, $to])->count(),
+                'new_organizations' => Organization::registrationCompleted()->whereBetween('created_at', [$from, $to])->count(),
             ],
             'top_organizations' => $rows
                 ->filter(fn (array $row) => $row['published_events'] > 0)
