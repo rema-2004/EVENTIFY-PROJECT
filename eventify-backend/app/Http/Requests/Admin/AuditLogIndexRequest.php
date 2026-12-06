@@ -13,6 +13,12 @@ class AuditLogIndexRequest extends FormRequest
 {
     use ApiResponse;
 
+    /** Page sizes the Audit Log page offers. */
+    public const PER_PAGE_OPTIONS = [10, 20, 50, 100];
+
+    /** Columns the list can be sorted by (the sortable table headers). */
+    public const SORTS = ['date', 'actor', 'action', 'type'];
+
     public function authorize(): bool
     {
         // Admin check already happened in the 'is.admin' middleware.
@@ -58,6 +64,9 @@ class AuditLogIndexRequest extends FormRequest
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'search' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', Rule::in(self::PER_PAGE_OPTIONS)],
+            'sort' => ['nullable', 'string', Rule::in(self::SORTS)],
+            'direction' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
         ];
     }
 

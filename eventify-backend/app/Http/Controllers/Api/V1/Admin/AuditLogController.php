@@ -17,19 +17,37 @@ class AuditLogController extends Controller
 {
     use ApiResponse;
 
+    /** Dates and "today" are the days of Amman, not of the server (UTC). */
+    private const TIMEZONE = 'Asia/Amman';
+
+    private const DEFAULT_PER_PAGE = 15;
+
+    /** The sort keys of the table headers and the column each one sorts. */
+    private const SORT_COLUMNS = [
+        'date' => 'created_at',
+        'actor' => 'actor_name',
+        'action' => 'action',
+        'type' => 'type',
+    ];
+
     /**
      * GET /api/v1/admin/audit-logs
-     * Newest first, 15 per page. Every filter is optional:
+     * Newest first by default, 15 per page. Every filter is optional:
      * type, role, status, location, sensitive (1/0), from, to, search.
+     * Also: per_page (10, 20, 50 or 100), sort (date, actor, action, type)
+     * and direction (asc or desc).
      */
     public function index(AuditLogIndexRequest $request): JsonResponse
     {
         $query = $this->filtered($request);
 
+        $column = self::SORT_COLUMNS[$request->input('sort', 'date')];
+        $direction = $request->input('direction', 'desc') === 'asc' ? 'asc' : 'desc';
+
         $logs = $query
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(15)
+            ->orderBy($column, $direction)
+            ->orderBy('id', $direction)
+            ->paginate((int) $request->input('per_page', self::DEFAULT_PER_PAGE))
             ->withQueryString();
 
         $logs->through(fn (AuditLog $log) => new AuditLogResource($log));
@@ -46,7 +64,10 @@ class AuditLogController extends Controller
     {
         return $this->success([
             'total' => AuditLog::count(),
-            'today' => AuditLog::whereBetween('created_at', [today(), today()->endOfDay()])->count(),
+            'today' => AuditLog::whereBetween('created_at', [
+                Carbon::now(self::TIMEZONE)->startOfDay()->setTimezone(config('app.timezone')),
+                Carbon::now(self::TIMEZONE)->endOfDay()->setTimezone(config('app.timezone')),
+            ])->count(),
             'sensitive' => AuditLog::where('is_sensitive', true)->count(),
             'failed' => AuditLog::where('status', AuditLog::STATUS_FAILED)->count(),
         ], 'Audit log summary retrieved');
@@ -58,7 +79,7 @@ class AuditLogController extends Controller
      * GET /api/v1/admin/audit-logs/export
      * Same filters as the list (type, role, status, location, sensitive,
      * from, to, search), no pagination: a CSV of the matching rows,
-     * newest first, up to 10,000 rows.
+     * newest first, up to 10,000 rows. Times are in Amman time.
      */
     public function export(AuditLogIndexRequest $request): StreamedResponse
     {
@@ -93,7 +114,7 @@ class AuditLogController extends Controller
 
             foreach ($query->cursor() as $log) {
                 fputcsv($out, array_map([$this, 'safeCell'], [
-                    $log->created_at?->format('Y-m-d H:i:s'),
+                    $log->created_at?->copy()->setTimezone(self::TIMEZONE)->format('Y-m-d H:i:s'),
                     $log->actor_name,
                     $log->actor_role,
                     $log->type,
@@ -124,6 +145,17 @@ class AuditLogController extends Controller
             : $text;
     }
 
+    /**
+     * The start (or end) of a day in Amman time, converted to the time
+     * the database stores (UTC), so "2026-12-20" means that Amman day.
+     */
+    private function dayBound(string $date, bool $endOfDay): Carbon
+    {
+        $day = Carbon::parse($date, self::TIMEZONE);
+
+        return ($endOfDay ? $day->endOfDay() : $day->startOfDay())->setTimezone(config('app.timezone'));
+    }
+
     private function filtered(AuditLogIndexRequest $request): Builder
     {
         $query = AuditLog::query();
@@ -144,11 +176,11 @@ class AuditLogController extends Controller
         }
 
         if ($request->filled('from')) {
-            $query->where('created_at', '>=', Carbon::parse($request->input('from'))->startOfDay());
+            $query->where('created_at', '>=', $this->dayBound($request->input('from'), false));
         }
 
         if ($request->filled('to')) {
-            $query->where('created_at', '<=', Carbon::parse($request->input('to'))->endOfDay());
+            $query->where('created_at', '<=', $this->dayBound($request->input('to'), true));
         }
 
         if ($request->filled('search')) {

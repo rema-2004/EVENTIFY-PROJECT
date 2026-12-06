@@ -7,6 +7,7 @@ use App\Http\Requests\Organization\StoreReportRequest;
 use App\Http\Requests\Organization\UpdateReportRequest;
 use App\Http\Resources\ReportDetailResource;
 use App\Http\Resources\ReportResource;
+use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\Report;
 use App\Services\ReportService;
@@ -131,11 +132,21 @@ class ReportController extends Controller
             'start_date' => $period['start_date'],
             'end_date' => $period['end_date'],
             'format' => $data['format'],
+            
             'data' => $service->build($organization, $data['type'], $event, $period),
             'generated_at' => now(),
         ]);
 
         $report->load('event:id,slug,title');
+
+        AuditLog::record(
+            type: AuditLog::TYPE_CREATE,
+            action: 'Generated Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: $organization,
+            target: $report,
+            details: "Generated a {$report->type} report.",
+        );
 
         return $this->success(new ReportDetailResource($report), 'Report generated successfully', 201);
     }
@@ -164,8 +175,19 @@ class ReportController extends Controller
             return $forbidden;
         }
 
+        $oldName = $report->name;
+
         $report->update(['name' => trim($request->validated('name'))]);
         $report->load('event:id,slug,title');
+
+        AuditLog::record(
+            type: AuditLog::TYPE_UPDATE,
+            action: 'Renamed Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: Auth::guard('organization')->user(),
+            target: $report,
+            details: "Renamed a report from \"{$oldName}\".",
+        );
 
         return $this->success(new ReportResource($report), 'Report renamed successfully');
     }
@@ -178,6 +200,15 @@ class ReportController extends Controller
         if ($forbidden = $this->ensureOwns($report)) {
             return $forbidden;
         }
+
+        AuditLog::record(
+            type: AuditLog::TYPE_DELETE,
+            action: 'Deleted Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: Auth::guard('organization')->user(),
+            target: $report,
+            details: 'Deleted an organization report.',
+        );
 
         $report->delete();
 

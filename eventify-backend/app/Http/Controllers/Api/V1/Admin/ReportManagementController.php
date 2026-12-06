@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\UpdateAdminReportRequest;
 use App\Http\Resources\AdminReportDetailResource;
 use App\Http\Resources\AdminReportResource;
 use App\Models\AdminReport;
+use App\Models\AuditLog;
 use App\Services\AdminReportService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -106,6 +107,15 @@ class ReportManagementController extends Controller
             'generated_at' => now(),
         ]);
 
+        AuditLog::record(
+            type: AuditLog::TYPE_CREATE,
+            action: 'Generated Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: $admin,
+            target: $report,
+            details: "Generated a {$report->type} report.",
+        );
+
         return $this->success(new AdminReportDetailResource($report), 'Report generated successfully', 201);
     }
 
@@ -123,7 +133,18 @@ class ReportManagementController extends Controller
      */
     public function update(UpdateAdminReportRequest $request, AdminReport $adminReport): JsonResponse
     {
+        $oldName = $adminReport->name;
+
         $adminReport->update(['name' => trim($request->validated('name'))]);
+
+        AuditLog::record(
+            type: AuditLog::TYPE_UPDATE,
+            action: 'Renamed Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: Auth::user(),
+            target: $adminReport,
+            details: "Renamed a report from \"{$oldName}\".",
+        );
 
         return $this->success(new AdminReportResource($adminReport), 'Report renamed successfully');
     }
@@ -133,6 +154,15 @@ class ReportManagementController extends Controller
      */
     public function destroy(AdminReport $adminReport): JsonResponse
     {
+        AuditLog::record(
+            type: AuditLog::TYPE_DELETE,
+            action: 'Deleted Report',
+            location: AuditLog::LOCATION_REPORTS,
+            actor: Auth::user(),
+            target: $adminReport,
+            details: 'Deleted a platform report.',
+        );
+
         $adminReport->delete();
 
         return $this->success(null, 'Report deleted successfully');
