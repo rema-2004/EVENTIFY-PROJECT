@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\V1\Admin\EventManagementController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
 use App\Http\Controllers\Api\V1\Admin\ReportManagementController;
+use App\Http\Controllers\Api\V1\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\V1\Organization\EventController as OrgEventController;
 use App\Http\Controllers\Api\V1\Organization\ApplicantController;
 use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
@@ -202,6 +203,8 @@ Route::prefix('v1')->group(function () {
         Route::patch('/events/{event}/approve', [EventManagementController::class, 'approve']);
         Route::patch('/events/{event}/reject', [EventManagementController::class, 'reject']);
         // Users management (students)
+                // Dashboard (overview and analytics)
+        Route::get('/dashboard', [AdminDashboardController::class, 'index']);
         Route::get('/users', [UserManagementController::class, 'index']);
         Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);
         Route::patch('/users/{user}/ban', [UserManagementController::class, 'ban']);
