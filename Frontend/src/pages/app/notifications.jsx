@@ -55,6 +55,10 @@ const KIND_LOOK = {
         category: 'application', icon: 'cancel', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
         accent: 'bg-error', badge: { en: 'Application Update', ar: 'تحديث طلب' }, badgeColor: 'text-error', target: 'team',
     },
+    registration_submitted: {
+        category: 'application', icon: 'hourglass_top', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
+        accent: null, badge: { en: 'Application Update', ar: 'تحديث طلب' }, badgeColor: 'text-primary', target: 'applications',
+    },
     registration_approved: {
         category: 'application', icon: 'check_circle', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
         accent: null, badge: { en: 'Application Update', ar: 'تحديث طلب' }, badgeColor: 'text-primary', target: 'applications',

@@ -23,8 +23,7 @@ export default function OrganizationVerification() {
     const [token] = useState(() => getVerificationToken())
 
     // Core details the admin needs to review the organization (website, email, country, city and job
-    // title stay optional). The description is required here by product decision, although
-    // POST /org/verification still accepts it empty (nullable, max 2000).
+    // title stay optional). The description is required (the API requires it too, max 2000).
     const REQUIRED_FIELDS = ['orgType', 'repName', 'phone', 'document', 'description']
 
     const clearError = (name) => setErrors((prev) => (prev[name] ? { ...prev, [name]: '' } : prev))

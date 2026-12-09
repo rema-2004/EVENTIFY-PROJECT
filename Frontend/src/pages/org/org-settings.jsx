@@ -111,6 +111,11 @@ export default function OrgSettings() {
     async function handleSave(e) {
         e.preventDefault()
         const original = formFromAccount(account)
+        // The description can be edited but not emptied (the API rejects an empty one).
+        if (form.desc.trim() === '' && original.desc !== '') {
+            toast(t('وصف المنظمة مطلوب ولا يمكن تركه فارغًا.', 'The organization description is required.'), 'error')
+            return
+        }
         const body = {}
         Object.entries(FIELD_MAP).forEach(([key, apiKey]) => {
             const value = form[key].trim()
@@ -384,7 +389,7 @@ export default function OrgSettings() {
                                         <input className="form-input" id="org-country" type="text" dir="auto" value={form.country} onChange={handleField} />
                                     </div>
                                     <div className="form-group md:col-span-2">
-                                        <label className="form-label" htmlFor="org-desc">{t('الوصف العام', 'Public description')}</label>
+                                        <label className="form-label" htmlFor="org-desc">{t('الوصف العام', 'Public description')} <span className="text-error" aria-hidden="true">*</span></label>
                                         <textarea className="form-textarea" id="org-desc" dir="auto" rows={4} value={form.desc} onChange={handleField} />
                                     </div>
                                     <div className="md:col-span-2 flex justify-end">

@@ -26,6 +26,7 @@ function changesAr(changes) {
 }
 
 const ARABIC = {
+    registration_submitted: ([event]) => `تم استلام تسجيلك في "${event}" وهو بانتظار مراجعة المنظمة.`,
     registration_approved: ([event]) => `تم قبول تسجيلك في "${event}".`,
     registration_rejected: ([event]) => `لم يتم قبول تسجيلك في "${event}".`,
     team_approved: ([team, event]) => `تم قبول فريقك "${team}" في "${event}"، وتسجيلك مؤكد.`,
@@ -63,6 +64,7 @@ function studentName(n, data, marker) {
 
 // Which names each kind's sentence uses, in the order its builder expects them.
 const NAME_FIELDS = {
+    registration_submitted: ['event_title'],
     registration_approved: ['event_title'],
     registration_rejected: ['event_title'],
     event_updated: ['event_title'],
