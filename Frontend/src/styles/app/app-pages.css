@@ -62,12 +62,12 @@ html.dark .glass-sidebar {
 
 /* --- Tab / Chip active state --- */
 .tab-active {
-    background: #FF4D2E;
+    background: var(--accent);
     color: #fff;
 }
 
 .chip-active {
-    background: #FF4D2E;
+    background: var(--accent);
     color: #fff;
 }
 
@@ -91,7 +91,7 @@ html.dark .glass-sidebar {
     position: absolute;
     top: 6px;
     left: 48px;
-    background: #FF4D2E;
+    background: var(--accent);
     color: #fff;
     font-size: 11px;
     font-weight: 700;
@@ -134,7 +134,7 @@ html.dark .ai-gradient-border {
     inset: -1px;
     border-radius: 17px;
     padding: 1px;
-    background: linear-gradient(135deg, #FF4D2E, #8455ef);
+    background: linear-gradient(135deg, var(--accent), #8455ef);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
@@ -159,12 +159,12 @@ html.dark .ai-gradient-border {
     z-index: -1;
     margin: -1px;
     border-radius: inherit;
-    background: linear-gradient(135deg, #FF4D2E, #8455ef);
+    background: linear-gradient(135deg, var(--accent), #8455ef);
 }
 
 /* --- Participation type: active card --- */
 .active-card {
-    border: 2px solid #FF4D2E;
+    border: 2px solid var(--accent);
     background-color: #f3f3fe;
     transform: translateY(-4px);
 }
@@ -197,13 +197,13 @@ html.dark .active-card {
 .active-dot {
     width: 8px;
     height: 8px;
-    background-color: #FF4D2E;
+    background-color: var(--accent);
     border-radius: 50%;
 }
 
 /* --- Rafeeq: chat bubbles and mode toggle --- */
 .rafeeq-gradient {
-    background: linear-gradient(135deg, #FF4D2E 0%, #0E1116 100%);
+    background: linear-gradient(135deg, var(--accent) 0%, #0E1116 100%);
 }
 
 .bubble-ai {
@@ -219,18 +219,18 @@ html.dark .bubble-ai {
 }
 
 .bubble-user {
-    background: #FF4D2E;
+    background: var(--accent);
     color: #fff;
 }
 
 .mode-active {
     background: #fff;
-    color: #FF4D2E;
+    color: var(--accent);
     box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
 }
 
 html.dark .mode-active {
-    background: #FF4D2E;
+    background: var(--accent);
     color: #ffffff;
 }
 
@@ -261,7 +261,7 @@ html.dark .notification-header {
 
 .notification-back-link:hover {
     background: var(--color-surface-container, #EDEBE5);
-    color: var(--color-primary, #FF4D2E);
+    color: var(--color-primary, var(--accent));
 }
 
 .notification-title {
@@ -279,7 +279,7 @@ html.dark .notification-header {
 
 .notification-settings-link:hover {
     background: var(--color-surface-container, #EDEBE5);
-    color: var(--color-primary, #FF4D2E);
+    color: var(--color-primary, var(--accent));
 }
 
 .notification-main {
@@ -315,9 +315,9 @@ html.dark .notification-header {
 }
 
 .notification-filter-button.is-active {
-    background: #FF4D2E;
+    background: var(--accent);
     color: #fff;
-    border-color: #FF4D2E;
+    border-color: var(--accent);
 }
 
 /* Match AI glow */

@@ -69,7 +69,7 @@ export default function Explore() {
 
     const categoryButtonClass = (value) =>
         `px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-all duration-200 cursor-pointer ${category === value
-            ? 'bg-[#FF4D2E] text-white shadow-md shadow-[#FF4D2E]/25 font-bold'
+            ? 'bg-[color:var(--accent)] text-white shadow-md shadow-[color:var(--accent)]/25 font-bold'
             : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'}`
 
     const handleCategoryChange = (val) => {
@@ -212,7 +212,7 @@ export default function Explore() {
                                                 type="button"
                                                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center gap-1.5 border cursor-pointer ${
                                                     active
-                                                        ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm shadow-[#FF4D2E]/25'
+                                                        ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)] shadow-sm shadow-[color:var(--accent)]/25'
                                                         : 'bg-surface border-outline-variant/60 text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
                                                 }`}
                                                 onClick={() => setParticipationFilter(f.value)}
@@ -272,7 +272,7 @@ export default function Explore() {
                                                     card.participationType === 'solo'
                                                         ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
                                                         : card.participationType === 'team'
-                                                        ? 'bg-[#FF4D2E]/10 text-[#FF4D2E] border-[#FF4D2E]/30'
+                                                        ? 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border-[color:var(--accent)]/30'
                                                         : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                                                 }`}
                                             >
@@ -361,7 +361,7 @@ export default function Explore() {
                             <button
                                 type="button"
                                 className="mt-2 px-5 py-2 rounded-full font-label-md text-sm text-white shadow-md active:scale-95 transition-all"
-                                style={{ backgroundColor: '#FF4D2E' }}
+                                style={{ backgroundColor: 'var(--accent)' }}
                                 onClick={() => {
                                     setCategory('all')
                                     setSearchQuery('')

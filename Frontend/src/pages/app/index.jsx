@@ -11,7 +11,7 @@ import { eventToCard, fetchAllPages, rememberSelected, opportunityUrl, formatDat
 
 const PARTICIPATION_BADGES = {
     solo: { icon: 'person', cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30', label: { en: 'Solo Only', ar: 'فردي فقط' } },
-    team: { icon: 'groups', cls: 'bg-[#FF4D2E]/10 text-[#FF4D2E] border border-[#FF4D2E]/30', label: { en: 'Team Only', ar: 'جماعي فقط' } },
+    team: { icon: 'groups', cls: 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/30', label: { en: 'Team Only', ar: 'جماعي فقط' } },
     both: { icon: 'join_inner', cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30', label: { en: 'Solo & Team', ar: 'متاح للإثنين' } },
 }
 const BORDER_ACCENTS = ['border-l-secondary', 'border-l-primary', 'border-l-secondary']
@@ -156,8 +156,8 @@ export default function AppHome() {
                             </div>
                             <div className="text-xs text-gray-300">
                                 {ar
-                                    ? 'تم تفعيل التوصيات الذكية والفرص المقترحة بنسبة تطابق تصل إلى 98%'
-                                    : 'Smart recommendations unlocked with up to 98% match'}
+                                    ? 'تم تفعيل ملفك وفتح الفعاليات والفرص'
+                                    : 'Your profile is set and opportunities are unlocked'}
                             </div>
                         </div>
                     </div>
@@ -240,7 +240,7 @@ export default function AppHome() {
             onChange={(e) => setSearchText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') goSearch(searchText.trim()) }}
         />
-        <button className={`absolute ${ar ? 'left-3' : 'right-3'} top-2.5 bottom-2.5 px-6 font-label-md rounded-lg transition-opacity hover:opacity-90 uppercase tracking-wide`} style={{ backgroundColor: '#FF4D2E', color: '#fff' }} onClick={() => goSearch(searchText.trim())}>
+        <button className={`absolute ${ar ? 'left-3' : 'right-3'} top-2.5 bottom-2.5 px-6 font-label-md rounded-lg transition-opacity hover:opacity-90 uppercase tracking-wide`} style={{ backgroundColor: 'var(--accent)', color: '#fff' }} onClick={() => goSearch(searchText.trim())}>
             {ar ? 'بحث' : 'SEARCH'}
         </button>
     </div>
@@ -332,7 +332,7 @@ export default function AppHome() {
             <div className="flex items-center gap-1"><span className="material-symbols-outlined text-[18px]">location_on</span> {card.location || (ar ? 'عن بُعد' : 'Remote')}</div>
         </div>
         <div className="flex gap-2 pt-2 home-card-actions">
-            <button type="button" className="btn-primary flex-1 text-center py-2.5 rounded-lg bg-[#FF4D2E] hover:bg-[#e03e22] text-white font-semibold cursor-pointer">{card.cat === 'competition' && card.participationType === 'team' ? (ar ? 'انضم الآن' : 'Join Now') : (ar ? 'التقديم' : 'Apply')}</button>
+            <button type="button" className="btn-primary flex-1 text-center py-2.5 rounded-lg bg-[color:var(--accent)] hover:bg-[color:var(--accent-deep)] text-white font-semibold cursor-pointer">{card.cat === 'competition' && card.participationType === 'team' ? (ar ? 'انضم الآن' : 'Join Now') : (ar ? 'التقديم' : 'Apply')}</button>
             <SaveButton id={card.slug} saved={saved} ar={ar} onToggle={toggleSave} />
         </div>
     </div>
@@ -446,7 +446,7 @@ export default function AppHome() {
                     <div className="w-8 h-8 rounded-full border-2 border-white dark:border-slate-900 overflow-hidden bg-primary-fixed"></div>
                     <div className="w-8 h-8 rounded-full border-2 border-white dark:border-slate-900 overflow-hidden bg-secondary-fixed"></div>
                 </div>
-                <button type="button" className="px-6 py-2 rounded-lg font-label-md transition-opacity hover:opacity-90 cursor-pointer" style={{ backgroundColor: '#FF4D2E', color: '#fff' }}>
+                <button type="button" className="px-6 py-2 rounded-lg font-label-md transition-opacity hover:opacity-90 cursor-pointer" style={{ backgroundColor: 'var(--accent)', color: '#fff' }}>
                     {ar ? 'سجّل الآن' : 'Register'}
                 </button>
             </div>
@@ -483,7 +483,7 @@ export default function AppHome() {
         className={`mb-4 w-72 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-xl shadow-2xl border border-outline-variant/50 dark:border-white/15 overflow-hidden pointer-events-auto transition-all duration-500 ${isRafeeqOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}
         dir={ar ? 'rtl' : 'ltr'}
     >
-        <div className="p-4 flex items-center justify-between" style={{ background: 'linear-gradient(135deg, #FF4D2E 0%, #0E1116 100%)' }}>
+        <div className="p-4 flex items-center justify-between" style={{ background: 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)' }}>
             <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-white">smart_toy</span>
                 <span className="text-white font-bold font-label-md">{ar ? 'رفيق AI' : 'My News AI'}</span>
@@ -524,7 +524,7 @@ export default function AppHome() {
                 <Link className="flex-1 text-center py-2 bg-primary/5 hover:bg-primary/10 dark:hover:bg-primary/20 text-primary rounded-lg font-label-md text-label-md transition-colors" to="/app/profile">
                     {ar ? 'عرض الملف الشخصي' : 'View AI Profile'}
                 </Link>
-                <Link className="px-4 py-2 rounded-lg font-label-sm font-bold transition-opacity hover:opacity-90 uppercase tracking-wide" style={{ backgroundColor: '#FF4D2E', color: '#fff' }} to="/app/rafeeq">
+                <Link className="px-4 py-2 rounded-lg font-label-sm font-bold transition-opacity hover:opacity-90 uppercase tracking-wide" style={{ backgroundColor: 'var(--accent)', color: '#fff' }} to="/app/rafeeq">
                     {ar ? 'رفيق' : 'RAFEEQ'}
                 </Link>
             </div>
@@ -532,7 +532,7 @@ export default function AppHome() {
     </div>
     <button
         className="pointer-events-auto h-16 w-16 rounded-full shadow-xl flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-all"
-        style={{ background: 'linear-gradient(135deg, #FF4D2E 0%, #0E1116 100%)' }}
+        style={{ background: 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)' }}
         onClick={toggleRafeeq}
         aria-label={ar ? 'ابدأ البحث الصوتي' : 'Start voice input'}
     >

@@ -76,12 +76,12 @@ export default function AppNavbar() {
                         aria-label="EVENTIFY home"
                     >
                         <span
-                            className="material-symbols-outlined text-[#FF4D2E] text-3xl"
+                            className="material-symbols-outlined text-[color:var(--accent)] text-3xl"
                             style={{ fontVariationSettings: '"FILL" 1' }}
                         >
                             hub
                         </span>
-                        <span className="font-headline-md text-xl md:text-2xl font-black text-[#FF4D2E] tracking-tight">
+                        <span className="font-headline-md text-xl md:text-2xl font-black text-[color:var(--accent)] tracking-tight">
                             EVENTIFY
                         </span>
                     </Link>
@@ -128,13 +128,13 @@ export default function AppNavbar() {
                                     to={to}
                                     className={
                                         active
-                                            ? 'text-sm font-bold text-[#FF4D2E] border-b-2 border-[#FF4D2E] pb-1 transition-all'
-                                            : 'text-sm font-medium text-slate-600 hover:text-[#FF4D2E] dark:text-gray-300 dark:hover:text-[#FF4D2E] transition-colors'
+                                            ? 'text-sm font-bold text-[color:var(--accent)] border-b-2 border-[color:var(--accent)] pb-1 transition-all'
+                                            : 'text-sm font-medium text-slate-600 hover:text-[color:var(--accent)] dark:text-gray-300 dark:hover:text-[color:var(--accent)] transition-colors'
                                     }
                                 >
                                     {isAr ? labelAr : label}
                                     {to === '/app/notifications' && unreadCount > 0 && (
-                                        <span className="ms-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF4D2E] text-white text-[10px] font-bold align-top">
+                                        <span className="ms-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[color:var(--accent)] text-white text-[10px] font-bold align-top">
                                             {unreadCount > 99 ? '99+' : unreadCount}
                                         </span>
                                     )}
@@ -177,7 +177,7 @@ export default function AppNavbar() {
                             aria-label={isAr ? 'قائمة الحساب' : 'User account menu'}
                         >
                             <div className={`h-10 w-10 rounded-full overflow-hidden border-2 transition-all ${!isProfileComplete
-                                    ? 'border-[#FF4D2E]/80 ring-2 ring-[#FF4D2E]/20'
+                                    ? 'border-[color:var(--accent)]/80 ring-2 ring-[color:var(--accent)]/20'
                                     : 'border-slate-200 dark:border-white/20'
                                 }`}>
                                 <img
@@ -188,7 +188,7 @@ export default function AppNavbar() {
                             </div>
                             {!isProfileComplete && (
                                 <span
-                                    className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-[#FF4D2E] text-white rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm"
+                                    className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-[color:var(--accent)] text-white rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm"
                                     title={isAr ? 'الملف غير مكتمل' : 'Incomplete profile'}
                                 >
                                     <i className="fa-solid fa-lock text-[8px]"></i>

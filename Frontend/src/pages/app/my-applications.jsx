@@ -281,8 +281,8 @@ export default function MyApplications() {
                 {/* Page header */}
                 <section className="bg-surface-container-lowest rounded-2xl p-6 md:p-8 premium-shadow border border-outline-variant/50">
                     <div className="flex items-center gap-2 mb-2">
-                        <span className="material-symbols-outlined text-[#FF4D2E]">assignment_turned_in</span>
-                        <span className="text-xs font-bold text-[#FF4D2E] uppercase tracking-wider">
+                        <span className="material-symbols-outlined text-[color:var(--accent)]">assignment_turned_in</span>
+                        <span className="text-xs font-bold text-[color:var(--accent)] uppercase tracking-wider">
                             {ar ? 'سجل الطلبات والمشاركات' : 'Applications & Registrations'}
                         </span>
                     </div>
@@ -304,7 +304,7 @@ export default function MyApplications() {
                             type="button"
                             className="flex-shrink-0 px-6 py-2 rounded-full font-label-md text-label-md transition-all flex items-center gap-1.5"
                             style={activeFilter === key
-                                ? { backgroundColor: '#FF4D2E', color: '#fff', boxShadow: '0 2px 8px rgba(255,77,46,.25)' }
+                                ? { backgroundColor: 'var(--accent)', color: '#fff', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }
                                 : { backgroundColor: 'var(--color-surface-container)', color: 'var(--color-on-surface-variant)' }}
                             aria-pressed={activeFilter === key}
                             onClick={() => setActiveFilter(key)}
@@ -346,7 +346,7 @@ export default function MyApplications() {
                                             {ar ? app.title.ar : app.title.en}
                                         </p>
                                         {app.isCompetition && (
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FF4D2E]/10 text-[#FF4D2E] border border-[#FF4D2E]/20">
+                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20">
                                                 <span className="material-symbols-outlined text-[13px]">emoji_events</span>
                                                 <span>{ar ? 'مسابقة' : 'Competition'}</span>
                                             </span>
@@ -356,7 +356,7 @@ export default function MyApplications() {
                                     {/* Competition Track & Team Subtitle */}
                                     {app.isCompetition && app.competitionDetails && (
                                         <div className={`flex items-center gap-2 text-xs text-on-surface-variant font-medium mb-1.5 flex-wrap ${ar ? 'flex-row-reverse' : ''}`}>
-                                            <span className="text-[#FF4D2E] font-bold">
+                                            <span className="text-[color:var(--accent)] font-bold">
                                                 {typeof app.competitionDetails.track === 'object' ? (ar ? app.competitionDetails.track.ar : app.competitionDetails.track.en) : app.competitionDetails.track}
                                             </span>
                                             <span>•</span>
@@ -447,8 +447,8 @@ export default function MyApplications() {
                         <div className="flex items-start justify-between pb-4 border-b border-outline-variant/30 mb-4">
                             <div>
                                 <div className="flex items-center gap-1.5 mb-1">
-                                    <span className="material-symbols-outlined text-[#FF4D2E] text-base">emoji_events</span>
-                                    <span className="text-xs font-bold text-[#FF4D2E]">
+                                    <span className="material-symbols-outlined text-[color:var(--accent)] text-base">emoji_events</span>
+                                    <span className="text-xs font-bold text-[color:var(--accent)]">
                                         {detailsModal.app.isCompetition ? (ar ? 'تفاصيل المسابقة' : 'Competition Details') : (ar ? 'تفاصيل الفعالية' : 'Event Details')}
                                     </span>
                                 </div>
@@ -469,7 +469,7 @@ export default function MyApplications() {
                                 <>
                                     <div className="p-3 bg-surface-container-low rounded-xl border border-outline-variant/40">
                                         <p className="font-bold text-on-surface mb-0.5">{ar ? 'المسار التنافسي (Track):' : 'Competition Track:'}</p>
-                                        <p className="text-[#FF4D2E] font-semibold">
+                                        <p className="text-[color:var(--accent)] font-semibold">
                                             {typeof detailsModal.app.competitionDetails.track === 'object' ? (ar ? detailsModal.app.competitionDetails.track.ar : detailsModal.app.competitionDetails.track.en) : detailsModal.app.competitionDetails.track}
                                         </p>
                                     </div>
@@ -510,7 +510,7 @@ export default function MyApplications() {
                                         setDetailsModal({ open: false, app: null })
                                         navigate(`/app/team-dashboard?team=${targetId}`, { state: { teamId: targetId } })
                                     }}
-                                    className="flex-1 py-2.5 px-4 rounded-xl bg-[#FF4D2E] text-white font-bold text-xs hover:bg-[#e03d20] transition-colors flex items-center justify-center gap-1.5 shadow-sm"
+                                    className="flex-1 py-2.5 px-4 rounded-xl bg-[color:var(--accent)] text-white font-bold text-xs hover:bg-[#e03d20] transition-colors flex items-center justify-center gap-1.5 shadow-sm"
                                 >
                                     <span className="material-symbols-outlined text-sm">dashboard</span>
                                     <span>{ar ? 'الانتقال للوحة تحكم الفريق' : 'Go to Team Dashboard'}</span>

@@ -166,13 +166,13 @@ export default function RegistrationSuccess() {
             {/* Task-flow header */}
             <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
                 <Link className="flex items-center gap-2" to="/app">
-                    <span className="material-symbols-outlined text-3xl" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>hub</span>
-                    <span className="font-headline-md text-headline-md font-black" style={{ color: '#FF4D2E' }}>EVENTIFY</span>
+                    <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
+                    <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
                 <AppLangToggle className="ml-auto mr-3" />
                 <Link
                     className="mr-3 font-label-md text-label-md"
-                    style={{ color: '#FF4D2E' }}
+                    style={{ color: 'var(--accent)' }}
                     to="/app/my-applications"
                 >
                     {ar ? 'طلباتي' : 'My Applications'}
@@ -188,7 +188,7 @@ export default function RegistrationSuccess() {
 
             <div className="min-h-[calc(100vh-64px)] flex flex-col relative overflow-hidden" dir={ar ? 'rtl' : 'ltr'}>
                 {/* Visual Ambient Glows */}
-                <div className="fixed top-12 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-gradient-to-b from-emerald-500/10 via-[#FF4D2E]/10 to-transparent blur-3xl pointer-events-none -z-10" />
+                <div className="fixed top-12 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-gradient-to-b from-emerald-500/10 via-[color:var(--accent)]/10 to-transparent blur-3xl pointer-events-none -z-10" />
 
                 <main className="flex-grow flex items-center justify-center p-4 sm:p-8">
                     <div className="w-full max-w-xl mx-auto text-center space-y-8 my-auto fade-in-up">
@@ -203,7 +203,7 @@ export default function RegistrationSuccess() {
 
                         {/* Animated Hero Success Icon */}
                         <div className="relative inline-block mx-auto">
-                            <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-[#FF4D2E]/20 to-emerald-500/10 blur-xl animate-pulse" />
+                            <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-[color:var(--accent)]/20 to-emerald-500/10 blur-xl animate-pulse" />
                             <div
                                 className={`w-24 h-24 rounded-3xl ${
                                     outcome.pending
@@ -287,8 +287,8 @@ export default function RegistrationSuccess() {
                             )}
 
                             <Link
-                                className="w-full sm:w-auto py-3.5 px-8 rounded-full font-bold text-sm shadow-xl shadow-[#FF4D2E]/25 hover:shadow-2xl hover:shadow-[#FF4D2E]/40 active:scale-95 transition-all text-center text-white"
-                                style={{ backgroundColor: '#FF4D2E' }}
+                                className="w-full sm:w-auto py-3.5 px-8 rounded-full font-bold text-sm shadow-xl shadow-[color:var(--accent)]/25 hover:shadow-2xl hover:shadow-[color:var(--accent)]/40 active:scale-95 transition-all text-center text-white"
+                                style={{ backgroundColor: 'var(--accent)' }}
                                 to="/app/my-applications"
                             >
                                 {ar ? 'متابعة في طلباتي' : 'View in My Applications'}

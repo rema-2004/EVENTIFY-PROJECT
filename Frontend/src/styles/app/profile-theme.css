@@ -1,0 +1,86 @@
+/* Brand orange used across the student area (these variables replace the old hardcoded hex values). */
+:root {
+    --accent-rgb: 255 77 46;
+    --accent-light: #ff8566;
+    --accent-mid: #ff6b4a;
+    --accent-deep: #e03e22;
+}
+
+/* Profile page theme: the "Theme" section lets a student pick one of 15 backgrounds
+   (data-bg on <html>, set by AppLayout; nothing is set for the default). Each preset defines
+   the page / card / soft-card / container colours for light and dark mode. */
+:root[data-bg][data-bg] body,
+:root[data-bg][data-bg] .bg-background,
+:root[data-bg][data-bg] .bg-surface { background-color: var(--bgp-page) !important; }
+:root[data-bg][data-bg] .bg-surface-container-lowest { background-color: var(--bgp-card) !important; }
+:root[data-bg][data-bg] .bg-surface-container-low { background-color: var(--bgp-low) !important; }
+:root[data-bg][data-bg] .bg-surface-container,
+:root[data-bg][data-bg] .bg-surface-container-high { background-color: var(--bgp-cont) !important; }
+:root[data-bg] {
+    --color-background: var(--bgp-page); --color-surface: var(--bgp-page); --color-surface-dim: var(--bgp-page);
+    --color-surface-container-lowest: var(--bgp-card); --color-surface-container-low: var(--bgp-low);
+    --color-surface-container: var(--bgp-cont); --color-surface-container-high: var(--bgp-cont);
+    --color-surface-variant: var(--bgp-cont);
+}
+
+:root[data-bg="sky"]        { --bgp-page: #8fb8ee; --bgp-card: #cfe1f9; --bgp-low: #78a5e6; --bgp-cont: #6694dc; }
+:root[data-bg="mint"]       { --bgp-page: #8fd1a9; --bgp-card: #cfecda; --bgp-low: #78c496; --bgp-cont: #66b784; }
+:root[data-bg="lavender"]   { --bgp-page: #c4b0ee; --bgp-card: #e4daf8; --bgp-low: #b39ce6; --bgp-cont: #a287dc; }
+:root.dark[data-bg="sky"]      { --bgp-page: #0c1a33; --bgp-card: #12264a; --bgp-low: #183059; --bgp-cont: #1f3b6b; }
+:root.dark[data-bg="mint"]     { --bgp-page: #0a2113; --bgp-card: #10331d; --bgp-low: #15422a; --bgp-cont: #1b5236; }
+:root.dark[data-bg="lavender"] { --bgp-page: #1a0f33; --bgp-card: #261548; --bgp-low: #311c5a; --bgp-cont: #3d246d; }
+:root[data-bg="rose"]       { --bgp-page: #f0a9bf; --bgp-card: #f8d9e3; --bgp-low: #e692ae; --bgp-cont: #dc7f9d; }
+:root[data-bg="sand"]       { --bgp-page: #f2d56a; --bgp-card: #faeaae; --bgp-low: #e8c650; --bgp-cont: #dfb93c; }
+:root.dark[data-bg="rose"]  { --bgp-page: #330f1e; --bgp-card: #48162b; --bgp-low: #5a1d37; --bgp-cont: #6d2444; }
+:root.dark[data-bg="sand"]  { --bgp-page: #2e2506; --bgp-card: #433609; --bgp-low: #55450c; --bgp-cont: #68550f; }
+
+/* Side panels and top bar follow the chosen background too. */
+:root[data-bg][data-bg] .glass-sidebar { background: var(--bgp-card) !important; }
+:root[data-bg][data-bg] .glass-nav { background: color-mix(in srgb, var(--bgp-card) 88%, transparent) !important; }
+
+:root[data-bg="red"]        { --bgp-page: #e8908a; --bgp-card: #f6cfcb; --bgp-low: #de7a73; --bgp-cont: #d3665e; }
+:root[data-bg="orange"]     { --bgp-page: #f2ae70; --bgp-card: #f9d5b0; --bgp-low: #e99c58; --bgp-cont: #de8c44; }
+:root[data-bg="teal"]       { --bgp-page: #8ed0cb; --bgp-card: #cdeeec; --bgp-low: #79c3bd; --bgp-cont: #66b5af; }
+:root[data-bg="slate"]      { --bgp-page: #aab4c2; --bgp-card: #dde1e8; --bgp-low: #96a2b3; --bgp-cont: #8492a6; }
+:root.dark[data-bg="red"]    { --bgp-page: #330c0c; --bgp-card: #4a1111; --bgp-low: #5c1616; --bgp-cont: #701c1c; }
+:root.dark[data-bg="orange"] { --bgp-page: #331a06; --bgp-card: #4a270a; --bgp-low: #5c320d; --bgp-cont: #703d11; }
+:root.dark[data-bg="teal"]   { --bgp-page: #072426; --bgp-card: #0b3538; --bgp-low: #0f4448; --bgp-cont: #14545a; }
+:root.dark[data-bg="slate"]  { --bgp-page: #14171d; --bgp-card: #1f242d; --bgp-low: #282e39; --bgp-cont: #323a48; }
+:root[data-bg="brown"] { --bgp-page: #cfa98a; --bgp-card: #efdccd; --bgp-low: #c19673; --bgp-cont: #b2845f; }
+:root.dark[data-bg="brown"] { --bgp-page: #2a1a10; --bgp-card: #3d261a; --bgp-low: #4a3224; --bgp-cont: #5a3e2d; }
+:root[data-bg="maroon"] { --bgp-page: #d98f9c; --bgp-card: #f3cfd5; --bgp-low: #cf7a8a; --bgp-cont: #c3667a; }
+:root.dark[data-bg="maroon"] { --bgp-page: #2e0a14; --bgp-card: #441220; --bgp-low: #531a2a; --bgp-cont: #652238; }
+:root[data-bg="lime"] { --bgp-page: #cfe38a; --bgp-card: #eaf4c6; --bgp-low: #c3da72; --bgp-cont: #b6cf5c; }
+:root.dark[data-bg="lime"] { --bgp-page: #1a2108; --bgp-card: #2a3410; --bgp-low: #34411a; --bgp-cont: #415023; }
+:root[data-bg="indigo"] { --bgp-page: #a9aee8; --bgp-card: #dcdef8; --bgp-low: #969cdf; --bgp-cont: #838ad6; }
+:root.dark[data-bg="indigo"] { --bgp-page: #0e1030; --bgp-card: #171c4a; --bgp-low: #202760; --bgp-cont: #2a3278; }
+
+/* Final palette: 15 backgrounds, tuned so no two look alike (light + dark). */
+:root[data-bg="sky"] { --bgp-page: #7ab0ee; --bgp-card: #c3dbf7; --bgp-low: #71a4dd; --bgp-cont: #6997cd; }
+:root.dark[data-bg="sky"] { --bgp-page: #0e1d3c; --bgp-card: #132a56; --bgp-low: #1b3a78; --bgp-cont: #204690; }
+:root[data-bg="mint"] { --bgp-page: #86cc7e; --bgp-card: #c9e8c5; --bgp-low: #7dbe75; --bgp-cont: #73af6c; }
+:root.dark[data-bg="mint"] { --bgp-page: #0c2816; --bgp-card: #113a20; --bgp-low: #17502c; --bgp-cont: #1c6035; }
+:root[data-bg="lavender"] { --bgp-page: #bd95ea; --bgp-card: #e1cff6; --bgp-low: #b08bda; --bgp-cont: #a380c9; }
+:root.dark[data-bg="lavender"] { --bgp-page: #251545; --bgp-card: #351e63; --bgp-low: #4a2a8a; --bgp-cont: #5932a6; }
+:root[data-bg="rose"] { --bgp-page: #f4a3bf; --bgp-card: #fad6e2; --bgp-low: #e398b2; --bgp-cont: #d28ca4; }
+:root.dark[data-bg="rose"] { --bgp-page: #3d152a; --bgp-card: #581e3d; --bgp-low: #7a2a55; --bgp-cont: #923266; }
+:root[data-bg="sand"] { --bgp-page: #eccb4a; --bgp-card: #f6e8ae; --bgp-low: #dbbd45; --bgp-cont: #cbaf40; }
+:root.dark[data-bg="sand"] { --bgp-page: #2f2605; --bgp-card: #443707; --bgp-low: #5e4c0a; --bgp-cont: #715b0c; }
+:root[data-bg="red"] { --bgp-page: #ea7467; --bgp-card: #f6c0bb; --bgp-low: #da6c60; --bgp-cont: #c96459; }
+:root.dark[data-bg="red"] { --bgp-page: #350c0c; --bgp-card: #4c1111; --bgp-low: #6a1818; --bgp-cont: #7f1d1d; }
+:root[data-bg="orange"] { --bgp-page: #ee9a55; --bgp-card: #f7d2b2; --bgp-low: #dd8f4f; --bgp-cont: #cd8449; }
+:root.dark[data-bg="orange"] { --bgp-page: #351b05; --bgp-card: #4c2707; --bgp-low: #6a360a; --bgp-cont: #7f410c; }
+:root[data-bg="teal"] { --bgp-page: #5fc2b8; --bgp-card: #b7e4df; --bgp-low: #58b4ab; --bgp-cont: #52a79e; }
+:root.dark[data-bg="teal"] { --bgp-page: #062829; --bgp-card: #09393b; --bgp-low: #0d4f52; --bgp-cont: #105f62; }
+:root[data-bg="slate"] { --bgp-page: #9aa6b6; --bgp-card: #d2d7de; --bgp-low: #8f9aa9; --bgp-cont: #848f9d; }
+:root.dark[data-bg="slate"] { --bgp-page: #161a20; --bgp-card: #20252e; --bgp-low: #2d3440; --bgp-cont: #363e4d; }
+:root[data-bg="brown"] { --bgp-page: #bf966f; --bgp-card: #e2d0be; --bgp-low: #b28c67; --bgp-cont: #a4815f; }
+:root.dark[data-bg="brown"] { --bgp-page: #251912; --bgp-card: #35241a; --bgp-low: #4a3224; --bgp-cont: #593c2b; }
+:root[data-bg="maroon"] { --bgp-page: #b04e66; --bgp-card: #dbafba; --bgp-low: #a4495f; --bgp-cont: #974358; }
+:root.dark[data-bg="maroon"] { --bgp-page: #1d060d; --bgp-card: #2a0913; --bgp-low: #3a0c1a; --bgp-cont: #460e1f; }
+:root[data-bg="lime"] { --bgp-page: #c4dc5a; --bgp-card: #e4efb5; --bgp-low: #b6cd54; --bgp-cont: #a9bd4d; }
+:root.dark[data-bg="lime"] { --bgp-page: #222d08; --bgp-card: #31410c; --bgp-low: #445a10; --bgp-cont: #526c13; }
+:root[data-bg="indigo"] { --bgp-page: #6168cc; --bgp-card: #b8bbe8; --bgp-low: #5a61be; --bgp-cont: #5359af; }
+:root.dark[data-bg="indigo"] { --bgp-page: #111854; --bgp-card: #182379; --bgp-low: #2230a8; --bgp-cont: #293aca; }
+:root[data-bg="fuchsia"] { --bgp-page: #d878c6; --bgp-card: #edc2e5; --bgp-low: #c970b8; --bgp-cont: #ba67aa; }
+:root.dark[data-bg="fuchsia"] { --bgp-page: #350e35; --bgp-card: #4c144c; --bgp-low: #6a1c6a; --bgp-cont: #7f227f; }

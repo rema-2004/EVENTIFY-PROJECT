@@ -175,9 +175,9 @@ export default function ParticipationType() {
         {
             key: 'create',
             to: '/app/create-team',
-            accent: '#FF4D2E',
-            gradient: 'from-[#FF4D2E]/20 via-[#FF4D2E]/5 to-transparent',
-            badgeBg: 'bg-[#FF4D2E]/10 text-[#FF4D2E] border-[#FF4D2E]/20',
+            accent: 'var(--accent)',
+            gradient: 'from-[color:var(--accent)]/20 via-[color:var(--accent)]/5 to-transparent',
+            badgeBg: 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border-[color:var(--accent)]/20',
             title: { en: 'Create a Team', ar: 'إنشاء فريق' },
             subtitle: { en: 'Team Leader', ar: 'قائد الفريق' },
             desc: {
@@ -186,36 +186,36 @@ export default function ParticipationType() {
             },
             badge: { en: 'Become Team Leader', ar: 'كن قائد الفريق' },
             renderGraphic: () => (
-                <div className="relative w-full h-36 rounded-2xl bg-gradient-to-b from-[#FF4D2E]/10 via-[#FF4D2E]/5 to-surface-container-low/40 border border-[#FF4D2E]/20 p-3 flex flex-col justify-between overflow-hidden group-hover:border-[#FF4D2E]/40 transition-colors">
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 bg-[#FF4D2E]/15 rounded-full blur-2xl pointer-events-none" />
+                <div className="relative w-full h-36 rounded-2xl bg-gradient-to-b from-[color:var(--accent)]/10 via-[color:var(--accent)]/5 to-surface-container-low/40 border border-[color:var(--accent)]/20 p-3 flex flex-col justify-between overflow-hidden group-hover:border-[color:var(--accent)]/40 transition-colors">
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-28 h-28 bg-[color:var(--accent)]/15 rounded-full blur-2xl pointer-events-none" />
                     <div className="flex items-center justify-between text-[11px] font-mono z-10">
-                        <span className="px-2 py-0.5 rounded-full bg-[#FF4D2E]/20 text-[#FF4D2E] font-bold flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#FF4D2E] animate-ping" />
+                        <span className="px-2 py-0.5 rounded-full bg-[color:var(--accent)]/20 text-[color:var(--accent)] font-bold flex items-center gap-1">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--accent)] animate-ping" />
                             {ar ? 'قائد الفريق' : 'Squad Leader'}
                         </span>
                         <span className="text-on-surface-variant text-[10px]">{ar ? 'إدارة التشكيلة' : 'Roster Control'}</span>
                     </div>
                     <div className="relative flex items-center justify-center my-auto z-10">
-                        <div className="w-24 h-16 rounded-2xl border border-[#FF4D2E]/30 bg-surface/50 flex items-center justify-around px-2 relative">
+                        <div className="w-24 h-16 rounded-2xl border border-[color:var(--accent)]/30 bg-surface/50 flex items-center justify-around px-2 relative">
                             <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 text-base">👑</span>
-                            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[#FF4D2E] to-[#FF7A59] text-white flex items-center justify-center font-bold text-xs shadow-md shadow-[#FF4D2E]/30">
+                            <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-[color:var(--accent)] to-[#FF7A59] text-white flex items-center justify-center font-bold text-xs shadow-md shadow-[color:var(--accent)]/30">
                                 L
                             </div>
-                            <span className="text-[#FF4D2E] text-xs font-bold">+</span>
+                            <span className="text-[color:var(--accent)] text-xs font-bold">+</span>
                             <div className="w-6 h-6 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-[10px] text-on-surface">
                                 2
                             </div>
                             <div className="w-6 h-6 rounded-lg bg-surface-container-high border border-outline-variant flex items-center justify-center text-[10px] text-on-surface">
                                 3
                             </div>
-                            <div className="w-6 h-6 rounded-lg border border-dashed border-[#FF4D2E]/50 flex items-center justify-center text-[10px] text-[#FF4D2E]">
+                            <div className="w-6 h-6 rounded-lg border border-dashed border-[color:var(--accent)]/50 flex items-center justify-center text-[10px] text-[color:var(--accent)]">
                                 4
                             </div>
                         </div>
                     </div>
-                    <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-medium pt-1 border-t border-[#FF4D2E]/15 z-10">
+                    <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-medium pt-1 border-t border-[color:var(--accent)]/15 z-10">
                         <span>{ar ? 'جاهز أو استقطاب' : 'Full team or recruit'}</span>
-                        <span className="text-[#FF4D2E] font-bold">{ar ? 'تحكم كامل' : 'Full Ownership'}</span>
+                        <span className="text-[color:var(--accent)] font-bold">{ar ? 'تحكم كامل' : 'Full Ownership'}</span>
                     </div>
                 </div>
             ),
@@ -231,13 +231,13 @@ export default function ParticipationType() {
             {/* Task-flow header with original platform logo */}
             <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
                 <Link className="flex items-center gap-2" to="/app">
-                    <span className="material-symbols-outlined text-3xl" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>hub</span>
-                    <span className="font-headline-md text-headline-md font-black" style={{ color: '#FF4D2E' }}>EVENTIFY</span>
+                    <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
+                    <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
                 <AppLangToggle className="ml-auto mr-3" />
                 <Link
                     className="mr-3 font-label-md text-label-md"
-                    style={{ color: '#FF4D2E' }}
+                    style={{ color: 'var(--accent)' }}
                     to="/app/my-applications"
                 >
                     {ar ? 'طلباتي' : 'My Applications'}
@@ -254,7 +254,7 @@ export default function ParticipationType() {
 
             <div className="min-h-[calc(100vh-64px)] flex flex-col relative overflow-hidden" dir={ar ? 'rtl' : 'ltr'}>
                 {/* Visual Ambient Glows */}
-                <div className="fixed top-12 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-b from-[#FF4D2E]/10 via-[#FF4D2E]/5 to-transparent blur-3xl pointer-events-none -z-10" />
+                <div className="fixed top-12 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-gradient-to-b from-[color:var(--accent)]/10 via-[color:var(--accent)]/5 to-transparent blur-3xl pointer-events-none -z-10" />
 
                 <main className="flex-grow flex items-center justify-center p-4 sm:p-8">
                     <div className="w-full max-w-5xl mx-auto space-y-8 my-auto">
@@ -298,7 +298,7 @@ export default function ParticipationType() {
                                         type="button"
                                         className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                                             participationType === t.val
-                                                ? 'bg-[#FF4D2E] text-white shadow-sm'
+                                                ? 'bg-[color:var(--accent)] text-white shadow-sm'
                                                 : 'text-on-surface-variant hover:text-on-surface hover:bg-surface-container'
                                         }`}
                                         onClick={() => setSimulatedType(t.val)}
@@ -312,8 +312,8 @@ export default function ParticipationType() {
 
                         {/* Step indicator + heading */}
                         <div className="text-center space-y-3">
-                            <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-[#FF4D2E]/10 border border-[#FF4D2E]/20 text-[#FF4D2E] rounded-full">
-                                <span className="w-2 h-2 rounded-full bg-[#FF4D2E] animate-ping" />
+                            <div className="inline-flex items-center gap-2 px-4 py-1.5 bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/20 text-[color:var(--accent)] rounded-full">
+                                <span className="w-2 h-2 rounded-full bg-[color:var(--accent)] animate-ping" />
                                 <span className="text-xs font-bold uppercase tracking-wider">
                                     {ar ? 'الخطوة 1 من 3 · طريقة الانضمام' : 'Step 1 of 3 · Participation Mode'}
                                 </span>
@@ -349,7 +349,7 @@ export default function ParticipationType() {
                                             !allowed
                                                 ? 'opacity-40 grayscale-[60%] cursor-not-allowed bg-surface-container-low/40 border-dashed border-outline-variant select-none'
                                                 : isActive
-                                                ? 'border-[#FF4D2E] bg-surface/95 dark:bg-slate-900/95 -translate-y-2 shadow-2xl shadow-[#FF4D2E]/15 ring-4 ring-[#FF4D2E]/10 cursor-pointer'
+                                                ? 'border-[color:var(--accent)] bg-surface/95 dark:bg-slate-900/95 -translate-y-2 shadow-2xl shadow-[color:var(--accent)]/15 ring-4 ring-[color:var(--accent)]/10 cursor-pointer'
                                                 : 'bg-surface/80 dark:bg-slate-900/80 border-outline-variant/60 hover:border-outline-variant hover:bg-surface hover:-translate-y-1.5 shadow-sm cursor-pointer'
                                         }`}
                                         onClick={() => {
@@ -363,7 +363,7 @@ export default function ParticipationType() {
                                         {/* Active Checkmark Pill */}
                                         {allowed && (
                                             <div className={`absolute top-4 ${ar ? 'left-4' : 'right-4'} z-20 transition-all duration-300 ${isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-75'}`}>
-                                                <div className="w-6 h-6 rounded-full bg-[#FF4D2E] text-white flex items-center justify-center shadow-md">
+                                                <div className="w-6 h-6 rounded-full bg-[color:var(--accent)] text-white flex items-center justify-center shadow-md">
                                                     <span className="material-symbols-outlined text-[16px]">check</span>
                                                 </div>
                                             </div>
@@ -422,8 +422,8 @@ export default function ParticipationType() {
                         <div className="flex flex-col items-center pt-4">
                             <button
                                 type="button"
-                                className="w-full sm:w-72 py-4 px-8 rounded-full font-bold text-base shadow-xl shadow-[#FF4D2E]/25 hover:shadow-2xl hover:shadow-[#FF4D2E]/40 active:scale-95 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none text-white"
-                                style={{ backgroundColor: '#FF4D2E' }}
+                                className="w-full sm:w-72 py-4 px-8 rounded-full font-bold text-base shadow-xl shadow-[color:var(--accent)]/25 hover:shadow-2xl hover:shadow-[color:var(--accent)]/40 active:scale-95 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed disabled:active:scale-100 disabled:shadow-none text-white"
+                                style={{ backgroundColor: 'var(--accent)' }}
                                 disabled={!selected || submitting || !comp.slug}
                                 onClick={async () => {
                                     if (!selectedOpt || !comp.slug) return

@@ -507,6 +507,12 @@ export default function OrgReportCenter() {
     const [sortDir, setSortDir] = useState('desc')
     const [page, setPage] = useState(1)
     const [refreshing, setRefreshing] = useState(false)
+    // البحث والترتيب والفلاتر والصفحات كلها من الخادم؛ هنا الصفحة الحالية وعدّادها فقط
+    const [listMeta, setListMeta] = useState({ total: 0, lastPage: 1 })
+    const [optionsReady, setOptionsReady] = useState(false)
+    const [debouncedSearch, setDebouncedSearch] = useState('')
+    const [reloadTick, setReloadTick] = useState(0)
+    const listRequest = useRef(0)
 
     const [createModal, setCreateModal] = useState({ open: false })
     const [creating, setCreating] = useState(false)
@@ -536,67 +542,78 @@ export default function OrgReportCenter() {
         { icon: 'trending_up', value: kpi.topTypeCount, label: isAr ? 'النوع الأكثر استخداماً' : 'Most Used Type', hint: kpi.topType },
     ]
 
-    const q = search.toLowerCase()
-    const filtered = reports.filter(r => {
-        const rName = r.name.toLowerCase()
-        const rType = getLocalizedType(r.type, isAr).toLowerCase()
-        const rEvent = getLocalizedEvent(r.event, isAr).toLowerCase()
-        if (q && !rName.includes(q) && !rType.includes(q) && !rEvent.includes(q)) return false
-        if (filterType !== 'all' && r.type !== filterType) return false
-        if (filterEvent !== 'all' && normalizeEventName(r.event) !== normalizeEventName(filterEvent)) return false
-        return true
-    }).sort((a, b) => {
-        const dir = sortDir === 'asc' ? 1 : -1
-        // الترتيب على النص المعروض بلغة الواجهة
-        const sortValue = r => {
-            if (sortKey === 'name') return r.name
-            if (sortKey === 'type') return getLocalizedType(r.type, isAr)
-            return r[sortKey]
-        }
-        const valA = sortValue(a)
-        const valB = sortValue(b)
-        if (sortKey === 'date') return (valA < valB ? -1 : valA > valB ? 1 : 0) * dir
-        return String(valA).localeCompare(String(valB), isAr ? 'ar' : 'en') * dir
-    })
+    // الفعالية المختارة (بالاسم) → slug لإرسالها للخادم
+    const filterEventSlug = filterEvent === 'all'
+        ? ''
+        : (options.events.find(e => normalizeEventName(e.title) === normalizeEventName(filterEvent))?.slug || '')
+    const apiSort = sortKey === 'name' ? 'name' : (sortDir === 'asc' ? 'oldest' : 'newest')
+    const listParams = {
+        page,
+        per_page: PAGE_SIZE,
+        sort: apiSort,
+        ...(debouncedSearch.trim() ? { search: debouncedSearch.trim() } : {}),
+        ...(filterType !== 'all' ? { type: TYPE_TO_API[filterType] } : {}),
+        ...(filterEventSlug ? { event: filterEventSlug } : {}),
+    }
+    const paramsRef = useRef(listParams)
+    paramsRef.current = listParams
 
-    const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+    const totalPages = Math.max(1, listMeta.lastPage)
     const currentPage = Math.min(page, totalPages)
-    const pageItems = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    const pageItems = reports
 
+    // الخادم يرتّب بالتاريخ (الأحدث/الأقدم) أو بالاسم (أ-ي)؛ الضغطة الثانية على الاسم ترجع للأحدث
     function handleSort(key) {
-        if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc')
-        else { setSortKey(key); setSortDir('asc') }
+        if (key === 'name') {
+            if (sortKey === 'name') { setSortKey('date'); setSortDir('desc') }
+            else { setSortKey('name'); setSortDir('asc') }
+        } else if (sortKey === 'date') setSortDir(d => d === 'asc' ? 'desc' : 'asc')
+        else { setSortKey('date'); setSortDir('desc') }
         setPage(1)
     }
 
-    // كل صفحات القائمة (الخادم يعطي 50 كحد أقصى للصفحة) مع بطاقات الملخص
-    async function loadReports() {
-        const all = []
-        let pageNo = 1
-        let lastPage = 1
-        let meta = null
-        do {
-            const res = await reportService.listReports({ per_page: 50, page: pageNo })
-            all.push(...(res.data || []).map(reportFromApi))
-            meta = res.meta
-            lastPage = res.meta?.last_page || 1
-            pageNo += 1
-        } while (pageNo <= lastPage)
-        setReports(all)
-        setSummary(meta?.summary || null)
+    // صفحة واحدة من القائمة حسب البحث/الترتيب/الفلاتر الحالية مع بطاقات الملخص
+    async function fetchList(params) {
+        const id = ++listRequest.current
+        const res = await reportService.listReports(params)
+        if (id !== listRequest.current) return // طلب أقدم وصل متأخراً
+        setReports((res.data || []).map(reportFromApi))
+        setListMeta({ total: res.meta?.total ?? 0, lastPage: res.meta?.last_page || 1 })
+        setSummary(res.meta?.summary || null)
     }
+    const loadReports = () => fetchList(paramsRef.current)
 
     useEffect(() => {
         let cancelled = false
-        Promise.all([
-            loadReports(),
-            reportService.options().then(res => { if (!cancelled) setOptions({ events: res.data?.events || [] }) }),
-        ])
+        reportService.options()
+            .then(res => { if (!cancelled) setOptions({ events: res.data?.events || [] }) })
+            .catch(err => { if (!cancelled) toast(err?.message || (isAr ? 'تعذّر تحميل التقارير' : 'Could not load reports')) })
+            .finally(() => { if (!cancelled) setOptionsReady(true) })
+        return () => { cancelled = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    // تأخير بسيط للبحث حتى لا يُرسل طلب مع كل حرف
+    useEffect(() => {
+        const t = setTimeout(() => setDebouncedSearch(search), 300)
+        return () => clearTimeout(t)
+    }, [search])
+
+    // أي تغيير بالبحث/النوع/الفعالية/الترتيب/الصفحة → طلب جديد للخادم
+    useEffect(() => {
+        if (!optionsReady) return
+        let cancelled = false
+        loadReports()
             .catch(err => { if (!cancelled) toast(err?.message || (isAr ? 'تعذّر تحميل التقارير' : 'Could not load reports')) })
             .finally(() => { if (!cancelled) setLoading(false) })
         return () => { cancelled = true }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+    }, [optionsReady, page, apiSort, debouncedSearch, filterType, filterEventSlug, reloadTick])
+
+    // بعد حذف آخر عنصر بصفحة، نرجع لآخر صفحة موجودة
+    useEffect(() => {
+        if (!loading && page > listMeta.lastPage) setPage(listMeta.lastPage)
+    }, [loading, page, listMeta.lastPage])
 
     function handleRefresh() {
         setRefreshing(true)
@@ -664,13 +681,11 @@ export default function OrgReportCenter() {
         reportService.createReport(body)
             .then(res => {
                 const newReport = reportFromApi(res.data)
-                setReports(prev => [newReport, ...prev])
-                setSearch(''); setFilterType('all'); setFilterEvent('all'); setPage(1)
+                setSearch(''); setDebouncedSearch(''); setFilterType('all'); setFilterEvent('all'); setSortKey('date'); setSortDir('desc'); setPage(1)
+                setReloadTick(t => t + 1)
                 setCreateModal({ open: false })
                 toast(isAr ? 'تم إنشاء التقرير بنجاح' : 'Report created successfully')
                 setPreviewModal({ open: true, report: newReport, snapshot: newReport.snapshot })
-                // أرقام البطاقات تتغير بإنشاء تقرير
-                loadReports().catch(() => {})
             })
             .catch(err => toast(err?.message || (isAr ? 'تعذّر إنشاء التقرير' : 'Could not create the report')))
             .finally(() => setCreating(false))
@@ -705,9 +720,8 @@ export default function OrgReportCenter() {
         setDeleteModal({ open: false, id: null, name: '' })
         reportService.deleteReport(id)
             .then(() => {
-                setReports(prev => prev.filter(r => r.id !== id))
                 toast(isAr ? 'تم حذف التقرير' : 'Report deleted')
-                loadReports().catch(() => {})
+                setReloadTick(t => t + 1)
             })
             .catch(err => toast(err?.message || (isAr ? 'تعذّر حذف التقرير' : 'Could not delete the report')))
     }
@@ -858,7 +872,7 @@ export default function OrgReportCenter() {
                                 <h2 className="reports-section-title" style={{ margin: '4px 0' }}>{getLocalizedEvent(requestedEventName, isAr)}</h2>
                                 <p className="reports-stat__hint">
                                     {(() => {
-                                        const n = reports.filter(r => normalizeEventName(r.event) === normalizeEventName(requestedEventName)).length
+                                        const n = listMeta.total
                                         return n === 0
                                             ? (isAr ? 'لا توجد تقارير لهذه الفعالية بعد. أنشئ تقرير الأداء النهائي لها.' : 'No reports for this event yet. Create its final performance report.')
                                             : (isAr ? `${n} تقرير لهذه الفعالية في السجل أدناه.` : `${n} report(s) for this event are listed below.`)
@@ -946,7 +960,7 @@ export default function OrgReportCenter() {
                             </div>
                         )}
 
-                        {!refreshing && !loading && filtered.length === 0 && (
+                        {!refreshing && !loading && reports.length === 0 && (
                             <div className="empty-state">
                                 <span className="empty-state__icon"><span className="material-symbols-outlined" aria-hidden="true">inbox</span></span>
                                 <h3>{isAr ? 'لا توجد تقارير مطابقة' : 'No reports yet'}</h3>
@@ -957,7 +971,7 @@ export default function OrgReportCenter() {
                             </div>
                         )}
 
-                        {!refreshing && !loading && filtered.length > 0 && (
+                        {!refreshing && !loading && reports.length > 0 && (
                             <>
                                 {/* Desktop / tablet: table */}
                                 <div className="reports-panel rounded-2xl reports-desktop-only" style={{ padding: 0, overflow: 'hidden' }}>
@@ -969,9 +983,7 @@ export default function OrgReportCenter() {
                                                     <th onClick={() => handleSort('name')} style={{ cursor: 'pointer' }}>
                                                         {isAr ? 'اسم التقرير' : 'Report'} <SortArrow dir={sortKey === 'name' ? sortDir : undefined} />
                                                     </th>
-                                                    <th onClick={() => handleSort('type')} style={{ cursor: 'pointer' }}>
-                                                        {isAr ? 'النوع' : 'Type'} <SortArrow dir={sortKey === 'type' ? sortDir : undefined} />
-                                                    </th>
+                                                    <th>{isAr ? 'النوع' : 'Type'}</th>
                                                     <th>{isAr ? 'الفعالية' : 'Event'}</th>
                                                     <th>{isAr ? 'الفترة' : 'Period'}</th>
                                                     <th onClick={() => handleSort('date')} style={{ cursor: 'pointer' }}>

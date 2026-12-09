@@ -1,38 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useLanguage } from '../../hooks/useLanguage'
 import { APP_TIME_ZONE } from '../../utils/dateTime'
-import { loadAllOpportunities } from '../../pages/org/org-opportunities-data.js'
+import { adminEventRegistrationsService } from '../../services/admin/adminEventRegistrationsService.js'
+import { apiErrorMessage } from '../../pages/app/studentApi.js'
 
 // Read-only list of the students registered in one event, for admin
 // oversight (complaints, abuse checks, reports). Approve/reject stays
 // with the organization, so this section has no action buttons.
 
-// Sample registrant pool (the frontend runs without a backend) — cycled to match
-// the event's real applicant count from the shared org data layer.
-// Sample registrant pool featuring both individual and team registrations
-const REGISTRANT_POOL = [
-    { type: 'individual', name: 'Ahmad Khalil', email: 'ahmad.k@example.com', membersCount: 1 },
-    { type: 'team', name: 'Code Crafters', email: 'team.crafters@example.com', leader: 'Sara Haddad', membersCount: 4, membersText: 'Sara Haddad (Lead), Zaid N., Lina O., Omar R.' },
-    { type: 'individual', name: 'Khaled Nasser', email: 'khaled.n@example.com', membersCount: 1 },
-    { type: 'team', name: 'Cyber Guardians', email: 'cyber.guardians@example.com', leader: 'Yousef Saleh', membersCount: 3, membersText: 'Yousef Saleh (Lead), Mariam F., Tariq Y.' },
-    { type: 'individual', name: 'Dina Haydar', email: 'dina.h@example.com', membersCount: 1 },
-    { type: 'team', name: 'AI Pioneers', email: 'ai.pioneers@example.com', leader: 'Rania Zein', membersCount: 4, membersText: 'Rania Zein (Lead), Hamza T., Nour K., Fadi S.' },
-    { type: 'individual', name: 'Mariam Al-Fayed', email: 'mariam.f@example.com', membersCount: 1 },
-    { type: 'team', name: 'RoboTech Amman', email: 'robotech@example.com', leader: 'Tariq Younes', membersCount: 5, membersText: 'Tariq Y. (Lead), Anas M., Huda B., Karim S., Reem L.' },
-]
-const STATUS_CYCLE = ['confirmed', 'confirmed', 'pending', 'confirmed', 'rejected']
-const FIRST_REGISTERED_AT = Date.parse('2026-10-02T10:15:00Z')
-const DAY_MS = 86400000
-
-function buildRegistrationsForEvent(eventId) {
-    const opp = eventId ? loadAllOpportunities().find((o) => o.id === eventId) : null
-    const count = opp ? Math.max(0, Number(opp.applicants ?? opp.applicantsCount ?? 0)) : REGISTRANT_POOL.length
-    return Array.from({ length: count }, (_, i) => ({
-        id: i + 1,
-        status: STATUS_CYCLE[i % STATUS_CYCLE.length],
-        registered_at: new Date(FIRST_REGISTERED_AT + i * DAY_MS).toISOString(),
-        user: REGISTRANT_POOL[i % REGISTRANT_POOL.length],
-    }))
+// صف الباك (فردي أو فريق) بالشكل اللي بيعرضه الجدول
+function toRegistration(row) {
+    return {
+        key: `${row.type}-${row.id}`,
+        status: row.status,
+        registered_at: row.registered_at,
+        user: { type: row.type, name: row.name, email: row.email, membersCount: row.members_count },
+        // leader_name و members بيجوا من الباك لصفوف الفرق (لو ما رجّعهم، الصف بيضل بدون تفاصيل)
+        leaderName: row.leader_name || '',
+        members: Array.isArray(row.members) ? row.members : [],
+    }
 }
 
 const STATUS_LABELS = {
@@ -62,19 +48,67 @@ export default function EventRegistrationsSection({ eventId }) {
     const t = (en, arText) => (ar ? arText : en)
     const statusLabel = (status) => STATUS_LABELS[status]?.[ar ? 'ar' : 'en'] ?? status
 
-    // Frontend-only: sized to this event's real applicant count (no backend call).
-    const registrations = useMemo(() => buildRegistrationsForEvent(eventId), [eventId])
-    const total = registrations.length
+    const [registrations, setRegistrations] = useState([])
+    const [summary, setSummary] = useState(null)
+    const [loading, setLoading] = useState(true)
+    const [error, setError] = useState(null)
+    const total = summary?.total ?? registrations.length
     // selectedFilter updates the <select> right away; filter (what the table
     // shows) switches only after the old rows have faded out.
     const [selectedFilter, setSelectedFilter] = useState('all')
     const [filter, setFilter] = useState('all')
     const [fadingOut, setFadingOut] = useState(false)
     const fadeTimer = useRef(null)
-    const loading = false
-    const error = null
+    const [openTeams, setOpenTeams] = useState(() => new Set())
+    const toggleTeam = (key) => setOpenTeams((prev) => {
+        const next = new Set(prev)
+        if (next.has(key)) next.delete(key); else next.add(key)
+        return next
+    })
 
     useEffect(() => () => clearTimeout(fadeTimer.current), [])
+
+    // الباك بيرجّع المسجلين صفحات (15) وبيفلتر بالحالة، فبنجيب صفحة صفحة حسب الفلتر
+    const [page, setPage] = useState(1)
+    const [lastPage, setLastPage] = useState(1)
+    const [loadingMore, setLoadingMore] = useState(false)
+    const requestId = useRef(0)
+
+    const loadRegistrations = useCallback(async (nextPage = 1) => {
+        const myRequest = ++requestId.current
+        try {
+            const res = await adminEventRegistrationsService.list(eventId, { status: filter, page: nextPage })
+            if (myRequest !== requestId.current) return
+            const rows = (res?.data || []).map(toRegistration)
+            setRegistrations((prev) => (nextPage === 1 ? rows : [...prev, ...rows]))
+            setPage(nextPage)
+            setLastPage(res?.meta?.last_page || 1)
+            if (res?.meta?.summary) setSummary(res.meta.summary)
+            setError(null)
+        } catch (e) {
+            if (myRequest !== requestId.current) return
+            // الباك لسا ما بيدعم فلتر "ملغى" (422)، فبنعرضه فاضي بدل خطأ
+            if (filter === 'cancelled' && e?.status === 422) {
+                setRegistrations([])
+                setLastPage(1)
+                setError(null)
+            } else {
+                setError(e?.status === 403 ? 'forbidden' : (apiErrorMessage(e, ar) || 'error'))
+            }
+        } finally {
+            if (myRequest === requestId.current) {
+                setLoading(false)
+                setLoadingMore(false)
+            }
+        }
+    }, [eventId, ar, filter])
+
+    useEffect(() => { loadRegistrations(1) }, [loadRegistrations])
+
+    const loadMore = () => {
+        setLoadingMore(true)
+        loadRegistrations(page + 1)
+    }
 
     const changeFilter = (value) => {
         setSelectedFilter(value)
@@ -90,8 +124,8 @@ export default function EventRegistrationsSection({ eventId }) {
         }, FADE_OUT_MS)
     }
 
-    const countBy = (status) => registrations.filter((r) => r.status === status).length
-    const visible = filter === 'all' ? registrations : registrations.filter((r) => r.status === filter)
+    const countBy = (status) => summary?.[status] ?? registrations.filter((r) => r.status === status).length
+    const visible = registrations
     const thClass = `py-2 pe-4 font-semibold ${ar ? 'text-right' : 'text-left'}`
 
     return (
@@ -139,7 +173,7 @@ export default function EventRegistrationsSection({ eventId }) {
                 </div>
             ) : (
                 <>
-                    <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+                    <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
                         <div className="rounded-xl bg-surface-container-low p-4">
                             <p className="text-label-sm font-semibold text-on-surface-variant">{t('Total', 'المجموع')}</p>
                             <p className="text-title-lg font-semibold">{total}</p>
@@ -155,6 +189,10 @@ export default function EventRegistrationsSection({ eventId }) {
                         <div className="rounded-xl bg-surface-container-low p-4">
                             <p className="text-label-sm font-semibold text-on-surface-variant">{statusLabel('rejected')}</p>
                             <p className="text-title-lg font-semibold text-error">{countBy('rejected')}</p>
+                        </div>
+                        <div className="rounded-xl bg-surface-container-low p-4">
+                            <p className="text-label-sm font-semibold text-on-surface-variant">{statusLabel('cancelled')}</p>
+                            <p className="text-title-lg font-semibold text-on-surface-variant">{countBy('cancelled')}</p>
                         </div>
                     </div>
 
@@ -181,9 +219,11 @@ export default function EventRegistrationsSection({ eventId }) {
                                 <tbody key={filter}>
                                     {visible.map((r, index) => {
                                         const isTeam = r.user?.type === 'team'
+                                        const canExpand = isTeam && r.members.length > 0
+                                        const isOpen = canExpand && openTeams.has(r.key)
                                         return (
+                                            <Fragment key={r.key}>
                                             <tr
-                                                key={r.id}
                                                 className="adm-row-in border-b border-outline-variant/20 hover:bg-surface-container-low/40 transition-colors"
                                                 style={{ animationDelay: `${Math.min(index, 10) * 40}ms` }}
                                             >
@@ -196,10 +236,24 @@ export default function EventRegistrationsSection({ eventId }) {
                                                             <p className="font-semibold">{r.user?.name ?? '—'}</p>
                                                             {isTeam && (
                                                                 <p className="text-xs text-on-surface-variant font-normal">
-                                                                    {ar ? `القائد: ${r.user?.leader} (${r.user?.membersCount} أعضاء)` : `Lead: ${r.user?.leader} (${r.user?.membersCount} members)`}
+                                                                    {r.leaderName && <>{t('Leader', 'القائد')}: <bdi>{r.leaderName}</bdi>{' · '}</>}
+                                                                    {ar ? (r.user?.membersCount === 1 ? 'عضو واحد' : `${r.user?.membersCount} أعضاء`) : `${r.user?.membersCount} ${r.user?.membersCount === 1 ? 'member' : 'members'}`}
                                                                 </p>
                                                             )}
                                                         </div>
+                                                        {canExpand && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => toggleTeam(r.key)}
+                                                                aria-expanded={isOpen}
+                                                                aria-label={t('Show team members', 'عرض أعضاء الفريق')}
+                                                                className="ms-1 rounded-lg p-1 text-on-surface-variant hover:bg-surface-container-low cursor-pointer"
+                                                            >
+                                                                <span className="material-symbols-outlined text-[20px] transition-transform" style={{ transform: isOpen ? 'rotate(180deg)' : 'none' }}>
+                                                                    expand_more
+                                                                </span>
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </td>
                                                 <td className="py-3 pe-4">
@@ -221,10 +275,47 @@ export default function EventRegistrationsSection({ eventId }) {
                                                         : '—'}
                                                 </td>
                                             </tr>
+                                            {isOpen && (
+                                                <tr className="border-b border-outline-variant/20 bg-surface-container-low/40">
+                                                    <td colSpan={5} className="px-4 py-3">
+                                                        <p className="mb-2 text-label-sm font-semibold text-on-surface-variant">
+                                                            {t('Team members', 'أعضاء الفريق')}
+                                                        </p>
+                                                        <ul className="grid gap-2 sm:grid-cols-2">
+                                                            {r.members.map((m, i) => (
+                                                                <li key={m.email || i} className="flex items-center justify-between gap-3 rounded-xl bg-surface-container-lowest px-3 py-2">
+                                                                    <div className="min-w-0">
+                                                                        <p className="truncate font-semibold">{m.name ?? '—'}</p>
+                                                                        <p className="truncate text-xs text-on-surface-variant font-normal">{m.email ?? '—'}</p>
+                                                                    </div>
+                                                                    {m.role && (
+                                                                        <span className="shrink-0 rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-800 dark:bg-purple-900/30 dark:text-purple-300">
+                                                                            {m.role === 'leader' ? t('Leader', 'قائد') : t('Member', 'عضو')}
+                                                                        </span>
+                                                                    )}
+                                                                </li>
+                                                            ))}
+                                                        </ul>
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            </Fragment>
                                         )
                                     })}
                                 </tbody>
                             </table>
+                            {page < lastPage && (
+                                <div className="mt-4 flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={loadMore}
+                                        disabled={loadingMore}
+                                        className="rounded-xl border border-outline-variant px-4 py-2 text-label-md font-semibold hover:bg-surface-container-low cursor-pointer disabled:opacity-60"
+                                    >
+                                        {loadingMore ? t('Loading...', 'جارٍ التحميل...') : t('Load more', 'تحميل المزيد')}
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     )}
                     </div>

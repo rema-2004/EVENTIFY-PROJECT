@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast'
-import { loadAllOpportunities, getDisplayName, getDisplayMeta, formatMetaCategory, updateOpportunityStatus } from '../org/org-opportunities-data.js'
+import { adminEventsService } from '../../services/admin/adminEventsService.js'
+import { apiErrorMessage } from '../app/studentApi.js'
 import '../../styles/admin/admin.css'
 
 const STATUS_TABS = [
@@ -14,42 +15,122 @@ const STATUS_TABS = [
     { status: 'rejected', en: 'Rejected', ar: 'مرفوض' },
 ]
 
-// فرص المنظمين الحقيقية (pending/rejected/live/upcoming/ended) تتجمّع هون بنفس تبويبات الأدمن الثلاثة:
-// معتمدة (live/upcoming/ended) تدخل تحت "Approved" لأنها أصلاً اجتازت موافقة الأدمن.
+// حالات الباك: pending_review → قيد المراجعة، published/completed → مقبول، rejected → مرفوض (المسودات ما بتظهر للأدمن)
 function toAdminStatus(status) {
+    if (status === 'pending_review') return 'pending'
+    if (status === 'published' || status === 'completed') return 'approved'
     if (status === 'rejected') return 'rejected'
-    // 'draft' يُحسب كمعلّق هون كمان، اتساقاً مع isUnpublished بـorg-opportunities.jsx
-    if (status === 'pending' || status === 'draft') return 'pending'
-    return 'approved'
+    return null
 }
 
-// يقرأ نفس بيانات صفحات المنظمة (localStorage) حتى قرار الأدمن ينعكس فوراً عند المنظم، والعكس.
-function buildAdminEvents() {
-    return loadAllOpportunities().map((opp) => ({
-        id: opp.id,
-        title: getDisplayName(opp, false),
-        category: formatMetaCategory(opp.category, false),
-        organizer: opp.organizer || 'Event organizer',
-        organizerAr: opp.organizer || 'جهة منظمة',
-        submitted: opp.createdAt ? `Submitted ${opp.createdAt.slice(0, 10)}` : 'Awaiting review',
-        submittedAr: opp.createdAt ? `تم التقديم بتاريخ ${opp.createdAt.slice(0, 10)}` : 'بانتظار المراجعة',
-        description: opp.descriptionEn || opp.description || getDisplayMeta(opp, false),
-        descriptionAr: opp.descriptionAr || getDisplayMeta(opp, true),
-        status: toAdminStatus(opp.status),
-        rejectionReason: opp.rejectionReasonAr || opp.rejectionReason || '',
-    }))
+function toEvent(row) {
+    const created = row.created_at ? row.created_at.slice(0, 10) : ''
+    const org = row.organization?.name
+    return {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        category: row.type === 'competition' ? 'Competition' : 'Event',
+        organizer: org || 'Event organizer',
+        organizerAr: org || 'جهة منظمة',
+        submitted: created ? `Submitted ${created}` : 'Awaiting review',
+        submittedAr: created ? `تم التقديم بتاريخ ${created}` : 'بانتظار المراجعة',
+        description: row.description || '',
+        descriptionAr: row.description || '',
+        status: toAdminStatus(row.status),
+        rejectionReason: row.admin_notes || '',
+        location: row.location || '',
+        requirements: row.requirements || '',
+        startDate: row.start_date || '',
+        endDate: row.end_date || '',
+        registrationStart: row.registration_start_date || '',
+        registrationDeadline: row.registration_deadline || '',
+        capacity: row.capacity ?? null,
+        coverImage: row.cover_image || '',
+        prize: row.prize || '',
+        minTeamSize: row.min_team_size ?? null,
+        maxTeamSize: row.max_team_size ?? null,
+    }
+}
+
+function formatDate(value) {
+    return value ? String(value).slice(0, 10) : ''
+}
+
+function formatTeamSize(min, max, ar) {
+    if (min == null && max == null) return ''
+    const range = min != null && max != null && min !== max ? `${min}–${max}` : `${min ?? max}`
+    return ar ? `${range} أعضاء` : `${range} members`
 }
 
 export default function AdminEvents() {
     const { language } = useLanguage()
     const ar = language === 'ar'
 
-    const [events, setEvents] = useState(buildAdminEvents)
+    const [events, setEvents] = useState([])
+    const [counts, setCounts] = useState(null)
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState(null)
+    const [busySlug, setBusySlug] = useState(null)
     const [activeFilter, setActiveFilter] = useState('pending')
+    // لو الأدمن اختار تبويب بإيده ما نغيّره تلقائياً
+    const pickedTab = useRef(false)
     const [rejectModalOpen, setRejectModalOpen] = useState(false)
     const [selectedEvent, setSelectedEvent] = useState(null)
     const [rejectionReason, setRejectionReason] = useState('')
     const [viewingDetailsEvent, setViewingDetailsEvent] = useState(null)
+    // الباك بيرجّع الفعاليات صفحات (15)، وبنجيب فقط تبويب واحد وصفحة صفحة
+    const [page, setPage] = useState(1)
+    const [lastPage, setLastPage] = useState(1)
+    const [loadingMore, setLoadingMore] = useState(false)
+    const requestId = useRef(0)
+
+    // تبويب الواجهة → قيمة status عند الباك
+    const apiStatus = (tab) => (tab === 'pending' ? 'pending_review' : tab)
+
+    const loadEvents = useCallback(async (nextPage = 1) => {
+        const myRequest = ++requestId.current
+        try {
+            const res = await adminEventsService.list({ status: apiStatus(activeFilter), page: nextPage })
+            if (myRequest !== requestId.current) return
+            const rows = (res?.data || []).map(toEvent).filter((e) => e.status)
+            setEvents((prev) => (nextPage === 1 ? rows : [...prev, ...rows]))
+            setPage(nextPage)
+            setLastPage(res?.meta?.last_page || 1)
+            const nextCounts = res?.meta?.counts
+            if (nextCounts) setCounts(nextCounts)
+            // أول تحميل: افتح على أول تبويب فيه فعاليات بدل تبويب فاضي
+            if (!pickedTab.current && nextCounts) {
+                pickedTab.current = true
+                const first = ['pending', 'approved', 'rejected'].find((st) => (nextCounts[apiStatus(st)] ?? 0) > 0)
+                if (first && first !== activeFilter) {
+                    setActiveFilter(first)
+                    return
+                }
+            }
+            setLoadError(null)
+        } catch (error) {
+            if (myRequest !== requestId.current) return
+            setLoadError(apiErrorMessage(error, ar))
+        } finally {
+            if (myRequest === requestId.current) {
+                setLoading(false)
+                setLoadingMore(false)
+            }
+        }
+    }, [ar, activeFilter])
+
+    // بيتنفذ أول مرة وعند تغيير التبويب
+    useEffect(() => {
+        setLoading(true)
+        setEvents([])
+        loadEvents(1)
+    }, [loadEvents])
+
+    const loadMore = () => {
+        setLoadingMore(true)
+        loadEvents(page + 1)
+    }
 
     const handleOpenRejectModal = (event) => {
         setSelectedEvent(event)
@@ -64,35 +145,49 @@ export default function AdminEvents() {
     }
 
     const handleConfirmReject = () => {
-        if (!rejectionReason.trim() || !selectedEvent) return
-
-        executeReject(selectedEvent.id, rejectionReason.trim())
+        const reason = rejectionReason.trim()
+        if (!selectedEvent) return
+        if (reason.length < 5) {
+            toast(ar ? 'سبب الرفض يجب أن يكون 5 أحرف على الأقل' : 'The rejection reason must be at least 5 characters', 'error')
+            return
+        }
+        executeReject(selectedEvent, reason)
         handleCloseRejectModal()
     }
 
-    const executeReject = (eventId, reason) => {
-        const eventItem = events.find((e) => e.id === eventId)
-        // لا نترجم السبب تلقائياً: نحفظه بلغة الأدمن الحالية فقط، وإلا يظهر نص إنجليزي غير مترجم
-        // داخل بطاقة "سبب الرفض" العربية عند المنظم (org-create-event.jsx تعتمد على rejectionReasonAr || rejectionReason)
-        updateOpportunityStatus(eventId, ar
-            ? { status: 'rejected', rejectionReasonAr: reason, rejectionReason: '' }
-            : { status: 'rejected', rejectionReason: reason, rejectionReasonAr: '' })
-        setEvents(buildAdminEvents())
-        toast(ar ? `تم رفض فعالية "${eventItem?.title}"` : `Event "${eventItem?.title}" rejected`, 'error')
+    const executeReject = async (eventItem, reason) => {
+        setBusySlug(eventItem.slug)
+        try {
+            await adminEventsService.reject(eventItem.slug, { admin_notes: reason })
+            toast(ar ? `تم رفض فعالية "${eventItem.title}"` : `Event "${eventItem.title}" rejected`, 'error')
+            await loadEvents(1)
+        } catch (error) {
+            toast(apiErrorMessage(error, ar), 'error')
+        } finally {
+            setBusySlug(null)
+        }
     }
 
-    const handleApprove = (eventId) => {
-        const eventItem = events.find((e) => e.id === eventId)
-        // 'live' = الحالة المعتمدة الأساسية؛ upcoming/live/ended تُشتق منها تلقائياً حسب تواريخ الفعالية
-        updateOpportunityStatus(eventId, { status: 'live' })
-        setEvents(buildAdminEvents())
-        toast(ar ? `تمت الموافقة على فعالية "${eventItem?.title}"` : `Event "${eventItem?.title}" approved`, 'success')
+    const handleApprove = async (eventItem) => {
+        setBusySlug(eventItem.slug)
+        try {
+            await adminEventsService.approve(eventItem.slug)
+            toast(ar ? `تمت الموافقة على فعالية "${eventItem.title}"` : `Event "${eventItem.title}" approved`, 'success')
+            await loadEvents(1)
+        } catch (error) {
+            toast(apiErrorMessage(error, ar), 'error')
+        } finally {
+            setBusySlug(null)
+        }
     }
 
     // Tabs, counts and the visible list are all derived from state, so they
     // update by themselves after an approve/reject.
-    const countFor = (status) => events.filter((e) => e.status === status).length
-    const visibleEvents = events.filter((e) => e.status === activeFilter)
+    const countFor = (status) => {
+        if (counts) return counts[status === 'pending' ? 'pending_review' : status] ?? 0
+        return events.filter((e) => e.status === status).length
+    }
+    const visibleEvents = events
 
     return (
         <>
@@ -127,7 +222,7 @@ export default function AdminEvents() {
                                             : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors'
                                     }`}
                                     aria-pressed={active}
-                                    onClick={() => setActiveFilter(tab.status)}
+                                    onClick={() => { pickedTab.current = true; setActiveFilter(tab.status) }}
                                 >
                                     {ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span>
                                 </button>
@@ -190,7 +285,8 @@ export default function AdminEvents() {
                                                 <button
                                                     type="button"
                                                     className="btn-success cursor-pointer"
-                                                    onClick={() => handleApprove(event.id)}
+                                                    disabled={busySlug === event.slug}
+                                                    onClick={() => handleApprove(event)}
                                                 >
                                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }}>check</span>
                                                     <span>{ar ? 'قبول' : 'Approve'}</span>
@@ -198,6 +294,7 @@ export default function AdminEvents() {
                                                 <button
                                                     type="button"
                                                     className="btn-danger-outline cursor-pointer"
+                                                    disabled={busySlug === event.slug}
                                                     onClick={() => handleOpenRejectModal(event)}
                                                 >
                                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
@@ -206,7 +303,7 @@ export default function AdminEvents() {
                                             </>
                                         ) : event.status === 'approved' ? (
                                             <Link
-                                                to={`/admin/events/${event.id}/registrations`}
+                                                to={`/admin/events/${event.slug}/registrations`}
                                                 state={{ title: event.title }}
                                                 className="btn-secondary"
                                             >
@@ -222,7 +319,19 @@ export default function AdminEvents() {
                                 </div>
                             </div>
                         ))}
-                        {visibleEvents.length === 0 && (
+                        {loading && (
+                            <div className="empty-state fade-in"><h3>{ar ? 'جارٍ التحميل...' : 'Loading...'}</h3></div>
+                        )}
+                        {!loading && loadError && (
+                            <div className="empty-state fade-in">
+                                <h3>{ar ? 'تعذّر تحميل الفعاليات' : 'Could not load events'}</h3>
+                                <p>{loadError}</p>
+                                <button type="button" className="btn-secondary cursor-pointer mt-3" onClick={() => { setLoading(true); loadEvents(1) }}>
+                                    {ar ? 'إعادة المحاولة' : 'Retry'}
+                                </button>
+                            </div>
+                        )}
+                        {!loading && !loadError && visibleEvents.length === 0 && (
                             <div className="empty-state fade-in">
                                 <span className="empty-state__icon">
                                     <span className="material-symbols-outlined" aria-hidden="true">
@@ -231,6 +340,13 @@ export default function AdminEvents() {
                                 </span>
                                 <h3>{ar ? 'لا توجد فعاليات في هذه الحالة' : 'No events in this status'}</h3>
                                 <p>{ar ? 'لا توجد أي فعاليات مطابقة لهذا الفلتر حالياً.' : 'No events match this filter right now.'}</p>
+                            </div>
+                        )}
+                        {!loading && !loadError && page < lastPage && (
+                            <div className="flex justify-center pt-2">
+                                <button type="button" className="btn-secondary cursor-pointer" onClick={loadMore} disabled={loadingMore}>
+                                    {loadingMore ? (ar ? 'جارٍ التحميل...' : 'Loading...') : (ar ? 'تحميل المزيد' : 'Load more')}
+                                </button>
                             </div>
                         )}
                     </div>
@@ -313,9 +429,9 @@ export default function AdminEvents() {
                                     <button
                                         type="button"
                                         onClick={handleConfirmReject}
-                                        disabled={!rejectionReason.trim()}
+                                        disabled={rejectionReason.trim().length < 5}
                                         className={`flex items-center gap-2 px-6 py-2.5 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                                            !rejectionReason.trim()
+                                            rejectionReason.trim().length < 5
                                                 ? 'bg-red-200 dark:bg-red-500/30 text-white cursor-not-allowed opacity-60'
                                                 : 'bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-600/25 active:scale-95'
                                         }`}
@@ -381,6 +497,13 @@ export default function AdminEvents() {
                                 </div>
 
                                 <div className="space-y-4 text-sm">
+                                    {viewingDetailsEvent.coverImage && (
+                                        <img
+                                            src={viewingDetailsEvent.coverImage}
+                                            alt={viewingDetailsEvent.title}
+                                            className="w-full h-44 object-cover rounded-2xl"
+                                        />
+                                    )}
                                     <div>
                                         <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
                                             {ar ? 'الوصف' : 'Description'}
@@ -390,7 +513,35 @@ export default function AdminEvents() {
                                         </p>
                                     </div>
 
+                                    {viewingDetailsEvent.requirements && (
+                                        <div>
+                                            <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                                                {ar ? 'الشروط' : 'Requirements'}
+                                            </h4>
+                                            <p className="text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">
+                                                {viewingDetailsEvent.requirements}
+                                            </p>
+                                        </div>
+                                    )}
+
                                     <div className="grid grid-cols-2 gap-3 pt-2">
+                                        {[
+                                            [ar ? 'الموقع' : 'Location', viewingDetailsEvent.location],
+                                            [ar ? 'السعة' : 'Capacity', viewingDetailsEvent.capacity != null ? String(viewingDetailsEvent.capacity) : (ar ? 'غير محدودة' : 'Unlimited')],
+                                            [ar ? 'تاريخ البداية' : 'Start date', formatDate(viewingDetailsEvent.startDate)],
+                                            [ar ? 'تاريخ النهاية' : 'End date', formatDate(viewingDetailsEvent.endDate)],
+                                            [ar ? 'بداية التسجيل' : 'Registration opens', formatDate(viewingDetailsEvent.registrationStart)],
+                                            [ar ? 'آخر موعد للتسجيل' : 'Registration deadline', formatDate(viewingDetailsEvent.registrationDeadline)],
+                                            ...(viewingDetailsEvent.category === 'Competition' ? [
+                                                [ar ? 'الجائزة' : 'Prize', viewingDetailsEvent.prize],
+                                                [ar ? 'حجم الفريق' : 'Team size', formatTeamSize(viewingDetailsEvent.minTeamSize, viewingDetailsEvent.maxTeamSize, ar)],
+                                            ] : []),
+                                        ].filter(([, value]) => value).map(([label, value]) => (
+                                            <div key={label} className="rounded-xl bg-surface-container-low p-3.5">
+                                                <p className="text-xs font-semibold text-on-surface-variant">{label}</p>
+                                                <p className="font-semibold text-sm mt-0.5">{value}</p>
+                                            </div>
+                                        ))}
                                         <div className="rounded-xl bg-surface-container-low p-3.5">
                                             <p className="text-xs font-semibold text-on-surface-variant">{ar ? 'الجهة المنظمة' : 'Organizer'}</p>
                                             <p className="font-semibold text-sm mt-0.5">{ar ? (viewingDetailsEvent.organizerAr || viewingDetailsEvent.organizer) : viewingDetailsEvent.organizer}</p>

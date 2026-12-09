@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 
-const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF4D2E 0%, #0E1116 100%)'
+const RAFEEQ_GRADIENT = 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)'
 
 export default function RafeeqVoice() {
     const { language } = useLanguage()
@@ -91,7 +91,7 @@ export default function RafeeqVoice() {
                         </button>
                         <button
                             className="rounded-full px-4 py-1.5 font-label-sm text-label-sm shadow-sm transition-all"
-                            style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                            style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                             type="button"
                             aria-current="page"
                         >
@@ -107,7 +107,7 @@ export default function RafeeqVoice() {
                 <h1 className="sr-only">{ar ? 'واجهة رفيق الصوتية' : 'Rafeeq voice interface'}</h1>
                 <div className="flex w-full max-w-sm flex-col items-center gap-6">
                     <div className="relative mb-8">
-                        <span className="pointer-events-none absolute -inset-12 rounded-full bg-[#fff0eb] dark:bg-[#FF4D2E]/10" aria-hidden="true" />
+                        <span className="pointer-events-none absolute -inset-12 rounded-full bg-[#fff0eb] dark:bg-[color:var(--accent)]/10" aria-hidden="true" />
                         <button
                             className="relative flex h-44 w-44 items-center justify-center rounded-full text-white shadow-xl transition-transform hover:scale-105 active:scale-95"
                             type="button"
@@ -125,7 +125,7 @@ export default function RafeeqVoice() {
                             </span>
                         </button>
                         {isListening && (
-                            <span className="pointer-events-none absolute inset-0 animate-ping rounded-full" style={{ backgroundColor: 'rgba(255,77,46,0.2)' }} />
+                            <span className="pointer-events-none absolute inset-0 animate-ping rounded-full" style={{ backgroundColor: 'rgb(var(--accent-rgb)/0.2)' }} />
                         )}
                     </div>
 

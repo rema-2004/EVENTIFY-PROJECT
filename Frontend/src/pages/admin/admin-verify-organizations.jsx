@@ -1,202 +1,150 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
+import { adminVerifyOrganizationsService } from '../../services/admin/adminVerifyOrganizationsService.js'
+import { fetchAllPages, apiErrorMessage } from '../app/studentApi.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import '../../styles/admin/admin.css'
 
-const INITIAL_ORGANIZATIONS = [
-    {
-        id: 1,
-        slug: 'uot-amman',
-        name: 'University of Technology',
-        nameAr: 'جامعة التكنولوجيا',
-        type: 'University · Amman · official domain verified · 2 documents attached',
-        typeAr: 'جامعة · عمّان · نطاق رسمي موثّق · وثيقتان مرفقتان',
-        licenseDoc: {
-            title: 'University Accreditation & Ministry Decree',
-            titleAr: 'شهادة الاعتماد والترخيص الجامعي الرسمي',
-            number: 'MOHE-JO-2024-8812',
-            fileName: 'University_Accreditation_License.pdf',
-            size: '2.4 MB',
-            issuedDate: '15/01/2024',
-            issuingAuthority: 'Ministry of Higher Education & Scientific Research',
-            issuingAuthorityAr: 'وزارة التعليم العالي والبحث العلمي',
-            representative: 'Prof. Tariq Al-Husseini (Dean of IT)',
-            representativeAr: 'أ.د. طارق الحسيني (عميد كلية تكنولوجيا المعلومات)',
-            licenseStatus: 'Valid & Verified',
-            licenseStatusAr: 'سارية وموثّقة',
-            hash: 'SHA256: 9e8a4f10c72b839ad8503bce4911d94fa91b',
-        },
-        details: [
-            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
-            { label: 'License', labelAr: 'الترخيص', value: 'readable', valueAr: 'مستند سليم' },
-            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'dean.office@uot.edu', valueAr: 'dean.office@uot.edu' },
-        ],
-        status: 'pending',
-    },
-    {
-        id: 2,
-        slug: 'designhub-amman',
-        name: 'DesignHub Amman',
-        nameAr: 'نادي ديزاين هب عمّان',
-        type: 'Student club · portfolio site verified · official club letter attached',
-        typeAr: 'نادٍ طلابي · موقع أعمال موثّق · كتاب اعتماد رسمي مرفق',
-        licenseDoc: {
-            title: 'Student Activities Registration Certificate',
-            titleAr: 'شهادة تسجيل واعتماد نادي الأنشطة الطلابية',
-            number: 'SAC-JO-2025-1049',
-            fileName: 'DesignHub_Club_Registration.pdf',
-            size: '1.1 MB',
-            issuedDate: '10/09/2025',
-            issuingAuthority: 'Deanship of Student Affairs',
-            issuingAuthorityAr: 'عمادة شؤون الطلبة والأنشطة الشبابية',
-            representative: 'Lina Qasim (Club President)',
-            representativeAr: 'لينا قاسم (رئيسة النادي)',
-            licenseStatus: 'Valid & Verified',
-            licenseStatusAr: 'سارية وموثّقة',
-            hash: 'SHA256: 3c82e6bb1a09d443e911c79802bebf0245a1',
-        },
-        details: [
-            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
-            { label: 'Club letter', labelAr: 'كتاب الاعتماد', value: 'attached', valueAr: 'مرفق ومكتمل' },
-            { label: 'Past events', labelAr: 'الفعاليات السابقة', value: '5', valueAr: '5 فعاليات' },
-        ],
-        status: 'pending',
-    },
-    {
-        id: 3,
-        slug: 'zain-innovation-campus',
-        name: 'Zain Innovation Campus',
-        nameAr: 'منصة زين للإبداع (ZINC)',
-        type: 'Corporate innovation hub · Amman · 3 documents attached',
-        typeAr: 'مركز ابتكار شركات · عمّان · 3 وثائق رسمية مرفقة',
-        licenseDoc: {
-            title: 'Commercial Registration & Business License',
-            titleAr: 'السجل التجاري ورخصة ممارسة النشاط',
-            number: 'CR-JO-2022-77491',
-            fileName: 'ZINC_Commercial_Registration_2026.pdf',
-            size: '3.8 MB',
-            issuedDate: '01/02/2022',
-            issuingAuthority: 'Ministry of Industry, Trade and Supply',
-            issuingAuthorityAr: 'وزارة الصناعة والتجارة والتموين',
-            representative: 'Zain Jordan Enterprise Relations',
-            representativeAr: 'إدارة علاقات الشركات - زين الأردن',
-            licenseStatus: 'Active & Verified',
-            licenseStatusAr: 'نشطة وموثّقة',
-            hash: 'SHA256: fa489112bc5089204cdb7631980ee91ad432',
-        },
-        details: [
-            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
-            { label: 'Commercial registration', labelAr: 'السجل التجاري', value: 'attached', valueAr: 'مرفق ومطابق' },
-            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'events@zain.jo', valueAr: 'events@zain.jo' },
-        ],
-        status: 'pending',
-    },
-    {
-        id: 4,
-        slug: 'cloud-native-academy',
-        name: 'Cloud Native Academy',
-        nameAr: 'أكاديمية كلاود نيتف',
-        type: 'Tech training institute · Amman · e-learning platform verified · 1 document attached',
-        typeAr: 'معهد تدريب تقني · عمّان · منصة تدريب موثّقة · وثيقة مرفقة',
-        licenseDoc: {
-            title: 'Vocational Training & Technical Institute License',
-            titleAr: 'رخصة المعهد التقني والتدريب المهني المعتمد',
-            number: 'VTC-JO-2023-3391',
-            fileName: 'CloudNative_Training_License.pdf',
-            size: '1.9 MB',
-            issuedDate: '18/06/2023',
-            issuingAuthority: 'Vocational Training Corporation',
-            issuingAuthorityAr: 'مؤسسة التدريب المهني والاعتماد التقني',
-            representative: 'Eng. Omar Mansour (Director)',
-            representativeAr: 'م. عمر منصور (مدير الأكاديمية)',
-            licenseStatus: 'Valid & Verified',
-            licenseStatusAr: 'سارية وموثّقة',
-            hash: 'SHA256: 77a0bc45291da930bc28114f0e9d671239aa',
-        },
-        details: [
-            { label: 'Domain email', labelAr: 'البريد الرسمي', value: 'valid', valueAr: 'موثّق وصالح' },
-            { label: 'Ministry letter', labelAr: 'كتاب الوزارة', value: 'attached', valueAr: 'مرفق ومطابق' },
-            { label: 'Contact', labelAr: 'جهة الاتصال', value: 'info@cloudnative.jo', valueAr: 'info@cloudnative.jo' },
-        ],
-        status: 'pending',
-    },
-]
+const STATUS_ORDER = { pending: 0, approved: 1, rejected: 2 }
+
+const formatDate = (iso, ar) => (iso ? new Date(iso).toLocaleDateString(ar ? 'ar-JO' : 'en-GB') : '—')
+const formatSize = (bytes) => {
+    if (!bytes) return ''
+    return bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
+
+// One row of GET /admin/organizations -> what this page shows.
+function toOrg(row) {
+    const docs = Array.isArray(row.documents) ? row.documents : []
+    const first = docs[0] || null
+    return {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        email: row.email,
+        // The API has a single "approved" status; the page calls it "accepted".
+        status: row.status === 'approved' ? 'accepted' : row.status,
+        rejectionReason: row.admin_notes || '',
+        city: row.city,
+        country: row.country,
+        orgType: row.type,
+        docsCount: row.documents_count ?? docs.length,
+        hasLicense: !!row.has_license_document,
+        // بيانات الرخصة المكتوبة: لسا ما بيرجعها الباك، فالكروت بتظهر لما توصل
+        licenseNumber: row.license_number || '',
+        licenseIssuer: row.license_issuer || '',
+        licenseIssuedAt: row.license_issued_at || '',
+        representative: [row.representative_name, row.representative_title].filter(Boolean).join(' - '),
+        phone: row.representative_phone,
+        submittedAt: row.verification_submitted_at,
+        file: first,
+    }
+}
 
 export default function AdminVerifyOrganizations() {
     const { language } = useLanguage()
     const ar = language === 'ar'
 
-    const [organizations, setOrganizations] = useState(INITIAL_ORGANIZATIONS)
+    const [organizations, setOrganizations] = useState([])
+    const [summary, setSummary] = useState({ pending: 0, approved: 0, rejected: 0 })
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState(null)
+    const [busyId, setBusyId] = useState(null)
     const [viewingOrg, setViewingOrg] = useState(null)
     const [downloadingLicense, setDownloadingLicense] = useState(false)
     const [rejectingOrg, setRejectingOrg] = useState(null)
     const [rejectReason, setRejectReason] = useState('')
+
+    // All organizations that finished registration, pending first.
+    const loadOrganizations = useCallback(async () => {
+        try {
+            const { items, meta } = await fetchAllPages(adminVerifyOrganizationsService.list, { status: 'all' })
+            setOrganizations(items.map(toOrg).sort((x, y) => STATUS_ORDER[x.status === 'accepted' ? 'approved' : x.status] - STATUS_ORDER[y.status === 'accepted' ? 'approved' : y.status]))
+            if (meta?.summary) setSummary(meta.summary)
+            setLoadError(null)
+        } catch (error) {
+            setLoadError(apiErrorMessage(error, ar))
+        } finally {
+            setLoading(false)
+        }
+    }, [ar])
+
+    useEffect(() => { loadOrganizations() }, [loadOrganizations])
+
+    const retryLoad = () => {
+        setLoading(true)
+        loadOrganizations()
+    }
 
     const openRejectDialog = (org) => {
         setRejectReason('')
         setRejectingOrg(org)
     }
 
-    const confirmReject = () => {
-        const orgId = rejectingOrg.id
+    const confirmReject = async () => {
+        const org = rejectingOrg
         const reason = rejectReason.trim()
         if (reason.length < 5) {
             toast(ar ? 'سبب الرفض يجب أن يكون 5 أحرف على الأقل' : 'The rejection reason must be at least 5 characters', 'error')
             return
         }
-        setOrganizations((prev) =>
-            prev.map((org) => {
-                if (org.id === orgId) {
-                    return { ...org, status: 'rejected', rejectionReason: reason }
-                }
-                return org
-            }),
-        )
-        toast(ar ? `تم رفض طلب "${rejectingOrg.name}"، وأُرسل السبب لها عبر الإيميل` : `Application for "${rejectingOrg.name}" rejected, reason emailed to them`, 'error')
-        if (viewingOrg?.id === orgId) setViewingOrg(null)
-        setRejectingOrg(null)
+        setBusyId(org.id)
+        try {
+            await adminVerifyOrganizationsService.reject(org.id, { admin_notes: reason })
+            toast(ar ? `تم رفض طلب "${org.name}"، وأُرسل السبب لها عبر الإيميل` : `Application for "${org.name}" rejected, reason emailed to them`, 'error')
+            if (viewingOrg?.id === org.id) setViewingOrg(null)
+            setRejectingOrg(null)
+            await loadOrganizations()
+        } catch (error) {
+            toast(apiErrorMessage(error, ar), 'error')
+        } finally {
+            setBusyId(null)
+        }
     }
 
-    const handleAccept = (orgId) => {
-        setOrganizations((prev) =>
-            prev.map((org) => {
-                if (org.id === orgId) {
-                    return { ...org, status: 'accepted' }
-                }
-                return org
-            }),
-        )
+    const handleAccept = async (orgId) => {
         const org = organizations.find((o) => o.id === orgId)
-        toast(ar ? `تم قبول وتوثيق "${org?.name}" بنجاح` : `Application for "${org?.name}" verified successfully`, 'success')
-        if (viewingOrg?.id === orgId) setViewingOrg(null)
+        setBusyId(orgId)
+        try {
+            await adminVerifyOrganizationsService.approve(orgId)
+            toast(ar ? `تم قبول وتوثيق "${org?.name}" بنجاح` : `Application for "${org?.name}" verified successfully`, 'success')
+            if (viewingOrg?.id === orgId) setViewingOrg(null)
+            await loadOrganizations()
+        } catch (error) {
+            toast(apiErrorMessage(error, ar), 'error')
+        } finally {
+            setBusyId(null)
+        }
     }
 
-    const handleDownloadLicense = (org) => {
+    const handleDownloadLicense = async (org) => {
         setDownloadingLicense(true)
         toast(ar ? `جاري تحميل رخصة ${org.name}...` : `Fetching license for ${org.name}...`, 'info')
-
-        // Frontend-only: build the license copy locally instead of fetching it.
-        const content = `EVENTIFY OFFICIAL VERIFICATION CERTIFICATE\n=============================================\nOrganization: ${org.name}\nDocument Title: ${org.licenseDoc?.title}\nLicense/Registration No: ${org.licenseDoc?.number}\nIssuing Authority: ${org.licenseDoc?.issuingAuthority}\nAuthorized Representative: ${org.licenseDoc?.representative}\nStatus: VERIFIED & AUTHENTICATED\nIssued: ${org.licenseDoc?.issuedDate}\nVerification Hash: ${org.licenseDoc?.hash || 'SHA256: 8F4B99A1'}`
-        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
-        const url = window.URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url
-        a.download = org.licenseDoc?.fileName?.replace('.pdf', '.txt') || `license-${org.slug || org.id}.txt`
-        document.body.appendChild(a)
-        a.click()
-        a.remove()
-        window.URL.revokeObjectURL(url)
-        toast(ar ? 'تم تحميل نسخة الوثيقة الرسمية' : 'Official license copy downloaded', 'success')
-        setDownloadingLicense(false)
+        try {
+            const blob = await adminVerifyOrganizationsService.downloadLicense(org.id)
+            const url = window.URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = `license-${org.slug || org.id}.pdf`
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            window.URL.revokeObjectURL(url)
+            toast(ar ? 'تم تحميل نسخة الوثيقة الرسمية' : 'Official license copy downloaded', 'success')
+        } catch (error) {
+            toast(apiErrorMessage(error, ar), 'error')
+        } finally {
+            setDownloadingLicense(false)
+        }
     }
 
-    const pendingCount = organizations.filter((o) => o.status === 'pending').length
-    const acceptedCount = organizations.filter((o) => o.status === 'accepted').length
-    const rejectedCount = organizations.filter((o) => o.status === 'rejected').length
+    const pendingCount = summary.pending
+    const acceptedCount = summary.approved
+    const rejectedCount = summary.rejected
 
     return (
         <>
@@ -220,15 +168,15 @@ export default function AdminVerifyOrganizations() {
                         <div className="stat-card">
                             <p className="stat-card__value"><AnimatedCounter value={pendingCount} /></p>
                             <p className="stat-card__label">{ar ? 'بانتظار المراجعة' : 'Pending review'}</p>
-                            <p className="stat-card__hint">{ar ? 'في هذه الصفحة' : 'On this page'}</p>
+                            <p className="stat-card__hint">{ar ? 'الإجمالي حالياً' : 'Right now'}</p>
                         </div>
                         <div className="stat-card">
-                            <p className="stat-card__value"><AnimatedCounter value={312 + acceptedCount} /></p>
+                            <p className="stat-card__value"><AnimatedCounter value={acceptedCount} /></p>
                             <p className="stat-card__label">{ar ? 'منظمات تم توثيقها' : 'Verified organizations'}</p>
                             <p className="stat-card__hint">{ar ? 'الإجمالي' : 'All time'}</p>
                         </div>
                         <div className="stat-card">
-                            <p className="stat-card__value"><AnimatedCounter value={4 + rejectedCount} /></p>
+                            <p className="stat-card__value"><AnimatedCounter value={rejectedCount} /></p>
                             <p className="stat-card__label">{ar ? 'طلبات مرفوضة' : 'Rejected requests'}</p>
                             <p className="stat-card__hint">{ar ? 'الإجمالي' : 'All time'}</p>
                         </div>
@@ -236,7 +184,19 @@ export default function AdminVerifyOrganizations() {
 
                     {/* Organizations List */}
                     <section className="space-y-4">
-                        {organizations.map((org, idx) => (
+                        {loading && (
+                            <p className="py-10 text-center text-on-surface-variant">{ar ? 'جاري التحميل...' : 'Loading...'}</p>
+                        )}
+                        {!loading && loadError && (
+                            <div className="section-card text-center space-y-3">
+                                <p className="text-on-surface-variant">{loadError}</p>
+                                <button type="button" className="btn-success cursor-pointer text-xs py-2 px-4" onClick={retryLoad}>{ar ? 'إعادة المحاولة' : 'Retry'}</button>
+                            </div>
+                        )}
+                        {!loading && !loadError && organizations.length === 0 && (
+                            <p className="py-10 text-center text-on-surface-variant">{ar ? 'لا توجد طلبات توثيق حالياً' : 'No verification requests yet'}</p>
+                        )}
+                        {!loading && !loadError && organizations.map((org, idx) => (
                             <article 
                                 key={org.id} 
                                 className="section-card row-animated transition-all duration-200 hover:shadow-md"
@@ -245,7 +205,7 @@ export default function AdminVerifyOrganizations() {
                                 <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-start">
                                     <div className="flex-1">
                                         <div className="mb-2 flex flex-wrap items-center gap-2">
-                                            <h3 className="text-title-lg font-semibold">{ar ? (org.nameAr || org.name) : org.name}</h3>
+                                            <h3 className="text-title-lg font-semibold">{org.name}</h3>
                                             {org.status === 'pending' && <span className="badge badge--pending">{ar ? 'قيد المراجعة' : 'Pending'}</span>}
                                             {org.status === 'accepted' && (
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30shadow-sm">
@@ -260,13 +220,19 @@ export default function AdminVerifyOrganizations() {
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-on-surface-variant text-sm">{ar ? (org.typeAr || org.type) : org.type}</p>
+                                        <p className="text-on-surface-variant text-sm">{[org.orgType, [org.city, org.country].filter(Boolean).join(', '), org.docsCount ? (ar ? (org.docsCount === 1 ? 'وثيقة مرفقة' : `${org.docsCount} وثائق مرفقة`) : `${org.docsCount} document${org.docsCount === 1 ? '' : 's'} attached`) : null].filter(Boolean).join(' · ')}</p>
+                                        {org.status === 'rejected' && org.rejectionReason && (
+                                            <p className="mt-1 text-xs text-red-600 dark:text-red-300">{ar ? 'سبب الرفض: ' : 'Rejection reason: '}{org.rejectionReason}</p>
+                                        )}
                                         
-                                        <div className="mt-4 grid grid-cols-1 gap-3 text-label-md md:grid-cols-3">
-                                            {org.details.map((detail, dIdx) => (
-                                                <span key={dIdx} className="rounded-lg bg-surface-container-low p-3 flex items-center justify-between text-xs">
-                                                    <span className="text-on-surface-variant font-medium">{ar ? (detail.labelAr || detail.label) : detail.label}</span>
-                                                    <span className="font-semibold text-primary">{ar ? (detail.valueAr || detail.value) : detail.value}</span>
+                                        <div className="mt-4 grid grid-cols-1 gap-3 text-label-md md:grid-cols-2">
+                                            {[
+                                                { label: 'Email', labelAr: 'البريد الإلكتروني', value: org.email, valueAr: org.email },
+                                                { label: 'License', labelAr: 'الترخيص', value: org.hasLicense ? 'attached' : 'missing', valueAr: org.hasLicense ? 'مرفق' : 'غير مرفق' },
+                                            ].map((detail, dIdx) => (
+                                                <span key={dIdx} className="rounded-lg bg-surface-container-low p-3 flex items-center justify-between gap-2 text-xs">
+                                                    <span className="text-on-surface-variant font-medium">{ar ? detail.labelAr : detail.label}</span>
+                                                    <span className="font-semibold text-primary truncate" dir="ltr">{ar ? detail.valueAr : detail.value}</span>
                                                 </span>
                                             ))}
                                         </div>
@@ -297,6 +263,7 @@ export default function AdminVerifyOrganizations() {
                                                     type="button"
                                                     className="btn-success hover:brightness-105 transition-all cursor-pointer text-xs py-2 px-4 shadow-sm"
                                                     onClick={() => handleAccept(org.id)}
+                                                    disabled={busyId === org.id}
                                                 >
                                                     {ar ? 'قبول' : 'Accept'}
                                                 </button>
@@ -367,45 +334,67 @@ export default function AdminVerifyOrganizations() {
                                         {ar ? 'شهادة اعتماد وتوثيق منصة EVENTIFY' : 'EVENTIFY OFFICIAL VERIFICATION CERTIFICATE'}
                                     </span>
                                     <h4 className="text-base md:text-lg font-bold text-gray-900 dark:text-white mt-1">
-                                        {ar ? viewingOrg.licenseDoc?.titleAr : viewingOrg.licenseDoc?.title}
+                                        {viewingOrg.file?.name || (ar ? 'وثيقة الترخيص' : 'License document')}
                                     </h4>
                                 </div>
                                 <div className="text-right flex-shrink-0">
-                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30">
-                                        <span className="material-symbols-outlined text-[14px]">check</span>
-                                        {viewingOrg.licenseDoc?.licenseStatus || 'Verified'}
+                                    <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border ${
+                                        viewingOrg.status === 'accepted'
+                                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
+                                            : viewingOrg.status === 'rejected'
+                                                ? 'bg-red-100 text-red-800 border-red-300 dark:bg-red-500/15 dark:text-red-300 dark:border-red-500/30'
+                                                : 'bg-amber-100 text-amber-800 border-amber-300 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                                    }`}>
+                                        <span className="material-symbols-outlined text-[14px]">{viewingOrg.status === 'accepted' ? 'check' : viewingOrg.status === 'rejected' ? 'close' : 'schedule'}</span>
+                                        {viewingOrg.status === 'accepted' ? (ar ? 'موثّقة' : 'Verified') : viewingOrg.status === 'rejected' ? (ar ? 'مرفوضة' : 'Rejected') : (ar ? 'قيد المراجعة' : 'Pending review')}
                                     </span>
                                 </div>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                {[
+                                    [ar ? 'رقم السجل / الترخيص' : 'License / Registration No.', viewingOrg.licenseNumber, true],
+                                    [ar ? 'الجهة المصدرة' : 'Issuing Authority', viewingOrg.licenseIssuer, false],
+                                    [ar ? 'تاريخ إصدار الرخصة' : 'License issue date', viewingOrg.licenseIssuedAt ? formatDate(viewingOrg.licenseIssuedAt, ar) : '', false],
+                                ].filter(([, value]) => value).map(([label, value, mono]) => (
+                                    <div key={label} className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
+                                        <p className="text-gray-500 dark:text-gray-400 font-medium">{label}</p>
+                                        <p className={`${mono ? 'font-mono font-bold text-sm' : 'font-semibold'} text-gray-900 dark:text-white mt-0.5`} dir={mono ? 'ltr' : undefined}>{value}</p>
+                                    </div>
+                                ))}
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
-                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'رقم السجل / الترخيص' : 'License / Registration No.'}</p>
-                                    <p className="font-mono font-bold text-sm text-gray-900 dark:text-white mt-0.5">{viewingOrg.licenseDoc?.number}</p>
+                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'البريد الإلكتروني' : 'Email'}</p>
+                                    <p className="font-mono font-bold text-sm text-gray-900 dark:text-white mt-0.5" dir="ltr">{viewingOrg.email}</p>
                                 </div>
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
-                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'الجهة المصدرة' : 'Issuing Authority'}</p>
+                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'الجهة والموقع' : 'Organization & location'}</p>
                                     <p className="font-semibold text-gray-900 dark:text-white mt-0.5">
-                                        {ar ? viewingOrg.licenseDoc?.issuingAuthorityAr : viewingOrg.licenseDoc?.issuingAuthority}
+                                        {[viewingOrg.orgType, [viewingOrg.city, viewingOrg.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || '—'}
                                     </p>
                                 </div>
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
                                     <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'الممثل المفوّض' : 'Authorized Representative'}</p>
                                     <p className="font-semibold text-gray-900 dark:text-white mt-0.5">
-                                        {ar ? viewingOrg.licenseDoc?.representativeAr : viewingOrg.licenseDoc?.representative}
+                                        {viewingOrg.representative || '—'}{viewingOrg.phone ? ` · ${viewingOrg.phone}` : ''}
                                     </p>
                                 </div>
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
                                     <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'تاريخ التوثيق وتنسيق الملف' : 'Issue Date & Format'}</p>
                                     <p className="font-semibold text-gray-900 dark:text-white mt-0.5">
-                                        {viewingOrg.licenseDoc?.issuedDate} • {viewingOrg.licenseDoc?.fileName} ({viewingOrg.licenseDoc?.size})
+                                        {formatDate(viewingOrg.submittedAt, ar)}{viewingOrg.file ? ` • ${viewingOrg.file.name} (${formatSize(viewingOrg.file.size)})` : ''}
                                     </p>
                                 </div>
                             </div>
 
                             <div className="mt-4 pt-3 border-t border-gray-200/60 dark:border-white/10 flex flex-wrap items-center justify-between text-[11px] text-gray-500 dark:text-gray-400 font-mono">
-                                <span>{viewingOrg.licenseDoc?.hash}</span>
-                                <span className="text-emerald-700 dark:text-emerald-400 font-semibold">{ar ? 'مطابق لبيانات التسجيل القانونية' : 'Verified by Platform Administrator'}</span>
+                                <span>{viewingOrg.slug}</span>
+                                <span className={`font-semibold ${viewingOrg.status === 'accepted' ? 'text-emerald-700 dark:text-emerald-400' : viewingOrg.status === 'rejected' ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
+                                    {viewingOrg.status === 'accepted'
+                                        ? (ar ? 'موثّقة من الإدارة' : 'Verified by Platform Administrator')
+                                        : viewingOrg.status === 'rejected'
+                                            ? (ar ? 'تم رفضها من الإدارة' : 'Rejected by Platform Administrator')
+                                            : (ar ? 'بانتظار قرار الإدارة' : 'Awaiting administrator decision')}
+                                </span>
                             </div>
                         </div>
 
@@ -414,7 +403,7 @@ export default function AdminVerifyOrganizations() {
                             <button
                                 type="button"
                                 onClick={() => handleDownloadLicense(viewingOrg)}
-                                disabled={downloadingLicense}
+                                disabled={downloadingLicense || !viewingOrg.hasLicense}
                                 className="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 dark:text-white dark:bg-[#23262c] dark:hover:bg-[#2b2f36] transition-all cursor-pointer active:scale-95"
                             >
                                 <span className="material-symbols-outlined text-[18px]">download</span>
@@ -434,6 +423,7 @@ export default function AdminVerifyOrganizations() {
                                         <button
                                             type="button"
                                             onClick={() => handleAccept(viewingOrg.id)}
+                                            disabled={busyId === viewingOrg.id}
                                             className="px-5 py-2.5 rounded-2xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md shadow-emerald-600/20 transition-all cursor-pointer active:scale-95"
                                         >
                                             {ar ? 'قبول وتوثيق المنظمة' : 'Accept & Verify'}
@@ -496,6 +486,7 @@ export default function AdminVerifyOrganizations() {
                             <button
                                 type="button"
                                 onClick={confirmReject}
+                                disabled={busyId === rejectingOrg.id}
                                 className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
                             >
                                 {ar ? 'تأكيد الرفض' : 'Confirm Rejection'}

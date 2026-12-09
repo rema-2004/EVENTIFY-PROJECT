@@ -21,12 +21,28 @@ function applyThemeToDocument(theme) {
     if (isDark) root.setAttribute('data-theme', 'dark')
     else root.removeAttribute('data-theme')
 
-    document.body.style.setProperty('background-color', isDark ? '#0b0c0e' : '#fafaf8', 'important')
+    document.body.style.setProperty('background-color', `var(--bgp-page, ${isDark ? '#0b0c0e' : '#fafaf8'})`, 'important')
     document.body.style.setProperty('color', isDark ? '#fafaf8' : '#0b0c0e', 'important')
+}
+
+// Profile page background preset ('default' keeps the original neutral surfaces).
+export const BACKGROUNDS = ['default', 'sky', 'mint', 'lavender', 'rose', 'sand', 'red', 'orange', 'teal', 'slate', 'brown', 'maroon', 'lime', 'indigo', 'fuchsia']
+const BG_KEY = 'eventify-bg'
+
+function readInitialBg() {
+    if (typeof window === 'undefined') return 'default'
+    const saved = window.localStorage.getItem(BG_KEY)
+    return BACKGROUNDS.includes(saved) ? saved : 'default'
 }
 
 export function ThemeProvider({ children }) {
     const [theme, setThemeState] = useState(readInitialTheme)
+    const [bg, setBgState] = useState(readInitialBg)
+    const setBg = useCallback((next) => {
+        if (!BACKGROUNDS.includes(next)) return
+        setBgState(next)
+        window.localStorage.setItem(BG_KEY, next)
+    }, [])
 
     useEffect(() => {
         applyThemeToDocument(theme)
@@ -50,7 +66,7 @@ export function ThemeProvider({ children }) {
     }, [toggleTheme])
 
     return (
-        <ThemeContext.Provider value={{ theme, isDark: theme === 'dark', toggleTheme, setTheme }}>
+        <ThemeContext.Provider value={{ theme, isDark: theme === 'dark', toggleTheme, setTheme, bg, setBg }}>
             {children}
         </ThemeContext.Provider>
     )

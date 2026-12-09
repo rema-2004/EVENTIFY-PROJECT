@@ -14,7 +14,7 @@ const CATEGORY_TAGS = {
 }
 const PARTICIPATION_TAGS = {
     solo: { label: { en: 'Solo Only', ar: 'فردي فقط' }, cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold' },
-    team: { label: { en: 'Team Only', ar: 'جماعي فقط' }, cls: 'bg-[#FF4D2E]/10 text-[#FF4D2E] font-bold' },
+    team: { label: { en: 'Team Only', ar: 'جماعي فقط' }, cls: 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] font-bold' },
     both: { label: { en: 'Solo & Team', ar: 'متاح للإثنين معاً' }, cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-bold' },
 }
 
@@ -35,7 +35,7 @@ function savedToItem(saved) {
         icon: meta.icon,
         iconColor: meta.iconColor,
         bgClass: meta.bgClass,
-        catColor: '#FF4D2E',
+        catColor: 'var(--accent)',
         cat: { en: cardEn.type, ar: cardAr.type },
         title: { en: ev.title || '', ar: ev.title || '' },
         sub: { en: cardEn.sub, ar: cardAr.sub },
@@ -138,7 +138,7 @@ export default function Saved() {
                         </div>
                         <button
                             className="rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-85 shrink-0"
-                            style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
+                            style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
                         >
                             {ar ? 'إدارة العناصر المحفوظة' : 'Manage saved items'}
                         </button>
@@ -167,7 +167,7 @@ export default function Saved() {
                             </p>
                             <Link
                                 className="mt-2 inline-flex items-center justify-center rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-85"
-                                style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
+                                style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
                                 to="/app/explore"
                             >
                                 {ar ? 'تصفح الفرص' : 'Browse opportunities'}
@@ -221,7 +221,7 @@ export default function Saved() {
                                             <button
                                                 type="button"
                                                 className="inline-flex items-center justify-center rounded-full px-4 py-2 font-label-md text-label-md hover:shadow-lg transition-all text-white cursor-pointer"
-                                                style={{ backgroundColor: '#FF4D2E' }}
+                                                style={{ backgroundColor: 'var(--accent)' }}
                                                 onClick={() => openItem(item)}
                                             >
                                                 {ar ? 'اذهب للفرصة' : 'Go to opportunity'}

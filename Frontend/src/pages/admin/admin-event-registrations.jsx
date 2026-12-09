@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import EventRegistrationsSection from '../../components/admin/EventRegistrationsSection'
 import { useLanguage } from '../../hooks/useLanguage'
+import { adminEventRegistrationsService } from '../../services/admin/adminEventRegistrationsService.js'
 import '../../styles/admin/admin.css'
 
 // Registrations only exist once an event is approved and published, so this
@@ -13,7 +15,17 @@ export default function AdminEventRegistrations() {
     const { state } = useLocation()
     const { language } = useLanguage()
     const ar = language === 'ar'
-    const eventTitle = state?.title ?? (ar ? 'الفعالية' : 'Event')
+    // الاسم بيوصل من زر "عرض المسجّلين"؛ لو فتحنا الرابط مباشرة نجيبه من الباك
+    const [fetchedTitle, setFetchedTitle] = useState(null)
+    useEffect(() => {
+        if (state?.title) return undefined
+        let cancelled = false
+        adminEventRegistrationsService.show(eventId)
+            .then((res) => { if (!cancelled) setFetchedTitle(res?.data?.title || null) })
+            .catch(() => {})
+        return () => { cancelled = true }
+    }, [eventId, state?.title])
+    const eventTitle = state?.title ?? fetchedTitle ?? (ar ? 'الفعالية' : 'Event')
 
     return (
         <>

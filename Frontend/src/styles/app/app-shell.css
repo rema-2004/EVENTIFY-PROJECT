@@ -133,7 +133,7 @@ a:focus-visible {
 .ev-textarea:focus {
   outline: none;
   border-color: var(--primary) !important;
-  box-shadow: 0 0 0 3px rgba(255, 77, 46, 0.14) !important;
+  box-shadow: 0 0 0 3px rgb(var(--accent-rgb)/0.14) !important;
 }
 
 /* Nav states handled by nav.css or Tailwind */
@@ -384,7 +384,7 @@ html.dark .loading-skeleton::after {
 }
 
 .social-links a:hover {
-  background: linear-gradient(135deg, #FF4D2E, #0E1116);
+  background: linear-gradient(135deg, var(--accent), #0E1116);
   transform: translateY(-3px);
   border-color: transparent;
 }

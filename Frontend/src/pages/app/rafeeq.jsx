@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 
-const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF4D2E 0%, #0E1116 100%)'
+const RAFEEQ_GRADIENT = 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)'
 
 const MESSAGES = [
     {
@@ -77,7 +77,7 @@ export default function Rafeeq() {
                         <button
                             type="button"
                             className="px-4 py-1.5 rounded-full font-label-sm text-label-sm transition-all"
-                            style={{ backgroundColor: '#fff', color: '#FF4D2E', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}
+                            style={{ backgroundColor: '#fff', color: 'var(--accent)', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}
                             aria-current="page"
                         >
                             {ar ? 'نص' : 'Text'}
@@ -108,7 +108,7 @@ export default function Rafeeq() {
                 {MESSAGES.map((msg, i) => (
                     <div key={i} className={`row-animated flex gap-3 max-w-[80%] ${msg.role === 'user' ? 'self-end flex-row-reverse' : ''}`} style={{ '--stagger-idx': i }}>
                         {msg.role === 'ai' && (
-                            <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 shadow-[0_0_12px_rgba(255,77,46,0.3)] animate-pulse" style={{ background: RAFEEQ_GRADIENT }}>
+                            <div className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 shadow-[0_0_12px_rgb(var(--accent-rgb)/0.3)] animate-pulse" style={{ background: RAFEEQ_GRADIENT }}>
                                 <span className="material-symbols-outlined text-white" style={{ fontSize: 18 }}>smart_toy</span>
                             </div>
                         )}
@@ -126,7 +126,7 @@ export default function Rafeeq() {
                                             <Link
                                                 key={action.icon}
                                                 to={action.to}
-                                                className="row-animated px-4 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-label-sm text-label-sm hover:border-[#FF4D2E]/50 hover:-translate-y-0.5 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
+                                                className="row-animated px-4 py-2 bg-surface-container-lowest border border-outline-variant rounded-lg font-label-sm text-label-sm hover:border-[color:var(--accent)]/50 hover:-translate-y-0.5 active:scale-95 transition-all flex items-center gap-1 shadow-sm"
                                                 style={{ '--stagger-idx': actionIdx + 2 }}
                                             >
                                                 <span className={`material-symbols-outlined ${action.iconColor}`} style={{ fontSize: 16 }}>{action.icon}</span>
@@ -139,7 +139,7 @@ export default function Rafeeq() {
                         ) : (
                             <div
                                 className={`rounded-2xl px-5 py-3.5 font-body-md text-body-md shadow-md ${ar ? 'rounded-tl-sm' : 'rounded-tr-sm'}`}
-                                style={{ backgroundColor: '#FF4D2E', color: '#ffffff' }}
+                                style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
                             >
                                 {ar ? msg.text.ar : msg.text.en}
                             </div>

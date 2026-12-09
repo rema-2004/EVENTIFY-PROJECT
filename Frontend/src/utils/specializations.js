@@ -10,6 +10,10 @@ export const SPECIALIZATION_CATEGORIES = [
             { id: 'full_stack', en: 'Full Stack Developer', ar: 'مطور Full Stack' },
             { id: 'front_end', en: 'Front-End Developer', ar: 'مطور Front-End' },
             { id: 'back_end', en: 'Back-End Developer', ar: 'مطور Back-End' },
+            { id: 'cs', en: 'Computer Science', ar: 'علوم الحاسوب' },
+            { id: 'comp_eng', en: 'Computer Engineering', ar: 'هندسة الحاسوب' },
+            { id: 'info_tech', en: 'Information Technology', ar: 'تكنولوجيا المعلومات' },
+            { id: 'info_systems', en: 'Information Systems', ar: 'نظم المعلومات' },
             { id: 'sw_eng', en: 'Software Engineering', ar: 'هندسة البرمجيات' },
             { id: 'mobile_dev', en: 'Mobile App Developer (iOS/Android)', ar: 'مطور تطبيقات موبايل (iOS/Android)' },
             { id: 'game_developer', en: 'Game Developer', ar: 'مطور ألعاب' },
@@ -160,3 +164,25 @@ export const SPECIALIZATION_CATEGORIES = [
 export const ALL_SPECIALIZATIONS = SPECIALIZATION_CATEGORIES.flatMap((category) =>
     category.specializations.map((spec) => ({ ...spec, categoryId: category.id }))
 )
+
+/** Lowercase + unify Arabic letter variants and drop the "ال" prefix / "علم↔علوم", so "علم حاسوب" finds "علوم الحاسوب". */
+export const normalizeForSearch = (text) => String(text || '')
+    .toLowerCase()
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[ً-ْ]/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => (w.startsWith('ال') && w.length > 3 ? w.slice(2) : w).replace(/^علم$/, 'علوم'))
+    .join(' ')
+
+/** Every typed word must start a word of the specialization name (Arabic or English). */
+export const searchSpecializations = (query, limit = 12) => {
+    const words = normalizeForSearch(query).split(' ').filter(Boolean)
+    if (!words.length) return []
+    return ALL_SPECIALIZATIONS.filter((spec) => {
+        const hay = `${normalizeForSearch(spec.ar)} ${normalizeForSearch(spec.en)}`.split(/[\s/()&,-]+/)
+        return words.every((w) => hay.some((h) => h.startsWith(w)))
+    }).slice(0, limit)
+}

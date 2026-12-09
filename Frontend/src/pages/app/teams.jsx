@@ -102,8 +102,8 @@ export default function Teams() {
             return (
                 <button
                     type="button"
-                    className={`${className} border border-[#FF4D2E] disabled:opacity-50 disabled:pointer-events-none`}
-                    style={{ color: '#FF4D2E', backgroundColor: 'transparent' }}
+                    className={`${className} border border-[color:var(--accent)] disabled:opacity-50 disabled:pointer-events-none`}
+                    style={{ color: 'var(--accent)', backgroundColor: 'transparent' }}
                     disabled={cancellingId === team.id}
                     onClick={() => cancelRequest(team)}
                 >
@@ -116,7 +116,7 @@ export default function Teams() {
             <button
                 type="button"
                 className={`${className} disabled:opacity-50 disabled:pointer-events-none`}
-                style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                 disabled={full || blocked || joiningId === team.id}
                 onClick={() => requestToJoin(team)}
             >
@@ -172,11 +172,11 @@ export default function Teams() {
             {/* Task-flow header */}
             <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
                 <Link className="flex items-center gap-2" to="/app">
-                    <span className="material-symbols-outlined text-3xl" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>hub</span>
-                    <span className="font-headline-md text-headline-md font-black" style={{ color: '#FF4D2E' }}>EVENTIFY</span>
+                    <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
+                    <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
                 <AppLangToggle className="ml-auto mr-3" />
-                <Link className="mr-3 font-label-md text-label-md" style={{ color: '#FF4D2E' }} to="/app/my-applications">
+                <Link className="mr-3 font-label-md text-label-md" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                     {ar ? 'طلباتي' : 'My Applications'}
                 </Link>
                 <Link
@@ -208,7 +208,7 @@ export default function Teams() {
                         </div>
                         <Link
                             className="inline-flex items-center gap-2 px-8 py-3 rounded-full font-label-md text-label-md shadow-lg hover:opacity-90 active:scale-95 transition-all shrink-0"
-                            style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                            style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                             to="/app/create-team"
                             state={{ competition: comp }}
                         >
@@ -264,13 +264,13 @@ export default function Teams() {
                                                 <div>
                                                     <h3 className="text-title-lg font-title-lg mb-1">{team.name}</h3>
                                                     <p className="text-on-surface-variant flex items-center gap-1 text-label-md font-label-md">
-                                                        <span className="material-symbols-outlined text-lg" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>stars</span>
+                                                        <span className="material-symbols-outlined text-lg" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>stars</span>
                                                         {ar ? `القائد: ${team.leader.ar}` : `Leader: ${team.leader.en}`}
                                                     </p>
                                                 </div>
                                                 {team.status && (
                                                     <span className="bg-success-container px-4 py-1.5 rounded-full border border-primary text-on-success-container text-label-sm font-label-sm uppercase tracking-wider flex items-center gap-1">
-                                                        <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: '#FF4D2E' }} />
+                                                        <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--accent)' }} />
                                                         {ar ? team.status.ar : team.status.en}
                                                     </span>
                                                 )}
@@ -421,7 +421,7 @@ export default function Teams() {
                                             {count}/{max} {ar ? 'أعضاء' : 'Members'}
                                         </span>
                                         {t.is_recruiting && !isFull && (
-                                            <span className="px-3 py-1 rounded-full text-label-sm font-label-sm" style={{ backgroundColor: '#FF4D2E1A', color: '#FF4D2E' }}>
+                                            <span className="px-3 py-1 rounded-full text-label-sm font-label-sm" style={{ backgroundColor: '#FF4D2E1A', color: 'var(--accent)' }}>
                                                 {ar ? `${max - count} أماكن متاحة` : `${max - count} spots open`}
                                             </span>
                                         )}
@@ -452,7 +452,7 @@ export default function Teams() {
                                                     <span className="text-body-md truncate">{m.name}</span>
                                                 </span>
                                                 {m.role === 'leader' && (
-                                                    <span className="text-label-sm font-label-sm flex items-center gap-1" style={{ color: '#FF4D2E' }}>
+                                                    <span className="text-label-sm font-label-sm flex items-center gap-1" style={{ color: 'var(--accent)' }}>
                                                         <span className="material-symbols-outlined text-base" style={{ fontVariationSettings: '"FILL" 1' }}>stars</span>
                                                         {ar ? 'القائد' : 'Leader'}
                                                     </span>

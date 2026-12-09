@@ -285,12 +285,12 @@ export default function TeamDashboard() {
                 <AppPageHead title={ar ? 'غير مصرح بالدخول | EVENTIFY' : 'Access Forbidden | EVENTIFY'} />
                 <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center justify-between px-6" dir={ar ? 'rtl' : 'ltr'}>
                     <Link className="flex items-center gap-2" to="/app">
-                        <span className="material-symbols-outlined text-3xl" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>hub</span>
-                        <span className="font-headline-md text-headline-md font-black" style={{ color: '#FF4D2E' }}>EVENTIFY</span>
+                        <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
+                        <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                     </Link>
                     <div className="flex items-center gap-3">
                         <AppLangToggle />
-                        <Link className="font-label-md text-label-md hover:underline" style={{ color: '#FF4D2E' }} to="/app/my-applications">
+                        <Link className="font-label-md text-label-md hover:underline" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                             {ar ? 'طلباتي' : 'My Applications'}
                         </Link>
                     </div>
@@ -326,7 +326,7 @@ export default function TeamDashboard() {
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
                         <Link
                             to="/app/my-applications"
-                            className="w-full sm:w-auto px-6 py-3 rounded-full bg-[#FF4D2E] text-white font-bold text-xs hover:bg-[#e03d20] transition-all shadow-md active:scale-95 flex items-center justify-center gap-2"
+                            className="w-full sm:w-auto px-6 py-3 rounded-full bg-[color:var(--accent)] text-white font-bold text-xs hover:bg-[#e03d20] transition-all shadow-md active:scale-95 flex items-center justify-center gap-2"
                         >
                             <span className="material-symbols-outlined text-base" style={{ transform: ar ? 'scaleX(-1)' : 'none' }}>arrow_back</span>
                             <span>{ar ? 'العودة لصفحة طلباتي' : 'Return to My Applications'}</span>
@@ -352,12 +352,12 @@ export default function TeamDashboard() {
             {/* Task-flow header */}
             <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center justify-between px-6" dir={ar ? 'rtl' : 'ltr'}>
                 <Link className="flex items-center gap-2" to="/app">
-                    <span className="material-symbols-outlined text-3xl" style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 1' }}>hub</span>
-                    <span className="font-headline-md text-headline-md font-black" style={{ color: '#FF4D2E' }}>EVENTIFY</span>
+                    <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
+                    <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
                 <div className="flex items-center gap-3">
                     <AppLangToggle />
-                    <Link className="font-label-md text-label-md hover:underline transition-colors" style={{ color: '#FF4D2E' }} to="/app/my-applications">
+                    <Link className="font-label-md text-label-md hover:underline transition-colors" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                         {ar ? 'طلباتي' : 'My Applications'}
                     </Link>
                     <Link className="p-2 hover:bg-surface-container-low rounded-full transition-colors flex items-center justify-center" to="/app/my-applications" aria-label="Close">
@@ -383,8 +383,8 @@ export default function TeamDashboard() {
                             {ar ? currentComp.teamName.ar : currentComp.teamName.en}
                         </h1>
                         <div className="flex items-center gap-2 mt-2 flex-wrap">
-                            <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: '#FF4D2E' }} />
-                            <span className="font-label-md text-label-md" style={{ color: '#FF4D2E' }}>
+                            <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: 'var(--accent)' }} />
+                            <span className="font-label-md text-label-md" style={{ color: 'var(--accent)' }}>
                                 {team?.is_recruiting ? (ar ? 'يُجنّد' : 'Recruiting') : (ar ? 'لا يستقبل أعضاء' : 'Not recruiting')}
                             </span>
                             <span className="text-outline mx-2">•</span>
@@ -448,7 +448,7 @@ export default function TeamDashboard() {
                                     className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md transition-all ${
                                         isTeamFull
                                             ? 'bg-surface-container-highest text-on-surface-variant cursor-not-allowed border border-outline-variant opacity-80'
-                                            : 'shadow-md active:scale-95 text-white bg-[#FF4D2E]'
+                                            : 'shadow-md active:scale-95 text-white bg-[color:var(--accent)]'
                                     }`}
                                     onClick={() => {
                                         if (isTeamFull) {
@@ -558,7 +558,7 @@ export default function TeamDashboard() {
                                 <div className="space-y-4">
                                     {shownRequests.map((req) => (
                                         <div key={req.id} className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 shadow-sm relative overflow-hidden">
-                                            <div className={`absolute top-0 ${ar ? 'right-0' : 'left-0'} w-1 h-full`} style={{ backgroundColor: '#FF4D2E' }} />
+                                            <div className={`absolute top-0 ${ar ? 'right-0' : 'left-0'} w-1 h-full`} style={{ backgroundColor: 'var(--accent)' }} />
                                             <div className="flex flex-col md:flex-row gap-6">
                                                 {/* Avatar */}
                                                 <div className="flex-shrink-0 flex flex-col items-center">
@@ -582,7 +582,7 @@ export default function TeamDashboard() {
                                                             <div className="flex items-center gap-2 mb-1">
                                                                 <h4 className="font-title-lg text-title-lg text-on-surface">{req.user?.name}</h4>
                                                                 {competitionTitle && (
-                                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded-full">
+                                                                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[color:var(--accent)] bg-[color:var(--accent)]/10 px-2 py-0.5 rounded-full">
                                                                         <span className="material-symbols-outlined text-[13px]">emoji_events</span>
                                                                         <span>{ar ? `مسابقة: ${currentComp.competitionName.ar}` : `Competition: ${currentComp.competitionName.en}`}</span>
                                                                     </span>
@@ -611,7 +611,7 @@ export default function TeamDashboard() {
                                                         {userRole === 'leader' ? (
                                                             <>
                                                                 <button
-                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[#FF4D2E] disabled:opacity-50"
+                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[color:var(--accent)] disabled:opacity-50"
                                                                     disabled={busy}
                                                                     onClick={() => respondToRequest(req, 'approve')}
                                                                 >
@@ -638,7 +638,7 @@ export default function TeamDashboard() {
                                     ))}
                                     {answeredRequests.map(([id, result]) => (
                                         <div key={id} className="bg-surface-container-lowest border border-outline-variant rounded-xl p-6 text-center fade-in">
-                                            <p className="font-label-md text-label-md" style={{ color: result === 'accepted' ? '#FF4D2E' : 'var(--color-on-surface-variant)' }}>
+                                            <p className="font-label-md text-label-md" style={{ color: result === 'accepted' ? 'var(--accent)' : 'var(--color-on-surface-variant)' }}>
                                                 {result === 'accepted'
                                                     ? (ar ? '✓ تم قبول الطلب' : '✓ Request accepted')
                                                     : (ar ? 'تم رفض الطلب' : 'Request rejected')}
@@ -654,9 +654,9 @@ export default function TeamDashboard() {
                             <section className="animate-fade-in">
                                 <div className="flex items-center justify-between mb-4">
                                     <h3 className="font-headline-md text-headline-md text-on-surface flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-[#FF4D2E] text-2xl">outgoing_mail</span>
+                                        <span className="material-symbols-outlined text-[color:var(--accent)] text-2xl">outgoing_mail</span>
                                         <span>{ar ? 'دعوات مرسلة بالانتظار' : 'Pending Outgoing Invitations'}</span>
-                                        <span className="bg-[#FF4D2E]/10 text-[#FF4D2E] text-xs font-bold px-2 py-0.5 rounded-full">
+                                        <span className="bg-[color:var(--accent)]/10 text-[color:var(--accent)] text-xs font-bold px-2 py-0.5 rounded-full">
                                             {pendingInvites.length}
                                         </span>
                                     </h3>
@@ -665,10 +665,10 @@ export default function TeamDashboard() {
                                     {pendingInvites.map((inv, idx) => (
                                         <div
                                             key={inv.id || `${inv.name}-${inv.role || ''}-${idx}`}
-                                            className="flex items-center justify-between p-4 bg-surface-container-lowest border border-dashed border-[#FF4D2E]/40 rounded-2xl shadow-sm"
+                                            className="flex items-center justify-between p-4 bg-surface-container-lowest border border-dashed border-[color:var(--accent)]/40 rounded-2xl shadow-sm"
                                         >
                                             <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-[#FF4D2E]/10 text-[#FF4D2E] flex items-center justify-center font-bold text-sm shrink-0">
+                                                <div className="w-10 h-10 rounded-full bg-[color:var(--accent)]/10 text-[color:var(--accent)] flex items-center justify-center font-bold text-sm shrink-0">
                                                     {inv.avatar ? (
                                                         <img src={inv.avatar} alt={inv.name} className="w-full h-full object-cover rounded-full" />
                                                     ) : (
