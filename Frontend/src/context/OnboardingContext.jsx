@@ -58,6 +58,8 @@ function toApiProfile(data) {
     const headline = data.headline ?? data.education
     if (headline !== undefined) payload.headline = String(headline || '').trim().slice(0, 150) || null
     if (data.location !== undefined) payload.location = String(data.location || '').trim().slice(0, 150) || null
+    if (data.major !== undefined) payload.major = data.major || null
+    if (data.city !== undefined) payload.city = data.city || null
     if (data.about !== undefined) payload.about = String(data.about || '').trim().slice(0, 600) || null
     if (Array.isArray(data.skills)) payload.skills = uniqueStrings(data.skills, 30, 100)
     if (Array.isArray(data.interests)) payload.interests = uniqueStrings(data.interests, 20, 60)
@@ -119,6 +121,8 @@ export function OnboardingProvider({ children }) {
         education: account?.headline || '',
         headline: account?.headline || '',
         location: account?.location || '',
+        major: account?.major || '',
+        city: account?.city || '',
         about: account?.about || '',
         skills: Array.isArray(account?.skills) ? account.skills : [],
         interests: Array.isArray(account?.interests) ? account.interests : [],

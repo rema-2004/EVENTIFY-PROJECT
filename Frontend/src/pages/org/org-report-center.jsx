@@ -8,6 +8,7 @@ import { toast } from '../../utils/toast.js'
 import { downloadReport } from '../../utils/reportDownload.js'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import { eventService } from '../../services/organization/eventService.js'
+import { reportService } from '../../services/organization/reportService.js'
 import { useMotion } from '../../hooks/useMotion'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import '../../styles/org/sidebar.css'
@@ -39,23 +40,6 @@ function normalizeEventName(name) {
     return String(name || '').trim().toLowerCase()
 }
 
-const SEED_REPORTS = [
-    { id: 'ORPT-001', name: { en: 'Global AI Challenge — Performance', ar: 'تحدي الذكاء الاصطناعي — تقرير الأداء' }, type: 'Event Performance', event: 'Global AI Innovation Challenge', period: 'Sep 2026', date: '2026-09-04', format: 'PDF' },
-    { id: 'ORPT-002', name: { en: 'Monthly Registration Summary', ar: 'ملخص التسجيلات الشهري' }, type: 'Registration Report', event: 'All Events', period: 'Sep 2026', date: '2026-09-04', format: 'Excel' },
-    { id: 'ORPT-003', name: { en: 'Applicant Demographics — Q3', ar: 'تحليل توزيع المتقدمين — الربع الثالث' }, type: 'Participant Report', event: 'All Events', period: '3 Months', date: '2026-09-03', format: 'PDF' },
-    { id: 'ORPT-004', name: { en: 'Frontend Wizards — Engagement', ar: 'معالجو الواجهة — تفاعل وزيارات' }, type: 'Engagement Report', event: 'Frontend Wizards', period: 'Aug 2026', date: '2026-09-02', format: 'Excel' },
-    { id: 'ORPT-005', name: { en: 'Overall Organization Report — August', ar: 'تقرير المنظمة الإجمالي — أغسطس' }, type: 'Overall Organization Report', event: 'All Events', period: 'Aug 2026', date: '2026-09-01', format: 'PDF' },
-    { id: 'ORPT-006', name: { en: 'Startup Challenge — Performance', ar: 'تحدي الشركات الناشئة — أداء المتقدمين' }, type: 'Event Performance', event: 'Startup Challenge', period: 'Sep 2026', date: '2026-08-30', format: 'PDF' },
-    { id: 'ORPT-007', name: { en: 'DevOps Masterclass — Registrations', ar: 'معسكر DevOps — تقرير التسجيل' }, type: 'Registration Report', event: 'DevOps Masterclass', period: 'Sep 2026', date: '2026-08-29', format: 'Excel' },
-    { id: 'ORPT-008', name: { en: 'Cloud Native Bootcamp — Performance', ar: 'معسكر الحوسبة السحابية — الأداء' }, type: 'Event Performance', event: 'Cloud Native Bootcamp', period: 'Aug 2026', date: '2026-08-27', format: 'PDF' },
-    { id: 'ORPT-009', name: { en: 'Participant Skills Report', ar: 'تحليل المهارات التقنية للمشاركين' }, type: 'Participant Report', event: 'All Events', period: 'This Year', date: '2026-08-24', format: 'Excel' },
-    { id: 'ORPT-010', name: { en: 'Global AI Challenge — Engagement', ar: 'تحدي الذكاء الاصطناعي — مؤشرات التفاعل' }, type: 'Engagement Report', event: 'Global AI Innovation Challenge', period: 'Sep 2026', date: '2026-08-22', format: 'Excel' },
-    { id: 'ORPT-011', name: { en: 'Weekly Registration Pulse', ar: 'النبض الأسبوعي لتسجيل الفرق' }, type: 'Registration Report', event: 'All Events', period: 'This Week', date: '2026-08-20', format: 'Excel' },
-    { id: 'ORPT-012', name: { en: 'Frontend Wizards — Performance', ar: 'معالجو الواجهة — تقرير التحكيم والنتائج' }, type: 'Event Performance', event: 'Frontend Wizards', period: 'Aug 2026', date: '2026-08-18', format: 'PDF' },
-    { id: 'ORPT-013', name: { en: 'Overall Organization Report — July', ar: 'تقرير المنظمة الإجمالي — يوليو' }, type: 'Overall Organization Report', event: 'All Events', period: 'Jul 2026', date: '2026-08-01', format: 'PDF' },
-    { id: 'ORPT-014', name: { en: 'Startup Challenge — Engagement', ar: 'تحدي الشركات — الزيارات والمشاركات' }, type: 'Engagement Report', event: 'Startup Challenge', period: 'Aug 2026', date: '2026-07-28', format: 'Excel' },
-    { id: 'ORPT-015', name: { en: 'Applicant Location Breakdown', ar: 'التوزيع الجغرافي للطلبة المسجلين' }, type: 'Participant Report', event: 'All Events', period: 'This Year', date: '2026-07-20', format: 'Excel' },
-]
 
 // المصدر الوحيد لأنواع التقارير: أسماؤها وأوصافها تُستخدم في الإنشاء السريع والفلتر ونافذة الإنشاء والجدول
 const REPORT_TYPES = [
@@ -66,29 +50,47 @@ const REPORT_TYPES = [
     { type: 'Overall Organization Report', icon: 'apartment', title: { en: 'Organization Report', ar: 'تقرير المنظمة الشامل' }, desc: { en: 'A full summary across all your events.', ar: 'ملخص شامل لجميع فعاليات المنظمة.' } },
 ]
 
-const DETAILED_EVENTS = [
-    { name: 'Global AI Innovation Challenge', nameAr: 'تحدي الابتكار بالذكاء الاصطناعي', views: 6420, applicants: 98, approved: 82, pending: 16 },
-    { name: 'Frontend Wizards', nameAr: 'معالجو الواجهة الأمامية', views: 5890, applicants: 150, approved: 140, pending: 0 },
-    { name: 'Startup Challenge', nameAr: 'تحدي الشركات الناشئة', views: 3100, applicants: 84, approved: 61, pending: 23 },
-    { name: 'DevOps Masterclass', nameAr: 'معسكر الـ DevOps الاحترافي', views: 2450, applicants: 72, approved: 55, pending: 17 },
-    { name: 'Cloud Native Bootcamp', nameAr: 'معسكر الحوسبة السحابية', views: 1980, applicants: 42, approved: 38, pending: 0 },
-]
+// أنواع الواجهة ↔ أنواع الخادم (Report::TYPES / PERIOD_TYPES / FORMATS)
+const TYPE_TO_API = {
+    'Event Performance': 'event_performance',
+    'Registration Report': 'registrations',
+    'Participant Report': 'participants',
+    'Engagement Report': 'engagement',
+    'Overall Organization Report': 'comprehensive',
+}
+const invert = obj => Object.fromEntries(Object.entries(obj).map(([k, v]) => [v, k]))
+const TYPE_FROM_API = invert(TYPE_TO_API)
+const PERIOD_TO_API = { 'This Week': 'this_week', 'This Month': 'this_month', 'Last 3 Months': 'last_3_months', 'This Year': 'this_year', Custom: 'custom' }
+const PERIOD_FROM_API = invert(PERIOD_TO_API)
+const FORMAT_FROM_API = { pdf: 'PDF', excel: 'Excel' }
 
-const DOMAINS = [
-    { label: 'Technology', labelAr: 'تكنولوجيا المعلومات والبرمجة', count: 152 },
-    { label: 'Engineering', labelAr: 'الهندسة والتقنية', count: 98 },
-    { label: 'Data Science', labelAr: 'علوم البيانات والذكاء الاصطناعي', count: 88 },
-    { label: 'Business', labelAr: 'إدارة الأعمال والريادة', count: 61 },
-    { label: 'Design', labelAr: 'التصميم وتجربة المستخدم', count: 47 }
-]
+// الخادم يرسل أسماء المدن والتخصصات بالعربية فقط؛ للواجهة الإنجليزية نترجمها من المفتاح
+const CITY_EN = { amman: 'Amman', irbid: 'Irbid', zarqa: 'Zarqa', balqa: 'Balqa', madaba: 'Madaba', karak: 'Karak', tafilah: 'Tafilah', maan: "Ma'an", aqaba: 'Aqaba', jerash: 'Jerash', ajloun: 'Ajloun', mafraq: 'Mafraq', unspecified: 'Unspecified' }
+const MAJOR_EN = { it: 'IT & Programming', engineering: 'Engineering', data_ai: 'Data Science & AI', business: 'Business & Entrepreneurship', design: 'Design & UX', other: 'Other', unspecified: 'Unspecified' }
+const distLabel = (item, dict, isAr) => (isAr ? item.label : (dict[item.key] || item.label))
 
-const LOCATIONS = [
-    { label: 'Amman', labelAr: 'عمّان', count: 210 },
-    { label: 'Irbid', labelAr: 'إربد', count: 96 },
-    { label: 'Zarqa', labelAr: 'الزرقاء', count: 68 },
-    { label: 'Aqaba', labelAr: 'العقبة', count: 42 },
-    { label: 'Karak', labelAr: 'الكرك', count: 30 }
-]
+// "2026-09-04" بتوقيت عمّان (مثل ما يحسب الخادم الفترات)
+function ammanDate(iso) {
+    if (!iso) return ''
+    const d = new Date(iso)
+    return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-CA', { timeZone: 'Asia/Amman' })
+}
+
+// شكل التقرير في الواجهة (مطابق لما كانت تتوقعه الصفحة) من استجابة الخادم
+function reportFromApi(r) {
+    return {
+        id: r.id,
+        name: r.name,
+        type: TYPE_FROM_API[r.type] || r.type,
+        event: r.event?.title || 'All Events',
+        period: PERIOD_FROM_API[r.period?.type] || 'Custom',
+        periodStart: r.period?.start_date || '',
+        periodEnd: r.period?.end_date || '',
+        date: ammanDate(r.generated_at),
+        format: FORMAT_FROM_API[r.format] || r.format,
+        snapshot: r.snapshot || null,
+    }
+}
 
 function getLocalizedType(type, isAr) {
     const found = REPORT_TYPES.find(t => t.type === type)
@@ -97,60 +99,29 @@ function getLocalizedType(type, isAr) {
 
 function getLocalizedEvent(ev, isAr) {
     if (!ev || ev === 'All Events') return isAr ? 'جميع الفعاليات' : 'All Events'
-    const found = DETAILED_EVENTS.find(e => e.name === ev)
-    if (found) return isAr ? found.nameAr : found.name
     return ev
 }
 
-// يوزّع المجموع على الفئات بنفس نسبها مع الحفاظ على أن مجموع الأرقام الصحيحة = المجموع المطلوب
-function scaleCounts(items, total) {
-    const base = items.reduce((s, i) => s + i.count, 0)
-    if (!base) return items.map(i => ({ ...i, count: 0 }))
-    const raw = items.map(i => (i.count * total) / base)
-    const floored = raw.map(Math.floor)
-    let left = total - floored.reduce((s, n) => s + n, 0)
-    raw.map((r, idx) => ({ idx, frac: r - floored[idx] }))
-        .sort((a, b) => b.frac - a.frac)
-        .forEach(({ idx }) => { if (left > 0) { floored[idx] += 1; left -= 1 } })
-    return items.map((i, idx) => ({ ...i, count: floored[idx] }))
-}
-
-function getLocalizedPeriod(p, isAr) {
-    if (!p) return ''
+// الفترة المخصصة تُعرض بتاريخيها؛ الباقي باسمه
+function getLocalizedPeriod(r, isAr) {
+    if (!r) return ''
+    if (r.period === 'Custom') return r.periodStart && r.periodEnd ? `${r.periodStart} - ${r.periodEnd}` : (isAr ? 'فترة مخصصة' : 'Custom')
     const map = {
-        'Sep 2026': isAr ? 'سبتمبر 2026' : 'Sep 2026',
-        'Aug 2026': isAr ? 'أغسطس 2026' : 'Aug 2026',
-        'Jul 2026': isAr ? 'يوليو 2026' : 'Jul 2026',
-        '3 Months': isAr ? '3 أشهر' : '3 Months',
-        'Last 3 Months': isAr ? 'آخر 3 أشهر' : 'Last 3 Months',
         'This Month': isAr ? 'هذا الشهر' : 'This Month',
+        'Last 3 Months': isAr ? 'آخر 3 أشهر' : 'Last 3 Months',
         'This Week': isAr ? 'هذا الأسبوع' : 'This Week',
         'This Year': isAr ? 'هذا العام' : 'This Year',
-        'Custom': isAr ? 'فترة مخصصة' : 'Custom',
     }
-    return map[p] || p
+    return map[r.period] || r.period
 }
 
-// نسبة مئوية بخانة عشرية واحدة (0% عند عدم وجود مقام)
-function pct(part, whole) {
-    return whole ? Math.round((part / whole) * 1000) / 10 : 0
-}
-const pctLabel = (part, whole) => pct(part, whole) + '%'
-
-// أرقام كل فعالية: المرفوضون = المتقدمون - المقبولون - قيد المراجعة
-function eventStats(e) {
-    return { ...e, rejected: Math.max(0, e.applicants - e.approved - e.pending) }
-}
-
-function buildPreview(type, eventName, isAr = false) {
-    const scoped = (eventName && eventName !== 'All Events' ? DETAILED_EVENTS.filter(e => e.name === eventName) : DETAILED_EVENTS).map(eventStats)
-    const sum = key => scoped.reduce((s, e) => s + e[key], 0)
-    const totalViews = sum('views')
-    const totalApplicants = sum('applicants')
-    const totalApproved = sum('approved')
-    const totalPending = sum('pending')
-    const totalRejected = sum('rejected')
-    const evName = e => (isAr ? e.nameAr : e.name)
+// يحوّل الأرقام المحفوظة في التقرير (snapshot) إلى ما تعرضه المعاينة والتصدير: بطاقات + رسم + جدول.
+// لا حسابات هنا: كل رقم جاهز من الخادم (النسب بخانة عشرية واحدة، والمقارنة والترتيب محسوبان).
+function buildPreview(type, snap, isAr = false) {
+    const s = snap || {}
+    const num = v => Number(v || 0).toLocaleString()
+    const rate = v => (Number(v) || 0) + '%'
+    const title = row => row.event?.title || ''
     const L = {
         event: isAr ? 'الفعالية' : 'Event',
         views: isAr ? 'المشاهدات' : 'Views',
@@ -165,90 +136,87 @@ function buildPreview(type, eventName, isAr = false) {
     }
 
     switch (type) {
-        case 'Registration Report':
+        case 'Registration Report': {
+            const t = s.totals || {}
+            const rows = s.events || []
             return {
                 summary: [
-                    { label: isAr ? 'إجمالي المتقدمين' : 'Total Applicants', value: totalApplicants.toLocaleString() },
-                    { label: L.accepted, value: totalApproved.toLocaleString() },
-                    { label: L.pending, value: totalPending.toLocaleString() },
-                    { label: L.rejected, value: totalRejected.toLocaleString() },
+                    { label: isAr ? 'إجمالي المتقدمين' : 'Total Applicants', value: num(t.applicants) },
+                    { label: L.accepted, value: num(t.accepted) },
+                    { label: L.pending, value: num(t.pending) },
+                    { label: L.rejected, value: num(t.rejected) },
                 ],
                 chart: {
                     type: 'doughnut',
                     labels: [L.accepted, L.pending, L.rejected],
-                    datasets: [{ data: [totalApproved, totalPending, totalRejected], backgroundColor: ['#1E7A4F', '#8A5A00', '#FF4D2E'] }],
+                    datasets: [{ data: [t.accepted || 0, t.pending || 0, t.rejected || 0], backgroundColor: ['#1E7A4F', '#8A5A00', '#FF4D2E'] }],
                 },
                 table: {
                     headers: [L.event, L.applicants, L.accepted, L.pending, L.rejected],
-                    rows: scoped.map(e => [evName(e), e.applicants, e.approved, e.pending, e.rejected]),
+                    rows: rows.map(e => [title(e), e.applicants, e.accepted, e.pending, e.rejected]),
                 },
             }
+        }
 
         case 'Participant Report': {
-            // المشاركون = المقبولون فقط. التوزيع بنفس نسب المنظمة لحين توفر بيانات كل فعالية
-            const domains = scaleCounts(DOMAINS, totalApproved)
-            const locations = scaleCounts(LOCATIONS, totalApproved)
-            const top = list => list.reduce((a, b) => (b.count > a.count ? b : a), list[0])
-            const topDomain = top(domains)
-            const topLocation = top(locations)
+            // المشاركون = المقبولون فقط
+            const majors = s.by_major || []
+            const cities = s.by_city || []
+            const total = s.total || 0
+            const topMajor = majors[0]
+            const topCity = cities[0]
             return {
                 summary: [
-                    { label: isAr ? 'المشاركين المقبولين' : 'Accepted Participants', value: totalApproved.toLocaleString() },
-                    { label: isAr ? 'التخصص الأبرز' : 'Top Specialization', value: isAr ? topDomain.labelAr : topDomain.label },
-                    { label: isAr ? 'المدينة الأكثر مشاركة' : 'Top Location', value: isAr ? topLocation.labelAr : topLocation.label },
-                    { label: isAr ? 'عدد التخصصات' : 'Specializations', value: domains.filter(d => d.count > 0).length },
+                    { label: isAr ? 'المشاركين المقبولين' : 'Accepted Participants', value: num(total) },
+                    { label: isAr ? 'التخصص الأبرز' : 'Top Specialization', value: topMajor ? distLabel(topMajor, MAJOR_EN, isAr) : '—' },
+                    { label: isAr ? 'المدينة الأكثر مشاركة' : 'Top Location', value: topCity ? distLabel(topCity, CITY_EN, isAr) : '—' },
+                    { label: isAr ? 'عدد التخصصات' : 'Specializations', value: majors.length },
                 ],
                 chart: {
                     type: 'doughnut',
-                    labels: domains.map(d => (isAr ? d.labelAr : d.label)),
-                    datasets: [{ data: domains.map(d => d.count) }],
+                    labels: majors.map(m => distLabel(m, MAJOR_EN, isAr)),
+                    datasets: [{ data: majors.map(m => m.count) }],
                 },
                 table: {
                     headers: isAr ? ['المدينة / المحافظة', 'عدد المشاركين', 'النسبة'] : ['Location', 'Participants', 'Share'],
-                    rows: locations.map(l => [isAr ? l.labelAr : l.label, l.count, pctLabel(l.count, totalApproved)]),
+                    rows: cities.map(c => [distLabel(c, CITY_EN, isAr), c.count, rate(c.percent)]),
                 },
             }
         }
 
         case 'Engagement Report': {
-            // المحفوظات والمشاركات تقديرية لحين توفرها من الخادم
-            const savesOf = e => Math.round(e.views * 0.175)
-            const sharesOf = e => Math.round(e.views * 0.04)
-            const totalSaves = scoped.reduce((s, e) => s + savesOf(e), 0)
-            const totalShares = scoped.reduce((s, e) => s + sharesOf(e), 0)
+            const t = s.totals || {}
+            const rows = s.events || []
             return {
                 summary: [
-                    { label: L.views, value: totalViews.toLocaleString() },
-                    { label: L.saves, value: totalSaves.toLocaleString() },
-                    { label: L.shares, value: totalShares.toLocaleString() },
-                    { label: L.conversion, value: pctLabel(totalApplicants, totalViews) },
+                    { label: L.views, value: num(t.views) },
+                    { label: L.saves, value: num(t.saves) },
+                    { label: L.shares, value: num(t.shares) },
+                    { label: L.conversion, value: rate(t.conversion_rate) },
                 ],
                 // كل القيم نسب من المشاهدات حتى تكون على نفس المقياس
                 chart: {
                     type: 'bar',
                     percent: true,
                     labels: isAr ? ['نسبة الحفظ', 'نسبة المشاركة', 'نسبة التحويل'] : ['Save Rate', 'Share Rate', 'Conversion Rate'],
-                    datasets: [{ label: isAr ? '% من المشاهدات' : '% of views', data: [pct(totalSaves, totalViews), pct(totalShares, totalViews), pct(totalApplicants, totalViews)] }],
+                    datasets: [{ label: isAr ? '% من المشاهدات' : '% of views', data: [t.save_rate || 0, t.share_rate || 0, t.conversion_rate || 0] }],
                 },
                 table: {
                     headers: [L.event, L.views, L.saves, L.shares, L.applicants, L.conversion],
-                    rows: scoped.map(e => [evName(e), e.views, savesOf(e), sharesOf(e), e.applicants, pctLabel(e.applicants, e.views)]),
+                    rows: rows.map(e => [title(e), e.views, e.saves, e.shares, e.applicants, rate(e.conversion_rate)]),
                 },
             }
         }
 
         case 'Overall Organization Report': {
-            // التقرير الشامل دائماً لكل فعاليات المنظمة
-            const all = DETAILED_EVENTS.map(eventStats)
-            const allViews = all.reduce((s, e) => s + e.views, 0)
-            const allApplicants = all.reduce((s, e) => s + e.applicants, 0)
-            const allApproved = all.reduce((s, e) => s + e.approved, 0)
+            const t = s.totals || {}
+            const rows = s.events || []
             return {
                 summary: [
-                    { label: isAr ? 'إجمالي الفعاليات' : 'Total Events', value: all.length },
-                    { label: isAr ? 'إجمالي المتقدمين' : 'Total Applicants', value: allApplicants.toLocaleString() },
-                    { label: L.conversion, value: pctLabel(allApplicants, allViews) },
-                    { label: L.acceptance, value: pctLabel(allApproved, allApplicants) },
+                    { label: isAr ? 'إجمالي الفعاليات' : 'Total Events', value: t.events_count || 0 },
+                    { label: isAr ? 'إجمالي المتقدمين' : 'Total Applicants', value: num(t.applicants) },
+                    { label: L.conversion, value: rate(t.conversion_rate) },
+                    { label: L.acceptance, value: rate(t.acceptance_rate) },
                 ],
                 // حالة الطلبات لكل فعالية (معلومة غير موجودة في الجدول)
                 chart: {
@@ -256,84 +224,80 @@ function buildPreview(type, eventName, isAr = false) {
                     stacked: true,
                     legend: true,
                     horizontal: true,
-                    labels: all.map(evName),
+                    labels: rows.map(title),
                     datasets: [
-                        { label: L.accepted, data: all.map(e => e.approved), backgroundColor: 'rgba(30,122,79,0.8)', borderColor: '#1E7A4F' },
-                        { label: L.pending, data: all.map(e => e.pending), backgroundColor: 'rgba(138,90,0,0.7)', borderColor: '#8A5A00' },
-                        { label: L.rejected, data: all.map(e => e.rejected), backgroundColor: 'rgba(255,77,46,0.8)', borderColor: '#FF4D2E' },
+                        { label: L.accepted, data: rows.map(e => e.accepted), backgroundColor: 'rgba(30,122,79,0.8)', borderColor: '#1E7A4F' },
+                        { label: L.pending, data: rows.map(e => e.pending), backgroundColor: 'rgba(138,90,0,0.7)', borderColor: '#8A5A00' },
+                        { label: L.rejected, data: rows.map(e => e.rejected), backgroundColor: 'rgba(255,77,46,0.8)', borderColor: '#FF4D2E' },
                     ],
                 },
                 table: {
                     headers: [L.event, L.views, L.applicants, L.accepted, L.conversion, L.acceptance],
-                    rows: all.map(e => [evName(e), e.views, e.applicants, e.approved, pctLabel(e.applicants, e.views), pctLabel(e.approved, e.applicants)]),
+                    rows: rows.map(e => [title(e), e.views, e.applicants, e.accepted, rate(e.conversion_rate), rate(e.acceptance_rate)]),
                 },
             }
         }
 
         default: {
             // أداء الفعالية: نسبة تحويلها مقارنة ببقية فعاليات المنظمة (الفعالية المختارة بلون مميز)
-            const all = DETAILED_EVENTS
-            const selected = new Set(scoped.map(e => e.name))
-            // جدول المقارنة: لا يكرر قيم البطاقات، بل يعطي متوسط المنظمة والفرق والترتيب
-            const orgViews = all.reduce((s, e) => s + e.views, 0)
-            const orgApplicants = all.reduce((s, e) => s + e.applicants, 0)
-            const orgApproved = all.reduce((s, e) => s + e.approved, 0)
-            const n = all.length
-            // المقارنة بلغة بسيطة: "أعلى من المعدّل بـ 23%" / "أقل من المعدّل بـ 22%"
+            const m = s.metrics || {}
+            const cmp = s.comparison || {}
+            const list = s.events || []
+            const n = list.length
+            // المقارنة بلغة بسيطة: "أعلى من المتوسط بـ 23%" / "أقل من المتوسط بـ 22%"
             // الرقم معزول (LRI/PDI) حتى لا تنقلب علامة % في الواجهة العربية
             const iso = t => String.fromCharCode(0x2066) + t + String.fromCharCode(0x2069)
             const compare = diff => {
-                const p = Math.round(Math.abs(diff))
-                if (p === 0) return isAr ? 'مساوٍ للمعدّل تقريباً' : 'About average'
-                if (diff > 0) return isAr ? `أعلى من المعدّل بـ ${iso(p + '%')}` : `${p}% above average`
-                return isAr ? `أقل من المعدّل بـ ${iso(p + '%')}` : `${p}% below average`
-            }
-            const rankOf = metric => {
-                const own = metric(scoped[0])
-                return all.filter(e => metric(e) > own).length + 1
+                const p = Math.abs(diff || 0)
+                if (p === 0) return isAr ? 'مساوٍ للمتوسط تقريباً' : 'About average'
+                if (diff > 0) return isAr ? `أعلى من المتوسط بـ ${iso(p + '%')}` : `${p}% above average`
+                return isAr ? `أقل من المتوسط بـ ${iso(p + '%')}` : `${p}% below average`
             }
             const ordinal = r => {
                 if (isAr) return ['الأولى', 'الثانية', 'الثالثة', 'الرابعة', 'الخامسة', 'السادسة', 'السابعة', 'الثامنة', 'التاسعة', 'العاشرة'][r - 1] || `رقم ${r}`
-                const s = r % 100 >= 11 && r % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[r % 10] || 'th')
-                return r + s
+                const sfx = r % 100 >= 11 && r % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[r % 10] || 'th')
+                return r + sfx
             }
-            const rankLabel = metric => (scoped.length === 1 ? (isAr ? `${ordinal(rankOf(metric))} من ${n}` : `${ordinal(rankOf(metric))} of ${n}`) : '—')
-            const countRow = (label, own, orgTotal, metric) => {
-                const avg = orgTotal / n
-                return [label, Math.round(avg).toLocaleString(), compare(((own - avg) / avg) * 100), rankLabel(metric)]
+            const rankLabel = c => (c.rank ? (isAr ? `${ordinal(c.rank)} من ${c.out_of}` : `${ordinal(c.rank)} of ${c.out_of}`) : '—')
+            const countRow = (label, key) => {
+                const c = cmp[key] || {}
+                return [label, Number(c.average || 0).toLocaleString('en-US', { maximumFractionDigits: 1 }), c.average ? compare(c.difference_percent) : '—', rankLabel(c)]
             }
-            const rateRow = (label, own, orgRate, metric) => [label, orgRate + '%', orgRate ? compare(((own - orgRate) / orgRate) * 100) : '—', rankLabel(metric)]
+            const rateRow = (label, key) => {
+                const c = cmp[key] || {}
+                return [label, rate(c.average), c.average ? compare(c.difference_percent) : '—', rankLabel(c)]
+            }
             return {
                 summary: [
-                    { label: L.views, value: totalViews.toLocaleString() },
-                    { label: L.applicants, value: totalApplicants.toLocaleString() },
-                    { label: L.conversion, value: pctLabel(totalApplicants, totalViews) },
-                    { label: L.acceptance, value: pctLabel(totalApproved, totalApplicants) },
+                    { label: L.views, value: num(m.views) },
+                    { label: L.applicants, value: num(m.applicants) },
+                    { label: L.conversion, value: rate(m.conversion_rate) },
+                    { label: L.acceptance, value: rate(m.acceptance_rate) },
                 ],
                 chart: {
                     type: 'bar',
                     percent: true,
                     horizontal: true,
-                    labels: all.map(evName),
+                    labels: list.map(title),
                     datasets: [{
                         label: L.conversion,
-                        data: all.map(e => pct(e.applicants, e.views)),
-                        backgroundColor: all.map(e => (selected.has(e.name) ? 'rgba(255,77,46,0.85)' : 'rgba(128,128,128,0.25)')),
-                        borderColor: all.map(e => (selected.has(e.name) ? '#FF4D2E' : 'rgba(128,128,128,0.4)')),
+                        data: list.map(e => e.conversion_rate),
+                        backgroundColor: list.map(e => (e.selected ? 'rgba(255,77,46,0.85)' : 'rgba(128,128,128,0.25)')),
+                        borderColor: list.map(e => (e.selected ? '#FF4D2E' : 'rgba(128,128,128,0.4)')),
                     }],
                 },
                 table: {
                     headers: isAr
-                        ? ['المؤشر', 'معدّل فعالياتك', 'المقارنة', 'الترتيب بين فعالياتك']
-                        : ['Metric', 'Your events average', 'Comparison', 'Rank among your events'],
+                        ? ['المؤشر', 'متوسط كل فعالياتك', 'المقارنة', 'الترتيب بين فعالياتك']
+                        : ['Metric', 'Average of all your events', 'Comparison', 'Rank among your events'],
                     note: isAr
-                        ? `المعدّل هو الرقم العادي لفعالياتك الـ ${n}. الترتيب من الأعلى (الأولى) إلى الأقل.`
+                        ? `المتوسط هو الرقم العادي لفعالياتك الـ ${n}. الترتيب من الأعلى (الأولى) إلى الأقل.`
                         : `The average is the typical value across your ${n} events. Rank goes from highest (1st) to lowest.`,
                     rows: [
-                        countRow(L.views, totalViews, orgViews, e => e.views),
-                        countRow(L.applicants, totalApplicants, orgApplicants, e => e.applicants),
-                        rateRow(L.conversion, pct(totalApplicants, totalViews), pct(orgApplicants, orgViews), e => pct(e.applicants, e.views)),
-                        rateRow(L.acceptance, pct(totalApproved, totalApplicants), pct(orgApproved, orgApplicants), e => pct(e.approved, e.applicants)),
+                        countRow(L.views, 'views'),
+                        countRow(L.applicants, 'applicants'),
+                        rateRow(L.conversion, 'conversion_rate'),
+                        rateRow(L.acceptance, 'acceptance_rate'),
                     ],
                 },
             }
@@ -341,25 +305,20 @@ function buildPreview(type, eventName, isAr = false) {
     }
 }
 
-// أداء الفعالية لفعالية واحدة فقط، والتقرير الشامل دائماً لكل الفعاليات
-function eventForType(type, event) {
-    if (type === 'Overall Organization Report') return 'All Events'
-    if (type === 'Event Performance' && (!event || event === 'All Events')) return DETAILED_EVENTS[0].name
-    return event
+// أرقام التقرير المحفوظة: من القائمة إن كانت موجودة، وإلا من الخادم (GET /org/reports/{id})
+async function loadSnapshot(report) {
+    if (report.snapshot) return report.snapshot
+    const res = await reportService.showReport(report.id)
+    return res.data?.snapshot || {}
 }
 
-function nextId(reports) {
-    const nums = reports.map(r => parseInt(r.id.replace('ORPT-', ''), 10) || 0)
-    return 'ORPT-' + String(Math.max(0, ...nums) + 1).padStart(3, '0')
-}
-
-function exportReport(report, formatOverride, isAr = false) {
-    const content = buildPreview(report.type, report.event, isAr)
-    const reportName = typeof report.name === 'object' ? (isAr ? report.name.ar : report.name.en) : report.name
+async function exportReport(report, formatOverride, isAr = false) {
+    const snapshot = await loadSnapshot(report)
+    const content = buildPreview(report.type, snapshot, isAr)
     downloadReport({
-        name: reportName,
+        name: report.name,
         format: formatOverride || report.format,
-        meta: [getLocalizedType(report.type, isAr), getLocalizedEvent(report.event, isAr), getLocalizedPeriod(report.period, isAr), `${isAr ? 'تاريخ التوليد' : 'Created'} ${formatDate(report.date, isAr)}`].join(' - '),
+        meta: [getLocalizedType(report.type, isAr), getLocalizedEvent(report.event, isAr), getLocalizedPeriod(report, isAr), `${isAr ? 'تاريخ التوليد' : 'Created'} ${formatDate(report.date, isAr)}`].join(' - '),
         summary: content.summary,
         headers: content.table.headers,
         rows: content.table.rows,
@@ -372,7 +331,7 @@ function SortArrow({ dir }) {
 
 // عناوين أقسام المعاينة (الرسم والجدول) لكل نوع تقرير
 const PREVIEW_SECTIONS = {
-    'Event Performance': { chart: { ar: 'نسبة التحويل مقارنة بفعالياتك', en: 'Conversion rate vs. your events' }, table: { ar: 'مقارنة بمعدّل فعالياتك', en: 'Compared with your events average' } },
+    'Event Performance': { chart: { ar: 'نسبة التحويل مقارنة بفعالياتك', en: 'Conversion rate vs. your events' }, table: { ar: 'مقارنة بمتوسط فعالياتك', en: 'Compared with your events average' } },
     'Registration Report': { chart: { ar: 'توزيع حالة الطلبات', en: 'Application status' }, table: { ar: 'الطلبات حسب الفعالية', en: 'Applications by event' } },
     'Participant Report': { chart: { ar: 'المشاركون حسب التخصص', en: 'Participants by specialization' }, table: { ar: 'المشاركون حسب المدينة', en: 'Participants by location' } },
     'Engagement Report': { chart: { ar: 'نسب التفاعل من المشاهدات', en: 'Engagement as % of views' }, table: { ar: 'التفاعل حسب الفعالية', en: 'Engagement by event' } },
@@ -410,9 +369,9 @@ function CountUp({ value }) {
     return <>{display}</>
 }
 
-const TREND_UP_RE = /^(أعلى من المعدّل|\d+% above average)/
-const TREND_DOWN_RE = /^(أقل من المعدّل|\d+% below average)/
-const TREND_EVEN_RE = /^(مساوٍ للمعدّل|About average)/
+const TREND_UP_RE = /^(أعلى من المتوسط|\d+% above average)/
+const TREND_DOWN_RE = /^(أقل من المتوسط|\d+% below average)/
+const TREND_EVEN_RE = /^(مساوٍ للمتوسط|About average)/
 const RANK_RE = /^(الأولى|الثانية|الثالثة|الرابعة|الخامسة|السادسة|السابعة|الثامنة|التاسعة|العاشرة|رقم \d+|\d+(?:st|nd|rd|th)) (من|of) \d+$/
 const PERCENT_RE = /^\d+(\.\d+)?%$/
 
@@ -527,7 +486,10 @@ export default function OrgReportCenter() {
     const orgName = account?.name || ''
     useMotion([])
 
-    const [reports, setReports] = useState(SEED_REPORTS)
+    const [reports, setReports] = useState([])
+    const [summary, setSummary] = useState(null) // meta.summary من الخادم (البطاقات الأربع)
+    const [loading, setLoading] = useState(true)
+    const [options, setOptions] = useState({ events: [] }) // الفعاليات المتاحة للتقارير (منشورة/منتهية)
     const [search, setSearch] = useState('')
     const [filterType, setFilterType] = useState('all')
     const [searchParams] = useSearchParams()
@@ -537,7 +499,7 @@ export default function OrgReportCenter() {
     useEffect(() => {
         if (requestedEventName) setFilterEvent(requestedEventName)
     }, [requestedEventName])
-    const eventNames = DETAILED_EVENTS.map(e => e.name)
+    const eventNames = options.events.map(e => e.title)
     const eventFilterOptions = requestedEventName && !eventNames.some(o => normalizeEventName(o) === normalizeEventName(requestedEventName))
         ? [...eventNames, requestedEventName]
         : eventNames
@@ -547,36 +509,36 @@ export default function OrgReportCenter() {
     const [refreshing, setRefreshing] = useState(false)
 
     const [createModal, setCreateModal] = useState({ open: false })
-    const [createForm, setCreateForm] = useState({ name: '', type: 'Event Performance', event: 'All Events', period: 'This Month', format: 'PDF' })
+    const [creating, setCreating] = useState(false)
+    // event = slug الفعالية ('' = كل الفعاليات)
+    const [createForm, setCreateForm] = useState({ name: '', type: 'Event Performance', event: '', period: 'This Month', format: 'PDF' })
     const [deleteModal, setDeleteModal] = useState({ open: false, id: null, name: '' })
     const [renameModal, setRenameModal] = useState({ open: false, id: null, value: '' })
-    const [previewModal, setPreviewModal] = useState({ open: false, report: null })
+    const [previewModal, setPreviewModal] = useState({ open: false, report: null, snapshot: null })
 
     const chartRef = useRef(null)
     const chartInstance = useRef(null)
 
-    const currentMonth = new Date().toISOString().slice(0, 7)
-    const typeCounts = reports.reduce((acc, r) => { acc[r.type] = (acc[r.type] || 0) + 1; return acc }, {})
-    const topType = Object.keys(typeCounts).sort((a, b) => typeCounts[b] - typeCounts[a])[0]
-    const latestDate = reports.reduce((max, r) => (r.date > max ? r.date : max), '')
+    // البطاقات من الخادم (غير متأثرة بالفلاتر)
     const kpi = {
-        total: reports.length,
-        thisMonth: reports.filter(r => r.date.startsWith(currentMonth)).length,
-        lastReport: latestDate ? formatDate(latestDate, isAr) : '—',
-        eventsCovered: new Set(reports.filter(r => r.event && r.event !== 'All Events').map(r => normalizeEventName(r.event))).size,
-        topType: topType ? getLocalizedType(topType, isAr) : '—',
-        topTypeCount: topType ? typeCounts[topType] : 0,
+        total: summary?.total_reports ?? 0,
+        thisMonth: summary?.reports_this_month ?? 0,
+        lastReport: summary?.last_report_at ? formatDate(ammanDate(summary.last_report_at), isAr) : '—',
+        eventsCovered: summary?.events_with_reports?.count ?? 0,
+        eventsTotal: summary?.events_with_reports?.total ?? 0,
+        topType: summary?.most_used_type ? getLocalizedType(TYPE_FROM_API[summary.most_used_type.type] || summary.most_used_type.type, isAr) : '—',
+        topTypeCount: summary?.most_used_type?.count ?? 0,
     }
     const KPI_CARDS = [
         { icon: 'description', value: kpi.total, label: isAr ? 'إجمالي التقارير' : 'Total Reports', hint: isAr ? `${REPORT_TYPES.length} أنواع تقارير متاحة` : `${REPORT_TYPES.length} report types available` },
         { icon: 'calendar_month', value: kpi.thisMonth, label: isAr ? 'تقارير هذا الشهر' : 'This Month', hint: isAr ? `آخر تقرير: ${kpi.lastReport}` : `Last report: ${kpi.lastReport}` },
-        { icon: 'event', value: kpi.eventsCovered, label: isAr ? 'فعاليات لها تقارير' : 'Events Covered', hint: isAr ? `من أصل ${DETAILED_EVENTS.length} فعاليات` : `Out of ${DETAILED_EVENTS.length} events` },
+        { icon: 'event', value: kpi.eventsCovered, label: isAr ? 'فعاليات لها تقارير' : 'Events Covered', hint: isAr ? `من أصل ${kpi.eventsTotal} فعاليات` : `Out of ${kpi.eventsTotal} events` },
         { icon: 'trending_up', value: kpi.topTypeCount, label: isAr ? 'النوع الأكثر استخداماً' : 'Most Used Type', hint: kpi.topType },
     ]
 
     const q = search.toLowerCase()
     const filtered = reports.filter(r => {
-        const rName = typeof r.name === 'object' ? (isAr ? r.name.ar : r.name.en).toLowerCase() : r.name.toLowerCase()
+        const rName = r.name.toLowerCase()
         const rType = getLocalizedType(r.type, isAr).toLowerCase()
         const rEvent = getLocalizedEvent(r.event, isAr).toLowerCase()
         if (q && !rName.includes(q) && !rType.includes(q) && !rEvent.includes(q)) return false
@@ -587,7 +549,7 @@ export default function OrgReportCenter() {
         const dir = sortDir === 'asc' ? 1 : -1
         // الترتيب على النص المعروض بلغة الواجهة
         const sortValue = r => {
-            if (sortKey === 'name') return typeof r.name === 'object' ? (isAr ? r.name.ar : r.name.en) : r.name
+            if (sortKey === 'name') return r.name
             if (sortKey === 'type') return getLocalizedType(r.type, isAr)
             return r[sortKey]
         }
@@ -607,57 +569,117 @@ export default function OrgReportCenter() {
         setPage(1)
     }
 
+    // كل صفحات القائمة (الخادم يعطي 50 كحد أقصى للصفحة) مع بطاقات الملخص
+    async function loadReports() {
+        const all = []
+        let pageNo = 1
+        let lastPage = 1
+        let meta = null
+        do {
+            const res = await reportService.listReports({ per_page: 50, page: pageNo })
+            all.push(...(res.data || []).map(reportFromApi))
+            meta = res.meta
+            lastPage = res.meta?.last_page || 1
+            pageNo += 1
+        } while (pageNo <= lastPage)
+        setReports(all)
+        setSummary(meta?.summary || null)
+    }
+
+    useEffect(() => {
+        let cancelled = false
+        Promise.all([
+            loadReports(),
+            reportService.options().then(res => { if (!cancelled) setOptions({ events: res.data?.events || [] }) }),
+        ])
+            .catch(err => { if (!cancelled) toast(err?.message || (isAr ? 'تعذّر تحميل التقارير' : 'Could not load reports')) })
+            .finally(() => { if (!cancelled) setLoading(false) })
+        return () => { cancelled = true }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
     function handleRefresh() {
         setRefreshing(true)
-        setTimeout(() => {
-            setRefreshing(false)
-            toast(isAr ? 'تم تحديث سجل التقارير' : 'Reports refreshed')
-        }, 600)
+        Promise.all([loadReports(), reportService.options().then(res => setOptions({ events: res.data?.events || [] }))])
+            .then(() => toast(isAr ? 'تم تحديث سجل التقارير' : 'Reports refreshed'))
+            .catch(err => toast(err?.message || (isAr ? 'تعذّر تحديث التقارير' : 'Could not refresh reports')))
+            .finally(() => setRefreshing(false))
+    }
+
+    // أداء الفعالية يحتاج فعالية محددة (أول واحدة افتراضياً)؛ الشامل دائماً لكل الفعاليات
+    function eventForType(type, current) {
+        if (type === 'Overall Organization Report') return ''
+        if (type === 'Event Performance' && !current) return options.events[0]?.slug || ''
+        return current
+    }
+
+    // لو فُتحت النافذة قبل وصول قائمة الفعاليات، نعبّي الفعالية المستهدفة عند وصولها
+    useEffect(() => {
+        if (!createModal.open || createForm.event || createForm.type === 'Overall Organization Report') return
+        if (createForm.type !== 'Event Performance' && !requestedEventId) return
+        const slug = options.events.find(ev => ev.slug === requestedEventId)?.slug || (createForm.type === 'Event Performance' ? options.events[0]?.slug : '')
+        if (slug) setCreateForm(f => ({ ...f, event: slug, name: f.name || (slug === requestedEventId ? defaultReportName(createForm.type, slug) : '') }))
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [options.events, createModal.open])
+
+    // اسم جاهز للتقرير لما نأتي من زر "عرض التقرير" (أداء الفعالية فقط)
+    function defaultReportName(type, slug) {
+        if (type !== 'Event Performance') return ''
+        const title = options.events.find(ev => ev.slug === slug)?.title
+        if (!title) return ''
+        return isAr ? `تقرير أداء ${title}` : `${title} Performance Report`
     }
 
     function openCreateModal(prefillType) {
         const type = prefillType || 'Event Performance'
-        setCreateForm({ name: '', type, event: eventForType(type, 'All Events'), period: 'This Month', format: 'PDF' })
-        // Opened from a type card → the type is already chosen, so it is shown fixed.
-        setCreateModal({ open: true, lockedType: Boolean(prefillType) })
+        // لو جاء المستخدم من زر "عرض التقرير" (?event=<slug>) نختار تلك الفعالية مسبقاً بدل أول فعالية
+        const requested = options.events.find(ev => ev.slug === requestedEventId)?.slug || ''
+        setCreateForm({ name: requested ? defaultReportName(type, requested) : '', type, event: eventForType(type, requested), period: 'This Month', format: 'PDF' })
+        // The type is always fixed (never a dropdown) — it comes from the card you clicked.
+        setCreateModal({ open: true, lockedType: true })
     }
 
     function handleCreate(e) {
         e.preventDefault()
+        if (creating) return
         const { name, type, period, format, customStart, customEnd } = createForm
-        const event = eventForType(type, createForm.event)
-        if (period === 'Custom' && customStart && customEnd && customEnd < customStart) {
+        const eventSlug = eventForType(type, createForm.event)
+        if (type === 'Event Performance' && !eventSlug) {
+            toast(isAr ? 'لا توجد فعالية منشورة أو منتهية لإنشاء تقرير أداء لها' : 'No published or completed event to report on')
+            return
+        }
+        if (period === 'Custom' && customStart && customEnd && customEnd <= customStart) {
             toast(isAr ? 'تاريخ النهاية يجب أن يكون بعد تاريخ البداية' : 'End date must be after the start date')
             return
         }
-        let periodLabel = period
-        if (period === 'Custom') {
-            if (customStart && customEnd) periodLabel = `${customStart} - ${customEnd}`
-            else if (customStart) periodLabel = isAr ? `من ${customStart}` : `From ${customStart}`
-            else if (customEnd) periodLabel = isAr ? `حتى ${customEnd}` : `Until ${customEnd}`
+        const body = {
+            name: name.trim() || (isAr ? 'تقرير بدون عنوان' : 'Untitled Report'),
+            type: TYPE_TO_API[type],
+            period_type: PERIOD_TO_API[period],
+            format: format === 'Excel' ? 'excel' : 'pdf',
+            ...(eventSlug ? { event: eventSlug } : {}),
+            ...(period === 'Custom' ? { start_date: customStart, end_date: customEnd } : {}),
         }
-        const enteredName = name.trim() || (isAr ? 'تقرير بدون عنوان' : 'Untitled Report')
-        const newReport = {
-            id: nextId(reports),
-            name: { en: enteredName, ar: enteredName },
-            type,
-            event,
-            period: periodLabel,
-            date: new Date().toISOString().slice(0, 10),
-            format,
-        }
-        setReports(prev => [newReport, ...prev])
-        setSearch(''); setFilterType('all'); setFilterEvent('all'); setPage(1)
-        setCreateModal({ open: false })
-        toast(isAr ? 'تم إنشاء التقرير بنجاح' : 'Report created successfully')
-        setPreviewModal({ open: true, report: newReport })
+        setCreating(true)
+        reportService.createReport(body)
+            .then(res => {
+                const newReport = reportFromApi(res.data)
+                setReports(prev => [newReport, ...prev])
+                setSearch(''); setFilterType('all'); setFilterEvent('all'); setPage(1)
+                setCreateModal({ open: false })
+                toast(isAr ? 'تم إنشاء التقرير بنجاح' : 'Report created successfully')
+                setPreviewModal({ open: true, report: newReport, snapshot: newReport.snapshot })
+                // أرقام البطاقات تتغير بإنشاء تقرير
+                loadReports().catch(() => {})
+            })
+            .catch(err => toast(err?.message || (isAr ? 'تعذّر إنشاء التقرير' : 'Could not create the report')))
+            .finally(() => setCreating(false))
     }
 
     function openRenameModal(id) {
         const src = reports.find(r => r.id === id)
         if (!src) return
-        const currentName = typeof src.name === 'object' ? (isAr ? src.name.ar : src.name.en) : src.name
-        setRenameModal({ open: true, id, value: currentName })
+        setRenameModal({ open: true, id, value: src.name })
     }
 
     function closeRenameModal() {
@@ -668,22 +690,33 @@ export default function OrgReportCenter() {
         e.preventDefault()
         const trimmed = renameModal.value.trim()
         if (!trimmed) return
-        // الاسم الجديد يُعتمد للّغتين حتى لا يرجع الاسم القديم عند تبديل اللغة
-        setReports(prev => prev.map(r => (r.id === renameModal.id ? { ...r, name: { en: trimmed, ar: trimmed } } : r)))
-        closeRenameModal()
-        toast(isAr ? 'تمت إعادة تسمية التقرير' : 'Report renamed')
+        reportService.renameReport(renameModal.id, trimmed)
+            .then(() => {
+                setReports(prev => prev.map(r => (r.id === renameModal.id ? { ...r, name: trimmed } : r)))
+                closeRenameModal()
+                toast(isAr ? 'تمت إعادة تسمية التقرير' : 'Report renamed')
+            })
+            .catch(err => toast(err?.message || (isAr ? 'تعذّر تعديل الاسم' : 'Could not rename the report')))
     }
 
     function handleDelete() {
-        setReports(prev => prev.filter(r => r.id !== deleteModal.id))
+        const id = deleteModal.id
+        // النافذة تُغلق أولاً حتى تظهر الرسالة (وتبقى القائمة كما هي عند الفشل)
         setDeleteModal({ open: false, id: null, name: '' })
-        toast(isAr ? 'تم حذف التقرير' : 'Report deleted')
+        reportService.deleteReport(id)
+            .then(() => {
+                setReports(prev => prev.filter(r => r.id !== id))
+                toast(isAr ? 'تم حذف التقرير' : 'Report deleted')
+                loadReports().catch(() => {})
+            })
+            .catch(err => toast(err?.message || (isAr ? 'تعذّر حذف التقرير' : 'Could not delete the report')))
     }
 
     useEffect(() => {
         if (!previewModal.open || !previewModal.report || !chartRef.current) return
         if (chartInstance.current) { chartInstance.current.destroy(); chartInstance.current = null }
-        const content = buildPreview(previewModal.report.type, previewModal.report.event, isAr)
+        if (!previewModal.snapshot) return
+        const content = buildPreview(previewModal.report.type, previewModal.snapshot, isAr)
         const chart = content.chart
         const isDoughnut = chart.type === 'doughnut'
         const isDark = document.documentElement.classList.contains('dark')
@@ -739,12 +772,27 @@ export default function OrgReportCenter() {
             },
         })
         return () => { if (chartInstance.current) { chartInstance.current.destroy(); chartInstance.current = null } }
-    }, [previewModal.open, previewModal.report, isAr])
+    }, [previewModal.open, previewModal.report, previewModal.snapshot, isAr])
 
-    const previewContent = previewModal.report ? buildPreview(previewModal.report.type, previewModal.report.event, isAr) : null
+    const previewContent = previewModal.report && previewModal.snapshot ? buildPreview(previewModal.report.type, previewModal.snapshot, isAr) : null
 
-    const reportName = r => (typeof r.name === 'object' ? (isAr ? r.name.ar : r.name.en) : r.name)
-    const openPreview = r => setPreviewModal({ open: true, report: r })
+    const reportName = r => r.name
+    // الأرقام تأتي مع التقرير الجديد؛ للتقارير القديمة تُجلب عند الفتح
+    function openPreview(r) {
+        setPreviewModal({ open: true, report: r, snapshot: r.snapshot || null })
+        if (r.snapshot) return
+        loadSnapshot(r)
+            .then(snapshot => setPreviewModal(m => (m.report?.id === r.id ? { ...m, snapshot } : m)))
+            .catch(err => {
+                setPreviewModal({ open: false, report: null, snapshot: null })
+                toast(err?.message || (isAr ? 'تعذّر تحميل التقرير' : 'Could not load the report'))
+            })
+    }
+    function handleDownload(r, format) {
+        exportReport(r, format, isAr)
+            .then(() => toast(isAr ? 'تم تجهيز ملف التقرير للتحميل' : 'Report ready for download'))
+            .catch(err => toast(err?.message || (isAr ? 'تعذّر تجهيز الملف' : 'Could not prepare the file')))
+    }
 
     // المعاينة والتحميل ظاهران، وتعديل الاسم والحذف داخل قائمة "⋯"
     function renderRowActions(r, displayName) {
@@ -753,7 +801,7 @@ export default function OrgReportCenter() {
                 <button type="button" title={isAr ? 'معاينة' : 'View'} aria-label={`${isAr ? 'معاينة' : 'View'} ${displayName}`} onClick={() => openPreview(r)}>
                     <span className="material-symbols-outlined text-[18px]">visibility</span>
                 </button>
-                <button type="button" title={isAr ? 'تحميل' : 'Download'} aria-label={`${isAr ? 'تحميل' : 'Download'} ${displayName}`} onClick={() => { exportReport(r, null, isAr); toast(isAr ? 'تم تجهيز ملف التقرير للتحميل' : 'Report ready for download') }}>
+                <button type="button" title={isAr ? 'تحميل' : 'Download'} aria-label={`${isAr ? 'تحميل' : 'Download'} ${displayName}`} onClick={() => handleDownload(r, null)}>
                     <span className="material-symbols-outlined text-[18px]">download</span>
                 </button>
                 <RowMenu
@@ -801,6 +849,32 @@ export default function OrgReportCenter() {
                             </button>
                         </div>
                     </div>
+
+                    {/* مسار "عرض التقرير" من فعالية منتهية: الفعالية محددة، وزر واحد واضح لإنشاء تقرير أدائها */}
+                    {requestedEventName && filterEvent !== 'all' && normalizeEventName(filterEvent) === normalizeEventName(requestedEventName) && (
+                        <section className="reports-panel mb-8" data-no-reveal style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+                            <div>
+                                <p className="reports-stat__label">{isAr ? 'تقارير الفعالية' : 'Event reports'}</p>
+                                <h2 className="reports-section-title" style={{ margin: '4px 0' }}>{getLocalizedEvent(requestedEventName, isAr)}</h2>
+                                <p className="reports-stat__hint">
+                                    {(() => {
+                                        const n = reports.filter(r => normalizeEventName(r.event) === normalizeEventName(requestedEventName)).length
+                                        return n === 0
+                                            ? (isAr ? 'لا توجد تقارير لهذه الفعالية بعد. أنشئ تقرير الأداء النهائي لها.' : 'No reports for this event yet. Create its final performance report.')
+                                            : (isAr ? `${n} تقرير لهذه الفعالية في السجل أدناه.` : `${n} report(s) for this event are listed below.`)
+                                    })()}
+                                </p>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                                <button type="button" className="btn-primary" onClick={() => openCreateModal('Event Performance')}>
+                                    {isAr ? 'إنشاء تقرير أداء لهذه الفعالية' : 'Create performance report'}
+                                </button>
+                                <button type="button" className="btn-secondary" onClick={() => { setFilterEvent('all'); setPage(1) }}>
+                                    {isAr ? 'عرض كل التقارير' : 'Show all reports'}
+                                </button>
+                            </div>
+                        </section>
+                    )}
 
                     {/* KPI Cards */}
                     <div data-reveal-children className="reports-stats mb-8">
@@ -863,7 +937,7 @@ export default function OrgReportCenter() {
                             </select>
                         </div>
 
-                        {refreshing && (
+                        {(refreshing || loading) && (
                             <div className="reports-panel">
                                 <p className="mb-4 text-on-surface-variant">{isAr ? 'جارٍ تحديث التقارير…' : 'Refreshing reports...'}</p>
                                 <div className="skeleton skeleton-line" />
@@ -872,7 +946,7 @@ export default function OrgReportCenter() {
                             </div>
                         )}
 
-                        {!refreshing && filtered.length === 0 && (
+                        {!refreshing && !loading && filtered.length === 0 && (
                             <div className="empty-state">
                                 <span className="empty-state__icon"><span className="material-symbols-outlined" aria-hidden="true">inbox</span></span>
                                 <h3>{isAr ? 'لا توجد تقارير مطابقة' : 'No reports yet'}</h3>
@@ -883,7 +957,7 @@ export default function OrgReportCenter() {
                             </div>
                         )}
 
-                        {!refreshing && filtered.length > 0 && (
+                        {!refreshing && !loading && filtered.length > 0 && (
                             <>
                                 {/* Desktop / tablet: table */}
                                 <div className="reports-panel rounded-2xl reports-desktop-only" style={{ padding: 0, overflow: 'hidden' }}>
@@ -915,7 +989,7 @@ export default function OrgReportCenter() {
                                                             <td className="font-semibold text-on-surface">{displayName}</td>
                                                             <td><TypeChip type={r.type} isAr={isAr} /></td>
                                                             <td>{getLocalizedEvent(r.event, isAr)}</td>
-                                                            <td className="text-on-surface-variant">{getLocalizedPeriod(r.period, isAr)}</td>
+                                                            <td className="text-on-surface-variant">{getLocalizedPeriod(r, isAr)}</td>
                                                             <td className="whitespace-nowrap text-on-surface-variant">{formatDate(r.date, isAr)}</td>
                                                             <td><span className="reports-format">{r.format}</span></td>
                                                             <td style={{ textAlign: 'end' }}>
@@ -939,7 +1013,7 @@ export default function OrgReportCenter() {
                                                     <span className="reports-card__name">{displayName}</span>
                                                     <TypeChip type={r.type} isAr={isAr} />
                                                     <span className="reports-card__meta">
-                                                        {getLocalizedEvent(r.event, isAr)} · {getLocalizedPeriod(r.period, isAr)}
+                                                        {getLocalizedEvent(r.event, isAr)} · {getLocalizedPeriod(r, isAr)}
                                                     </span>
                                                     <span className="reports-card__meta">
                                                         {formatDate(r.date, isAr)} · {r.format}
@@ -1026,10 +1100,10 @@ export default function OrgReportCenter() {
                                         onChange={e => setCreateForm(f => ({ ...f, event: e.target.value }))}
                                     >
                                         {createForm.type !== 'Event Performance' && (
-                                            <option value="All Events">{isAr ? 'جميع الفعاليات' : 'All Events'}</option>
+                                            <option value="">{isAr ? 'جميع الفعاليات' : 'All Events'}</option>
                                         )}
-                                        {DETAILED_EVENTS.map(ev => (
-                                            <option key={ev.name} value={ev.name}>{isAr ? ev.nameAr : ev.name}</option>
+                                        {options.events.map(ev => (
+                                            <option key={ev.slug} value={ev.slug}>{ev.title}</option>
                                         ))}
                                     </select>
                                 </label>
@@ -1087,8 +1161,8 @@ export default function OrgReportCenter() {
                                 <button type="button" className="btn-secondary" onClick={() => setCreateModal({ open: false })}>
                                     {isAr ? 'إلغاء' : 'Cancel'}
                                 </button>
-                                <button type="submit" className="btn-primary">
-                                    {isAr ? 'توليد التقرير الآن' : 'Generate Report'}
+                                <button type="submit" className="btn-primary" disabled={creating}>
+                                    {creating ? (isAr ? 'جارٍ التوليد…' : 'Generating…') : (isAr ? 'توليد التقرير الآن' : 'Generate Report')}
                                 </button>
                             </div>
                         </form>
@@ -1176,7 +1250,7 @@ export default function OrgReportCenter() {
                                         <div className="report-view__chips">
                                             <TypeChip type={report.type} isAr={isAr} />
                                             <span className="report-meta-chip"><span className="material-symbols-outlined" aria-hidden="true">event</span>{getLocalizedEvent(report.event, isAr)}</span>
-                                            <span className="report-meta-chip"><span className="material-symbols-outlined" aria-hidden="true">date_range</span>{getLocalizedPeriod(report.period, isAr)}</span>
+                                            <span className="report-meta-chip"><span className="material-symbols-outlined" aria-hidden="true">date_range</span>{getLocalizedPeriod(report, isAr)}</span>
                                             <span className="report-meta-chip"><span className="material-symbols-outlined" aria-hidden="true">schedule</span>{formatDate(report.date, isAr)}</span>
                                         </div>
                                     </div>
@@ -1231,11 +1305,11 @@ export default function OrgReportCenter() {
 
                             {/* Footer */}
                             <footer className="report-view__foot">
-                                <button type="button" className="btn-secondary" onClick={() => { exportReport(report, 'Excel', isAr); toast(isAr ? 'تم تجهيز ملف الـ Excel' : 'Report file is ready') }}>
+                                <button type="button" className="btn-secondary" onClick={() => handleDownload(report, 'Excel')}>
                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">table_view</span>
                                     {isAr ? 'تحميل كملف Excel' : 'Download Excel'}
                                 </button>
-                                <button type="button" className="btn-primary" onClick={() => { exportReport(report, 'PDF', isAr); toast(isAr ? 'تم تجهيز ملف الـ PDF' : 'Report file is ready') }}>
+                                <button type="button" className="btn-primary" onClick={() => handleDownload(report, 'PDF')}>
                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }} aria-hidden="true">picture_as_pdf</span>
                                     {isAr ? 'تحميل كملف PDF' : 'Download PDF'}
                                 </button>

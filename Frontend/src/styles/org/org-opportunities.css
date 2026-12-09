@@ -322,6 +322,18 @@ html.dark .opp-filter-btn .filter-count {
     text-align: start;
 }
 
+/* The actions column (last) hugs its buttons so they never spill into the applicants
+   column; on narrow screens the table scrolls sideways instead of overlapping. */
+.opp-table {
+    min-width: 920px;
+}
+
+.opp-table th:last-child,
+.opp-table td:last-child {
+    width: 1%;
+    white-space: nowrap;
+}
+
 .opp-table th {
     font-family: var(--font-body);
     font-size: 11px;

@@ -42,6 +42,7 @@ class DemoSeeder extends Seeder
             $orgs = $this->organizations();
             $events = $this->events($orgs);
             $this->skills($users);
+            $this->studentDemographics($users);
             $this->registrations($events, $users);
             $this->teams($events, $users);
             $this->studentProfileData($users['student'], $events);
@@ -167,6 +168,24 @@ class DemoSeeder extends Seeder
         Storage::disk('local')->put($path, $pdf);
 
         return $path;
+    }
+
+    /** major + city for the demo students, so the org reports have data to group. */
+    private function studentDemographics(array $users): void
+    {
+        $rows = [
+            'student' => ['it', 'amman'],
+            'student2' => ['engineering', 'irbid'],
+            'student3' => ['data_ai', 'zarqa'],
+            'student4' => ['business', 'amman'],
+            'student5' => ['design', 'aqaba'],
+            'student6' => ['it', 'irbid'],
+        ];
+
+        foreach ($rows as $key => [$major, $city]) {
+            $users[$key]->update(['major' => $major, 'city' => $city]);
+        }
+        // newbie is left empty on purpose: the onboarding wizard asks for them.
     }
 
     /** @return array<string, Event> */

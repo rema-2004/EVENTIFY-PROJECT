@@ -210,7 +210,8 @@ export default function OrgPosts() {
     }, [])
     const eventOptions = [
         NO_EVENT_OPTION,
-        ...orgEvents.map(o => ({ id: o.id, label: { en: o.name, ar: o.name } })),
+        // An event without a slug (id '') cannot be linked, and its '' id would clash with "no event".
+        ...orgEvents.filter(o => o.id).map(o => ({ id: o.id, label: { en: o.name, ar: o.name } })),
     ]
 
     function handleImageChange(e) {

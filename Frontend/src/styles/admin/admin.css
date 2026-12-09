@@ -352,7 +352,9 @@
 .org-dropdown__panel {
     position: absolute;
     top: calc(100% + 8px);
-    right: 0;
+    /* End edge of the button (right in English, left in Arabic) so the panel opens
+       toward the inside of the screen instead of being cut off at the edge. */
+    inset-inline-end: 0;
     z-index: 100;
     width: 320px;
     max-width: min(340px, calc(100vw - 32px));

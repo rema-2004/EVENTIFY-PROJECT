@@ -6,6 +6,7 @@ import { useTheme } from '../../hooks/useTheme'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
+import { MAJORS, CITIES } from '../../utils/studentOptions'
 import { autoAbout, isAutoAbout } from '../../utils/autoAbout'
 import { useAuth } from '../../hooks/useAuth'
 import { profileService } from '../../services/user/profileService.js'
@@ -459,8 +460,13 @@ export default function Profile() {
         name: account?.name || '',
         headline: account?.headline || '',
         location: account?.location || '',
+        major: account?.major || '',
+        city: account?.city || '',
         about: account?.about || '',
     }
+    // Keys come from the API (major / city); labels follow the site language.
+    const majorLabel = profile.major ? (MAJORS.find((m) => m.key === profile.major)?.[ar ? 'ar' : 'en'] || account?.major_label || '') : ''
+    const cityLabel = profile.city ? (CITIES.find((c) => c.key === profile.city)?.[ar ? 'ar' : 'en'] || account?.city_label || '') : ''
     // A bio generated from the quick questions follows the site language.
     if (profile.headline && isAutoAbout(profile.about, profile.headline)) {
         profile.about = autoAbout(profile.headline, ar)
@@ -513,6 +519,8 @@ export default function Profile() {
             name: (draft.name || '').trim(),
             headline: (draft.headline || '').trim(),
             location: (draft.location || '').trim(),
+            major: draft.major || '',
+            city: draft.city || '',
             about: (draft.about || '').trim(),
             skills: typeof draft.skills === 'string'
                 ? draft.skills.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
@@ -535,6 +543,8 @@ export default function Profile() {
                 name: next.name,
                 headline: next.headline || null,
                 location: next.location || null,
+                major: next.major || null,
+                city: next.city || null,
                 about: next.about || null,
                 skills: [...new Map(next.skills.map((x) => [x.toLowerCase(), x])).values()],
                 interests: [...new Map(next.interests.map((x) => [x.toLowerCase(), x])).values()],
@@ -792,6 +802,18 @@ export default function Profile() {
                                     <label key={key} className={LABEL}>
                                         {label}
                                         <input className={INPUT} maxLength={max} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+                                    </label>
+                                ))}
+                                {[
+                                    { key: 'major', label: ar ? 'التخصص' : 'Major', options: MAJORS },
+                                    { key: 'city', label: ar ? 'المدينة' : 'City', options: CITIES },
+                                ].map(({ key, label, options }) => (
+                                    <label key={key} className={LABEL}>
+                                        {label}
+                                        <select className={INPUT} value={draft[key] || ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
+                                            <option value="">{ar ? 'غير محدد' : 'Not specified'}</option>
+                                            {options.map((o) => <option key={o.key} value={o.key}>{ar ? o.ar : o.en}</option>)}
+                                        </select>
                                     </label>
                                 ))}
                                 <label className={LABEL}>
@@ -1324,15 +1346,13 @@ export default function Profile() {
                                         <span className="material-symbols-outlined text-[18px]">location_on</span>
                                         {profile.location}
                                     </p>
+                                    {(majorLabel || cityLabel) && (
+                                        <p className={`font-body-md text-body-md text-outline mt-1 flex items-center gap-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <span className="material-symbols-outlined text-[18px]">school</span>
+                                            {[majorLabel, cityLabel].filter(Boolean).join(' · ')}
+                                        </p>
+                                    )}
                                 </div>
-                            </div>
-                            <div className={`flex flex-wrap sm:flex-nowrap gap-2 w-full md:w-auto ${ar ? 'flex-row-reverse' : ''}`}>
-                                <button type="button" className="flex-1 md:flex-none text-center px-6 py-2.5 border border-outline-variant text-primary rounded-full font-label-md text-label-md hover:bg-surface-container-low transition-colors" onClick={openEdit}>
-                                    {ar ? 'تعديل الملف' : 'Edit Profile'}
-                                </button>
-                                <Link className="flex-1 md:flex-none text-center px-6 py-2.5 rounded-full font-label-md text-label-md transition-colors hover:opacity-90" style={{ backgroundColor: '#FF4D2E', color: '#fff' }} to="/app/explore">
-                                    {ar ? 'أبحث عن فرص' : 'Looking for opportunities'}
-                                </Link>
                             </div>
                         </div>
                         <div className="px-8 pb-8">

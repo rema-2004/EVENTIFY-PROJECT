@@ -13,5 +13,7 @@ export const eventService = {
 
     save: (eventSlug) => http.post(`/events/${eventSlug}/save`),
     unsave: (eventSlug) => http.delete(`/events/${eventSlug}/save`),
+    // Counts one share (public route, 5 requests/minute). Answers { data: { shares_count } }.
+    share: (eventSlug) => http.post(`/events/${eventSlug}/share`),
     savedOpportunities: (params) => http.get('/my/saved-opportunities', params),
 }
