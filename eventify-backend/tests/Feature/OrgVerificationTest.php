@@ -35,6 +35,7 @@ class OrgVerificationTest extends TestCase
     {
         return array_merge([
             'type' => 'University',
+            'description' => 'We organize student events and competitions.',
             'representative_name' => 'Sara Ali',
             'representative_phone' => '0791234567',
             'document' => $this->pdf(),
@@ -64,7 +65,7 @@ class OrgVerificationTest extends TestCase
         Storage::fake('local');
         $token = $this->signUp();
 
-        $this->submit($token, ['description' => null, 'representative_title' => null])
+        $this->submit($token, ['representative_title' => null])
             ->assertOk()
             ->assertJsonPath('data.status', 'pending')
             ->assertJsonMissingPath('data.representative_name')
@@ -75,6 +76,7 @@ class OrgVerificationTest extends TestCase
         $this->assertNotNull($org->authority_confirmed_at);
         $this->assertNotNull($org->accuracy_confirmed_at);
         $this->assertSame('University', $org->type);
+        $this->assertSame('We organize student events and competitions.', $org->description);
         $this->assertSame('Sara Ali', $org->representative_name);
         $this->assertSame('0791234567', $org->representative_phone);
         $this->assertCount(1, $org->documents);
@@ -102,6 +104,7 @@ class OrgVerificationTest extends TestCase
 
         $this->submit($token, ['representative_name' => ''])->assertStatus(422);
         $this->submit($token, ['representative_phone' => ''])->assertStatus(422);
+        $this->submit($token, ['description' => ''])->assertStatus(422);
         $this->submit($token, ['type' => 'Bakery'])->assertStatus(422);
         $this->submit($token, ['type' => ''])->assertStatus(422);
         $this->submit($token, ['confirm_authority' => false])->assertStatus(422);

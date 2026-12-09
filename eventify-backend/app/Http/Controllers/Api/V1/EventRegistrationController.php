@@ -107,6 +107,17 @@ class EventRegistrationController extends Controller
             details: 'Participant registered for an event.',
         );
 
+        // Tell the student right away that the application was saved and is
+        // waiting for review. Without it the notifications page stays empty
+        // until the organization decides, which can take days. Only the
+        // student is notified here (the organization is not).
+        PlatformNotification::send(
+            $user,
+            'registration_submitted',
+            "Your registration for \"{$event->title}\" was received and is waiting for the organization to review it.",
+            PlatformNotification::context($event),
+        );
+
         $registration->load(['event', 'team']);
 
         return $this->success(

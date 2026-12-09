@@ -43,9 +43,12 @@ class UpdateProfileRequest extends FormRequest
                 'string',
                 'current_password:organization',
             ],
-          
+
             'type' => ['nullable', 'string', Rule::in(Organization::types())],
-            'description' => ['nullable', 'string', 'max:2000'],
+            // Required once the organization has one: it can be edited but
+            // not emptied. Leaving the field out of the request keeps the
+            // current value (so older accounts can still edit other fields).
+            'description' => ['sometimes', 'required', 'string', 'max:2000'],
             // http/https only, so the frontend never renders a javascript: link.
             'website' => ['nullable', 'url:http,https', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
@@ -59,6 +62,7 @@ class UpdateProfileRequest extends FormRequest
             'email.unique' => 'This email is already registered.',
             'current_password.required' => 'Your current password is required to change the email.',
             'current_password.current_password' => 'The current password is incorrect.',
+            'description.required' => 'The organization description is required.',
         ];
     }
 

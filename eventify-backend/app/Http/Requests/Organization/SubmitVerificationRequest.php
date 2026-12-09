@@ -25,7 +25,8 @@ class SubmitVerificationRequest extends FormRequest
         return [
             // Required here unless the organization already chose it at registration.
             'type' => [$org?->type ? 'nullable' : 'required', 'string', Rule::in(Organization::types())],
-            'description' => ['nullable', 'string', 'max:2000'],
+            // Students decide whether to register by reading it, so it is required.
+            'description' => ['required', 'string', 'max:2000'],
             'website' => ['nullable', 'string', 'url', 'max:255'],
             'city' => ['nullable', 'string', 'max:100'],
             'country' => ['nullable', 'string', 'max:100'],
@@ -42,6 +43,7 @@ class SubmitVerificationRequest extends FormRequest
     {
         return [
             'type.required' => 'Please choose the organization type.',
+            'description.required' => 'The organization description is required.',
             'representative_name.required' => 'The representative name is required.',
             'representative_phone.required' => 'The representative phone is required.',
             'document.required' => 'Please attach the verification document.',
