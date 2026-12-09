@@ -28,10 +28,12 @@ const STATUS_LABELS = {
     rejected: { en: 'rejected', ar: 'مرفوضة' },
 }
 
-// Students come from GET /admin/users (the "All" and "Participants" tabs;
-// that endpoint lists student accounts only). Organizers are organization
-// accounts from GET /admin/organizations: read-only here, since the API has
-// no suspend/delete for organizations.
+// GET /admin/users lists students AND organizations together; each row has
+// role = 'student' | 'organization', and a student and an organization can
+// share the same id (the pair role + id identifies a row). Organizations are
+// read-only here (no suspend/delete for them in the API), so they get an
+// 'org-' prefixed id: it keeps row keys unique and no action can hit a student.
+// The Organizers tab uses GET /admin/organizations.
 const toParticipant = (user) => ({
     id: user.id,
     name: user.name,
@@ -39,6 +41,9 @@ const toParticipant = (user) => ({
     role: 'participant',
     status: user.status,
 })
+
+// A row of GET /admin/users: a student or an organization.
+const toAccount = (row) => (row.role === 'organization' ? toOrganizer(row) : toParticipant(row))
 
 const toOrganizer = (org) => ({
     id: `org-${org.id}`,
@@ -93,7 +98,8 @@ export default function AdminUsers() {
                     meta: res.meta,
                 }
             })
-            : adminService.listUsers({ search: query, page }).then((res) => ({ rows: res.data.map(toParticipant), meta: res.meta }))
+            // Participants tab asks for students only; "All" gets both kinds.
+            : adminService.listUsers({ search: query, page, ...(roleFilter === 'participant' ? { role: 'student' } : {}) }).then((res) => ({ rows: res.data.map(toAccount), meta: res.meta }))
         request
             .then((result) => {
                 if (cancelled) return

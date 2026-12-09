@@ -2,168 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
-
-// Every field/specialization, grouped into categories (one entry per concept, no duplicates
-// between a "broad" and a "granular" version of the same specialization).
-const SPECIALIZATION_CATEGORIES = [
-    {
-        id: 'tech_software',
-        en: 'Tech & Software Development',
-        ar: 'تطوير البرمجيات والتقنية',
-        specializations: [
-            { id: 'full_stack', en: 'Full Stack Developer', ar: 'مطور Full Stack' },
-            { id: 'front_end', en: 'Front-End Developer', ar: 'مطور Front-End' },
-            { id: 'back_end', en: 'Back-End Developer', ar: 'مطور Back-End' },
-            { id: 'sw_eng', en: 'Software Engineering', ar: 'هندسة البرمجيات' },
-            { id: 'mobile_dev', en: 'Mobile App Developer (iOS/Android)', ar: 'مطور تطبيقات موبايل (iOS/Android)' },
-            { id: 'game_developer', en: 'Game Developer', ar: 'مطور ألعاب' },
-            { id: 'blockchain_dev', en: 'Blockchain Developer', ar: 'مطور بلوكتشين' },
-            { id: 'qa_eng', en: 'QA / Test Automation Engineer', ar: 'مهندس ضمان جودة / أتمتة اختبار' },
-            { id: 'solutions_architect', en: 'Solutions Architect', ar: 'مهندس حلول' },
-            { id: 'it_support', en: 'IT Support & Systems Admin', ar: 'دعم فني وإدارة أنظمة' },
-        ],
-    },
-    {
-        id: 'ai_data',
-        en: 'AI, Data & Analytics',
-        ar: 'الذكاء الاصطناعي والبيانات',
-        specializations: [
-            { id: 'ai_eng', en: 'Artificial Intelligence Engineer', ar: 'مهندس ذكاء اصطناعي' },
-            { id: 'ml_eng', en: 'Machine Learning Engineer', ar: 'مهندس تعلم آلة' },
-            { id: 'data_analyst', en: 'Data Analyst', ar: 'محلل بيانات' },
-            { id: 'data_scientist', en: 'Data Scientist', ar: 'عالم بيانات' },
-            { id: 'data_eng', en: 'Data Engineering & Big Data', ar: 'هندسة البيانات والبيانات الضخمة' },
-            { id: 'math_stats', en: 'Mathematics & Statistics', ar: 'الرياضيات والإحصاء' },
-            { id: 'statistics_actuarial', en: 'Statistics & Actuarial Science', ar: 'إحصاء وعلوم اكتوارية' },
-        ],
-    },
-    {
-        id: 'cloud_security_infra',
-        en: 'Cloud, Security & Infrastructure',
-        ar: 'الحوسبة السحابية والأمن والبنية التحتية',
-        specializations: [
-            { id: 'devops_eng', en: 'DevOps Engineer', ar: 'مهندس DevOps' },
-            { id: 'cloud_arch', en: 'Cloud Solutions Architect', ar: 'مهندس حلول سحابية' },
-            { id: 'cyber_analyst', en: 'Cybersecurity Analyst', ar: 'محلل أمن سيبراني' },
-            { id: 'network_eng', en: 'Network Engineer', ar: 'مهندس شبكات' },
-            { id: 'embedded_eng', en: 'Embedded Systems & IoT Engineer', ar: 'مهندس أنظمة مدمجة وإنترنت الأشياء' },
-        ],
-    },
-    {
-        id: 'design_creative',
-        en: 'Design, UX & Creative',
-        ar: 'التصميم والإبداع',
-        specializations: [
-            { id: 'ui_ux_designer', en: 'UI/UX Designer', ar: 'مصمم UI/UX' },
-            { id: 'product_designer', en: 'Product Designer', ar: 'مصمم منتج' },
-            { id: 'graphic_designer', en: 'Graphic & Visual Designer', ar: 'مصمم جرافيك وبصري' },
-            { id: 'animation_motion', en: 'Animation & Motion Graphics', ar: 'رسوم متحركة وموشن جرافيك' },
-            { id: 'video_editor', en: 'Video Editor / Content Creator', ar: 'مونتير فيديو / صانع محتوى' },
-            { id: 'fashion_design', en: 'Fashion Design', ar: 'تصميم أزياء' },
-            { id: 'interior_design', en: 'Interior Design', ar: 'تصميم داخلي' },
-            { id: 'fine_arts', en: 'Fine Arts', ar: 'فنون جميلة' },
-            { id: 'music', en: 'Music & Performing Arts', ar: 'موسيقى وفنون أدائية' },
-        ],
-    },
-    {
-        id: 'engineering',
-        en: 'Engineering',
-        ar: 'الهندسة',
-        specializations: [
-            { id: 'electrical_eng', en: 'Electrical Engineer', ar: 'مهندس كهرباء' },
-            { id: 'mechanical_eng', en: 'Mechanical Engineer', ar: 'مهندس ميكانيكي' },
-            { id: 'civil_eng_spec', en: 'Civil Engineer', ar: 'مهندس مدني' },
-            { id: 'architecture', en: 'Architecture', ar: 'عمارة' },
-            { id: 'urban_planning', en: 'Urban Planning', ar: 'تخطيط عمراني' },
-            { id: 'biomedical_eng_spec', en: 'Biomedical Engineer', ar: 'مهندس طبي حيوي' },
-            { id: 'aerospace_eng', en: 'Aerospace Engineering', ar: 'هندسة طيران وفضاء' },
-            { id: 'chemical_eng', en: 'Chemical Engineering', ar: 'هندسة كيميائية' },
-            { id: 'mining_eng', en: 'Mining & Petroleum Engineering', ar: 'هندسة تعدين وبترول' },
-            { id: 'renewable_energy', en: 'Renewable & Sustainable Energy', ar: 'طاقة متجددة ومستدامة' },
-            { id: 'robotics', en: 'Robotics & Mechatronics', ar: 'الروبوتات والميكاترونكس' },
-            { id: 'industrial_eng', en: 'Industrial Engineering', ar: 'الهندسة الصناعية' },
-        ],
-    },
-    {
-        id: 'business_management',
-        en: 'Business, Management & Finance',
-        ar: 'الأعمال والإدارة والمال',
-        specializations: [
-            { id: 'business_analyst', en: 'Business Analyst', ar: 'محلل أعمال' },
-            { id: 'business_admin', en: 'Business Administration', ar: 'إدارة أعمال' },
-            { id: 'entrepreneurship', en: 'Entrepreneurship & Startups', ar: 'ريادة أعمال ومشاريع ناشئة' },
-            { id: 'project_manager', en: 'Technical Project Manager', ar: 'مدير مشاريع تقنية' },
-            { id: 'accountant', en: 'Accounting & Finance', ar: 'محاسبة ومالية' },
-            { id: 'economist', en: 'Economics', ar: 'اقتصاد' },
-            { id: 'hr_specialist', en: 'Human Resources Specialist', ar: 'مختص موارد بشرية' },
-            { id: 'supply_chain', en: 'Supply Chain & Logistics', ar: 'سلاسل إمداد ولوجستيات' },
-            { id: 'digital_marketer', en: 'Digital Marketing & E-commerce', ar: 'تسويق رقمي وتجارة إلكترونية' },
-            { id: 'fintech', en: 'Business & Finance Tech', ar: 'تكنولوجيا المال والأعمال' },
-            { id: 'mis', en: 'MIS & Business Tech', ar: 'نظم معلومات وتكنولوجيا أعمال' },
-            { id: 'tourism_hospitality', en: 'Tourism & Hospitality Management', ar: 'إدارة سياحة وضيافة' },
-        ],
-    },
-    {
-        id: 'health_medicine',
-        en: 'Health & Medicine',
-        ar: 'الصحة والطب',
-        specializations: [
-            { id: 'medicine', en: 'Medicine', ar: 'طب' },
-            { id: 'dentistry', en: 'Dentistry', ar: 'طب أسنان' },
-            { id: 'pharmacy', en: 'Pharmacy', ar: 'صيدلة' },
-            { id: 'nursing', en: 'Nursing', ar: 'تمريض' },
-            { id: 'public_health', en: 'Public Health', ar: 'صحة عامة' },
-            { id: 'nutrition', en: 'Nutrition & Dietetics', ar: 'تغذية وحمية' },
-            { id: 'physiotherapy', en: 'Physiotherapy', ar: 'علاج طبيعي' },
-            { id: 'veterinary', en: 'Veterinary Medicine', ar: 'طب بيطري' },
-            { id: 'sports_science', en: 'Sports Science', ar: 'علوم رياضية' },
-        ],
-    },
-    {
-        id: 'science_research',
-        en: 'Science & Research',
-        ar: 'العلوم والبحث العلمي',
-        specializations: [
-            { id: 'physics', en: 'Physics', ar: 'فيزياء' },
-            { id: 'chemistry', en: 'Chemistry', ar: 'كيمياء' },
-            { id: 'biology', en: 'Biology', ar: 'أحياء' },
-            { id: 'environmental_science', en: 'Environmental Science', ar: 'علوم بيئية' },
-            { id: 'geology', en: 'Geology & Earth Sciences', ar: 'جيولوجيا وعلوم الأرض' },
-            { id: 'agriculture', en: 'Agriculture & Agribusiness', ar: 'زراعة وأعمال زراعية' },
-            { id: 'food_science', en: 'Food Science & Technology', ar: 'علوم وتكنولوجيا الأغذية' },
-            { id: 'research_academic', en: 'Academic Researcher', ar: 'باحث أكاديمي' },
-        ],
-    },
-    {
-        id: 'humanities_social',
-        en: 'Humanities, Law & Social Sciences',
-        ar: 'الإنسانيات والقانون والعلوم الاجتماعية',
-        specializations: [
-            { id: 'law', en: 'Law & Legal Studies', ar: 'قانون ودراسات قانونية' },
-            { id: 'international_relations', en: 'International Relations', ar: 'علاقات دولية' },
-            { id: 'political_science', en: 'Political Science', ar: 'علوم سياسية' },
-            { id: 'psychology', en: 'Psychology', ar: 'علم النفس' },
-            { id: 'sociology', en: 'Sociology', ar: 'علم اجتماع' },
-            { id: 'education', en: 'Education & Teaching', ar: 'تربية وتعليم' },
-            { id: 'translator', en: 'Translation & Languages', ar: 'ترجمة ولغات' },
-            { id: 'journalist', en: 'Journalism & Media', ar: 'صحافة وإعلام' },
-            { id: 'library_info_science', en: 'Library & Information Science', ar: 'مكتبات وعلم معلومات' },
-        ],
-    },
-    {
-        id: 'other',
-        en: 'Other',
-        ar: 'أخرى',
-        specializations: [
-            { id: 'other', en: 'Other / Not Listed', ar: 'تخصص آخر غير مذكور' },
-        ],
-    },
-]
-
-// Flattened, searchable list of every specialization across all categories
-const ALL_SPECIALIZATIONS = SPECIALIZATION_CATEGORIES.flatMap((category) =>
-    category.specializations.map((spec) => ({ ...spec, categoryId: category.id }))
-)
+import { MAJORS, CITIES } from '../../utils/studentOptions'
+import { ALL_SPECIALIZATIONS } from '../../utils/specializations'
 
 // Skills grouped by category for a browsable + searchable multi-select section
 const SKILL_CATEGORIES = [
@@ -328,54 +168,15 @@ const ALL_INTERESTS = INTEREST_CATEGORIES.flatMap((category) =>
     category.interests.map((interest) => ({ ...interest, categoryId: category.id }))
 )
 
-// Maps a selected specialization id (from ALL_SPECIALIZATIONS) to relevant interest ids,
+// Maps the chosen major (key from utils/studentOptions) to relevant interest ids,
 // so Step 4 can suggest topics based on what the user already picked in Step 1.
-const SPECIALIZATION_TO_INTERESTS = {
-    full_stack: ['web'],
-    front_end: ['web'],
-    back_end: ['web'],
-    sw_eng: ['web', 'ai'],
-    mis: ['product_management', 'startups'],
-    data_eng: ['data', 'ai'],
-    robotics: ['iot', 'embedded'],
-    electrical_eng: ['embedded', 'renewable_energy_interest'],
-    mechanical_eng: ['space', 'renewable_energy_interest'],
-    civil_eng_spec: ['smart_cities', 'environment'],
-    architecture: ['smart_cities'],
-    industrial_eng: ['smart_cities', 'product_management'],
-    biomedical_eng_spec: ['biotech', 'healthtech'],
-    math_stats: ['data', 'ai'],
-    fintech: ['fintech_interest', 'startups'],
-    qa_eng: ['web', 'security'],
-    ai_eng: ['ai'],
-    ml_eng: ['ai', 'data'],
-    data_analyst: ['data'],
-    data_scientist: ['data', 'ai'],
-    mobile_dev: ['mobile'],
-    devops_eng: ['cloud'],
-    cloud_arch: ['cloud'],
-    cyber_analyst: ['security'],
-    network_eng: ['security', 'cloud'],
-    ui_ux_designer: ['uiux'],
-    product_designer: ['uiux', 'product_management'],
-    embedded_eng: ['embedded', 'iot'],
-    game_developer: ['game'],
-    blockchain_dev: ['blockchain'],
-    graphic_designer: ['graphic_design_interest', 'content_creation'],
-    animation_motion: ['animation_interest', 'content_creation'],
-    video_editor: ['content_creation'],
-    digital_marketer: ['digital_marketing_interest', 'ecommerce'],
-    entrepreneurship: ['startups', 'product_management'],
-    business_admin: ['product_management', 'startups'],
-    medicine: ['healthtech'],
-    dentistry: ['healthtech'],
-    pharmacy: ['healthtech', 'biotech'],
-    nursing: ['healthtech', 'social_impact'],
-    public_health: ['healthtech', 'social_impact'],
-    environmental_science: ['environment'],
-    renewable_energy: ['renewable_energy_interest', 'environment'],
-    aerospace_eng: ['space'],
-    education: ['edtech', 'social_impact'],
+const MAJOR_TO_INTERESTS = {
+    it: ['web', 'mobile', 'cloud'],
+    engineering: ['iot', 'embedded', 'smart_cities'],
+    data_ai: ['ai', 'data'],
+    business: ['startups', 'product_management'],
+    design: ['uiux', 'graphic_design_interest'],
+    other: [],
 }
 
 // Maps a selected skill (exact label from SKILL_CATEGORIES) to relevant interest ids
@@ -417,13 +218,15 @@ export default function WizardForm() {
     const [currentStep, setCurrentStep] = useState(1)
     const totalSteps = 4
 
-    // Selected specialization IDs from the unified list (multi-select chips/checkboxes)
-    const [selectedSpecializationIds, setSelectedSpecializationIds] = useState([])
-    // Search query to filter the full specializations list
-    const [specializationSearch, setSpecializationSearch] = useState('')
-    // Tracks whether the headline text is still auto-derived from the selected chips,
-    // so manual edits aren't silently overwritten by further chip clicks.
-    const [isHeadlineAutoDerived, setIsHeadlineAutoDerived] = useState(true)
+    // The student's major: one key from the shared list (utils/studentOptions), saved as PATCH /profile { major }
+    const [selectedMajor, setSelectedMajor] = useState(userProfile?.major || '')
+    const [selectedCity, setSelectedCity] = useState(userProfile?.city || '')
+    // Only when the major is "Other": search the detailed specializations list and use one as the title.
+    const [otherSearch, setOtherSearch] = useState('')
+    const otherQuery = otherSearch.trim().toLowerCase()
+    const otherMatches = otherQuery
+        ? ALL_SPECIALIZATIONS.filter((spec) => spec.en.toLowerCase().includes(otherQuery) || spec.ar.includes(otherSearch.trim())).slice(0, 12)
+        : []
 
     // Form inputs state
     const [formData, setFormData] = useState({
@@ -461,14 +264,6 @@ export default function WizardForm() {
     const [isSaving, setIsSaving] = useState(false)
     const [isUnlocking, setIsUnlocking] = useState(false)
 
-    // Specializations filtered by the search query, selected ones always kept visible on top
-    const normalizedSearch = specializationSearch.trim().toLowerCase()
-    const filteredSpecializations = normalizedSearch
-        ? ALL_SPECIALIZATIONS.filter((spec) =>
-              spec.en.toLowerCase().includes(normalizedSearch) || spec.ar.includes(specializationSearch.trim())
-          )
-        : ALL_SPECIALIZATIONS
-
     // Skills filtered by the search query (flat list); grouped by category when no search is active
     const normalizedSkillSearch = skillSearch.trim().toLowerCase()
     const filteredSkillsFlat = normalizedSkillSearch
@@ -486,9 +281,7 @@ export default function WizardForm() {
     // Smart suggestions: interests related to the specializations & skills already picked in Steps 1-2,
     // excluding whatever the user already selected as an interest.
     const suggestedInterestIds = new Set()
-    selectedSpecializationIds.forEach((specId) => {
-        (SPECIALIZATION_TO_INTERESTS[specId] || []).forEach((interestId) => suggestedInterestIds.add(interestId))
-    })
+    ;(MAJOR_TO_INTERESTS[selectedMajor] || []).forEach((interestId) => suggestedInterestIds.add(interestId))
     formData.skills.forEach((skill) => {
         (SKILL_TO_INTERESTS[skill] || []).forEach((interestId) => suggestedInterestIds.add(interestId))
     })
@@ -499,39 +292,17 @@ export default function WizardForm() {
         .slice(0, 6)
 
     // Validation rules
-    const isStep1Valid = Boolean(formData.headline && formData.headline.trim().length > 0)
+    const hasTitle = Boolean(formData.headline && formData.headline.trim().length > 0)
+    // Title, major and city are all required here (the organizers' reports group students by major and city).
+    const isStep1Valid = hasTitle && Boolean(selectedMajor) && Boolean(selectedCity)
     const isStep2Valid = Boolean(formData.skills && formData.skills.length > 0)
 
-    // Builds the combined headline from the selected specialization chips, in the current language.
-    const buildDerivedHeadline = (specializationIds) => {
-        return specializationIds
-            .map((id) => ALL_SPECIALIZATIONS.find((s) => s.id === id))
-            .filter(Boolean)
-            .map((s) => (ar ? s.ar : s.en))
-            .join(ar ? ' / ' : ' & ')
+    // Pick (or un-pick) the major. The title stays the student's own text (a major isn't a job title).
+    const handleSelectMajor = (major) => {
+        setSelectedMajor((prev) => (prev === major.key ? '' : major.key))
     }
 
-    // Toggle a specialization chip (supports multiple at once)
-    const handleToggleSpecialization = (specialization) => {
-        setSelectedSpecializationIds((prevIds) => {
-            const nextIds = prevIds.includes(specialization.id)
-                ? prevIds.filter((id) => id !== specialization.id)
-                : [...prevIds, specialization.id]
-
-            if (isHeadlineAutoDerived) {
-                setFormData((prev) => ({
-                    ...prev,
-                    headline: buildDerivedHeadline(nextIds),
-                }))
-            }
-
-            return nextIds
-        })
-    }
-
-    // Manual edits to the headline field stop future chip clicks from overwriting it
     const handleHeadlineChange = (value) => {
-        setIsHeadlineAutoDerived(false)
         setFormData((prev) => ({ ...prev, headline: value }))
     }
 
@@ -692,6 +463,8 @@ export default function WizardForm() {
                 headline: formData.headline.trim(),
                 education: formData.headline.trim(),
                 location: (formData.location || '').trim(),
+                ...(selectedMajor ? { major: selectedMajor } : {}),
+                ...(selectedCity ? { city: selectedCity } : {}),
                 // Left empty when skipped: the profile builds it in the current language (utils/autoAbout).
                 about: (formData.about || '').trim(),
                 skills: formData.skills,
@@ -818,177 +591,164 @@ export default function WizardForm() {
                             </h2>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                                 {ar
-                                    ? 'يجب ملء المسمى والتخصص للبدء، ابحث واختر مجالًا واحدًا أو أكثر من القائمة بالأسفل أو اكتب تخصصك بالتحديد'
-                                    : 'Title/specialization is required so AI can match relevant hackathons.'}
-                            </p>
-                            <p className="text-[11px] text-gray-400 dark:text-gray-500 italic">
-                                {ar
-                                    ? 'يمكنك اختيار أكثر من مجال أو تخصص في حال كان لديك أكثر من اهتمام'
-                                    : 'You can select more than one field if you have multiple specializations or interests.'}
+                                    ? 'اختر تخصصك من القائمة، واكتب المسمى الوظيفي أو غيّره إذا بدك'
+                                    : 'Pick your major from the list, then confirm or edit your title.'}
                             </p>
                         </div>
 
-                        {/* All Fields & Specializations - Single Unified Searchable Multi-select Section */}
+                        {/* Major: one of the platform's fixed majors (same list as the profile page) */}
                         <div className="space-y-2 pt-1">
-                            <div className="flex items-center justify-between gap-2">
-                                <div className="space-y-0.5">
-                                    <p className="text-xs font-bold text-[#0E1116] dark:text-white">
-                                        {ar ? 'كل المجالات والتخصصات' : 'All Fields & Specializations'}
-                                    </p>
-                                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
-                                        {ar
-                                            ? 'ابحث واختر كل المجالات والتخصصات التي تنطبق عليك، مهما كان مجالها'
-                                            : 'Search and select every field or specialization that applies to you, from any discipline.'}
-                                    </p>
-                                </div>
-                                {selectedSpecializationIds.length > 0 && (
-                                    <span className="shrink-0 text-[11px] font-bold px-2 py-1 rounded-full bg-[#FF4D2E]/15 text-[#E23B1C] dark:text-[#FF8566]">
-                                        {selectedSpecializationIds.length} {ar ? 'محدد' : 'selected'}
-                                    </span>
-                                )}
+                            <div className="space-y-0.5">
+                                <p className="text-xs font-bold text-[#0E1116] dark:text-white">
+                                    {ar ? 'التخصص *' : 'Major *'}
+                                </p>
+                                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                    {ar ? 'اختر التخصص الأقرب لك' : 'Pick the major closest to yours.'}
+                                </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {MAJORS.map((major) => {
+                                    const isSelected = selectedMajor === major.key
+                                    return (
+                                        <button
+                                            key={major.key}
+                                            type="button"
+                                            role="radio"
+                                            aria-checked={isSelected}
+                                            onClick={() => handleSelectMajor(major)}
+                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
+                                                isSelected
+                                                    ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                    : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
+                                            }`}
+                                        >
+                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                            <span>{ar ? major.ar : major.en}</span>
+                                        </button>
+                                    )
+                                })}
                             </div>
 
-                            {/* Search box to filter the full list */}
-                            <div className="relative">
-                                <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-[18px] text-gray-400">
-                                    search
-                                </span>
-                                <input
-                                    type="text"
-                                    value={specializationSearch}
-                                    onChange={(e) => setSpecializationSearch(e.target.value)}
-                                    placeholder={ar ? 'ابحث عن تخصصك (مثال: طب، تسويق، أمن سيبراني)...' : 'Search specializations (e.g. Medicine, Marketing, Cybersecurity)...'}
-                                    className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
-                                />
-                            </div>
-
-                            <div className="max-h-60 overflow-y-auto pr-1 space-y-3">
-                                {normalizedSearch ? (
-                                    filteredSpecializations.length > 0 ? (
-                                        <div className="flex flex-wrap gap-2">
-                                            {filteredSpecializations.map((spec) => {
-                                                const isSelected = selectedSpecializationIds.includes(spec.id)
+                            {selectedMajor === 'other' && (
+                                <div className="space-y-2 pt-1">
+                                    <div className="relative">
+                                        <span className="material-symbols-outlined absolute top-1/2 -translate-y-1/2 left-3 rtl:left-auto rtl:right-3 text-[18px] text-gray-400">
+                                            search
+                                        </span>
+                                        <input
+                                            type="text"
+                                            value={otherSearch}
+                                            onChange={(e) => setOtherSearch(e.target.value)}
+                                            placeholder={ar ? 'ابحث عن تخصصك (مثال: طب، تسويق، أمن سيبراني)...' : 'Search your field (e.g. Medicine, Marketing, Cybersecurity)...'}
+                                            className="w-full py-2.5 pl-10 pr-3.5 rtl:pl-3.5 rtl:pr-10 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
+                                        />
+                                    </div>
+                                    {otherQuery && (otherMatches.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2 max-h-36 overflow-y-auto rounded-xl border border-black/10 dark:border-white/10 bg-white/60 dark:bg-white/5 p-3">
+                                            {otherMatches.map((spec) => {
                                                 const label = ar ? spec.ar : spec.en
+                                                const isPicked = formData.headline === label
                                                 return (
                                                     <button
                                                         key={spec.id}
                                                         type="button"
-                                                        role="checkbox"
-                                                        aria-checked={isSelected}
-                                                        onClick={() => handleToggleSpecialization(spec)}
+                                                        onClick={() => handleHeadlineChange(label)}
                                                         className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                                                            isSelected
-                                                                ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
+                                                            isPicked
+                                                                ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm'
                                                                 : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
                                                         }`}
                                                     >
-                                                        {isSelected && <span className="mr-1 font-bold">✔</span>}
-                                                        <span>{label}</span>
+                                                        {label}
                                                     </button>
                                                 )
                                             })}
                                         </div>
                                     ) : (
                                         <p className="text-xs text-gray-500 italic py-1">
-                                            {ar ? 'لا يوجد تخصص مطابق لبحثك' : 'No specialization matches your search'}
+                                            {ar ? 'لا يوجد تخصص مطابق، اكتب تخصصك في خانة المسمى بالأسفل' : 'No match. Type your field in the title box below.'}
                                         </p>
-                                    )
-                                ) : (
-                                    SPECIALIZATION_CATEGORIES.map((category) => (
-                                        <div key={category.id} className="space-y-1.5">
-                                            <p className="text-[11px] font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                                                {ar ? category.ar : category.en}
-                                            </p>
-                                            <div className="flex flex-wrap gap-2">
-                                                {category.specializations.map((spec) => {
-                                                    const isSelected = selectedSpecializationIds.includes(spec.id)
-                                                    const label = ar ? spec.ar : spec.en
-                                                    return (
-                                                        <button
-                                                            key={spec.id}
-                                                            type="button"
-                                                            role="checkbox"
-                                                            aria-checked={isSelected}
-                                                            onClick={() => handleToggleSpecialization(spec)}
-                                                            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer border ${
-                                                                isSelected
-                                                                    ? 'bg-[#FF4D2E] text-white border-[#FF4D2E] shadow-sm scale-105'
-                                                                    : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
-                                                            }`}
-                                                        >
-                                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
-                                                            <span>{label}</span>
-                                                        </button>
-                                                    )
-                                                })}
-                                            </div>
-                                        </div>
-                                    ))
-                                )}
-                            </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
 
-                        {/* Detailed Title / Location Inputs - Spacious 3 Columns */}
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-black/10 dark:border-white/10">
-                            <div className="space-y-1 md:col-span-1">
-                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300 flex items-center justify-between">
-                                    <span>
-                                        {ar ? 'المسمى / التخصص *' : 'Title / Specialization *'}
-                                    </span>
-                                    <span className="text-[10px] text-[#E23B1C] dark:text-[#FF8566] font-bold">
-                                        {ar ? 'إلزامي' : 'Required'}
-                                    </span>
+                        {/* Personal details: two even columns, required fields marked with * */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-4 gap-y-4 pt-5 border-t border-black/10 dark:border-white/10">
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300" htmlFor="wizard-name">
+                                    {ar ? 'الاسم' : 'Name'}
                                 </label>
                                 <input
+                                    id="wizard-name"
+                                    type="text"
+                                    value={formData.name}
+                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                    maxLength={60}
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors border-black/15 dark:border-white/15 focus:border-[#FF4D2E]"
+                                    placeholder={ar ? 'اسمك الكامل' : 'Your full name'}
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300" htmlFor="wizard-city">
+                                    {ar ? 'المدينة *' : 'City *'}
+                                </label>
+                                <select
+                                    id="wizard-city"
+                                    value={selectedCity}
+                                    onChange={(e) => setSelectedCity(e.target.value)}
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors border-black/15 dark:border-white/15 focus:border-[#FF4D2E]"
+                                >
+                                    <option value="">{ar ? 'اختر المدينة' : 'Select your city'}</option>
+                                    {CITIES.map((c) => <option key={c.key} value={c.key}>{ar ? c.ar : c.en}</option>)}
+                                </select>
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300" htmlFor="wizard-headline">
+                                    {ar ? 'المسمى التعريفي *' : 'Headline *'}
+                                </label>
+                                <input
+                                    id="wizard-headline"
                                     type="text"
                                     list="specialization-suggestions"
                                     value={formData.headline}
                                     onChange={(e) => handleHeadlineChange(e.target.value)}
-                                    className={`w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors ${
-                                        !isStep1Valid ? 'border-red-500/50 focus:border-red-500' : 'border-black/15 dark:border-white/15 focus:border-[#FF4D2E]'
-                                    }`}
+                                    maxLength={100}
+                                    className={`w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors ${!hasTitle ? 'border-red-500/50 focus:border-red-500' : 'border-black/15 dark:border-white/15 focus:border-[#FF4D2E]'}`}
                                     placeholder={ar ? 'مثال: مهندس برمجيات / علوم حاسوب' : 'e.g. Software Engineer / Computer Science'}
                                     required
                                 />
                                 <datalist id="specialization-suggestions">
-                                    {ALL_SPECIALIZATIONS.map((s) => (
-                                        <option key={s.id} value={ar ? s.ar : s.en} />
+                                    {ALL_SPECIALIZATIONS.map((spec) => (
+                                        <option key={spec.id} value={ar ? spec.ar : spec.en} />
                                     ))}
                                 </datalist>
-                                {!isStep1Valid && (
-                                    <p className="text-[11px] text-red-400 flex items-center gap-1">
-                                        <span className="material-symbols-outlined text-[13px]">info</span>
-                                        <span>{ar ? 'يرجى كتابة المسمى أو التخصص للمتابعة' : 'Title is required to continue'}</span>
-                                    </p>
-                                )}
                             </div>
 
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                    {ar ? 'الاسم' : 'Name'}
+                            <div className="space-y-1.5">
+                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300" htmlFor="wizard-location">
+                                    {ar ? 'الموقع (اختياري)' : 'Location (optional)'}
                                 </label>
                                 <input
-                                    type="text"
-                                    value={formData.name}
-                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
-                                    placeholder="John Nanna"
-                                />
-                            </div>
-
-                            <div className="space-y-1">
-                                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                                    {ar ? 'الموقع' : 'Location'}
-                                </label>
-                                <input
+                                    id="wizard-location"
                                     type="text"
                                     value={formData.location}
                                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-xs focus:outline-none"
+                                    maxLength={100}
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F7F6F3] dark:bg-slate-900 border text-[#0E1116] dark:text-white text-xs focus:outline-none transition-colors border-black/15 dark:border-white/15 focus:border-[#FF4D2E]"
                                     placeholder="Amman, Jordan"
                                 />
                             </div>
                         </div>
+
+                        {!isStep1Valid && (
+                            <p className="text-[11px] text-red-400 flex items-center gap-1">
+                                <span className="material-symbols-outlined text-[13px]">info</span>
+                                <span>{ar ? 'التخصص والمدينة والمسمى التعريفي مطلوبة للمتابعة' : 'Major, city and headline are required to continue'}</span>
+                            </p>
+                        )}
                     </div>
                 )}
 

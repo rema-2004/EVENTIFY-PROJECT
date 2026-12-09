@@ -235,7 +235,9 @@ export default function Opportunity() {
     // DELETE /events/{slug}/register is refused once registration has closed
     // (and a finished / cancelled event has no registration window left).
     const withdrawClosed = comp?.registrationStatus === 'closed' || ['completed', 'cancelled', 'ended'].includes(comp?.displayStatus)
-    const isRegistrationClosed = Boolean(registrationClosedReason) || loadState !== 'ready' || isRegistered || isRejected
+    // The organization cancelled the whole event (display_status falls back to status).
+    const isEventCancelled = comp?.displayStatus === 'cancelled'
+    const isRegistrationClosed = Boolean(registrationClosedReason) || loadState !== 'ready' || isRegistered || isRejected || isEventCancelled
     const isNotOpenYet = registrationClosedReason === 'not_open_yet'
     const capacityNum = Number(comp?.capacity) || 0
     const seatsLeft = comp?.seatsLeft ?? null
@@ -258,6 +260,26 @@ export default function Opportunity() {
                 ? (ar ? 'تم الحفظ لوقت لاحق' : 'Saved for later')
                 : (ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')))
             .catch((err) => showToast(apiErrorMessage(err, ar), 'error'))
+    }
+
+    // Share: the device share sheet when there is one, otherwise copy the link;
+    // then POST /events/{slug}/share so the organizer's engagement report counts it.
+    const handleShare = async () => {
+        if (!comp.slug) return
+        const url = `${window.location.origin}/app/opportunity?event=${comp.slug}`
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: comp.title || 'EVENTIFY', url })
+            } else {
+                await navigator.clipboard.writeText(url)
+                showToast(ar ? 'تم نسخ الرابط' : 'Link copied')
+            }
+        } catch (err) {
+            if (err?.name === 'AbortError') return // user closed the share sheet
+            showToast(ar ? 'تعذرت المشاركة' : 'Could not share', 'error')
+            return
+        }
+        eventService.share(comp.slug).catch(() => { /* counting a share is best-effort */ })
     }
 
     // Individual registration: DELETE /events/{slug}/register, after an inline confirm.
@@ -605,6 +627,8 @@ export default function Opportunity() {
                             >
                                 {applying || loadState === 'loading'
                                     ? (ar ? 'جارٍ التحميل...' : 'Loading...')
+                                    : isEventCancelled
+                                    ? (ar ? 'أُلغيت هذه الفعالية' : 'This event was cancelled')
                                     : isRegistered
                                     ? (ar ? 'أنت مسجّل بالفعل' : 'Already registered')
                                     : isRejected
@@ -621,6 +645,12 @@ export default function Opportunity() {
                                     ? (ar ? 'انتهى موعد التسجيل (مغلق)' : 'Registration Deadline Passed')
                                     : (ar ? catLabels.applyLabel.ar : catLabels.applyLabel.en)}
                             </button>
+                            {isEventCancelled && (
+                                <div className={`rounded-lg border border-error/30 bg-error/5 px-3 py-2.5 text-sm text-on-surface ${ar ? 'text-right' : ''}`} role="note">
+                                    <span className="font-semibold text-error">{ar ? 'تم إلغاء الفعالية: ' : 'Event cancelled: '}</span>
+                                    <span>{ar ? 'ألغتها الجهة المنظمة، ولم يعد التسجيل متاحاً.' : 'The organizer cancelled it, so registration is no longer available.'}</span>
+                                </div>
+                            )}
                             {/* Rejected: the reason the organization wrote (if any). */}
                             {isRejected && (
                                 <div className={`rounded-lg border border-error/30 bg-error/5 px-3 py-2.5 text-sm text-on-surface ${ar ? 'text-right' : ''}`} role="note">
@@ -692,6 +722,14 @@ export default function Opportunity() {
                                     {saved ? 'bookmark_added' : 'bookmark'}
                                 </span>
                                 {ar ? 'حفظ لوقت لاحق' : 'Save for later'}
+                            </button>
+                            <button
+                                type="button"
+                                className="w-full py-3 font-label-md flex items-center justify-center gap-2 border border-outline-variant rounded-lg transition-colors hover:bg-surface-container"
+                                onClick={handleShare}
+                            >
+                                <span className="material-symbols-outlined text-[18px]">share</span>
+                                {ar ? 'مشاركة الفرصة' : 'Share'}
                             </button>
                             <div className={`border-t border-outline-variant/30 pt-4 flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
                                 <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">

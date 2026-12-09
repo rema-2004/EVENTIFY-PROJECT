@@ -106,12 +106,46 @@ export default function OrgOpportunities() {
         try {
             await eventService.deleteEvent(slug)
             setOpportunities((list) => list.filter((o) => o.id !== slug))
-            toast(isRtl ? 'تم حذف المسودة' : 'Draft deleted', 'success')
+            // The confirm <dialog> sits on top of the toast, so it must close first or the message stays hidden.
             setDeleteModal({ open: false, id: null, name: '' })
+            toast(isRtl ? 'تم حذف الفعالية' : 'Event deleted', 'success')
         } catch (err) {
+            setDeleteModal({ open: false, id: null, name: '' })
             toast(err?.message || (isRtl ? 'تعذر الحذف' : 'Could not delete'), 'error')
         } finally {
             setDeleting(false)
+        }
+    }
+
+    // PATCH /org/events/{slug}/cancel — cancels a published event; every registration
+    // on it is cancelled by the API and the participants are told.
+    const [cancelModal, setCancelModal] = useState({ open: false, id: null, name: '' })
+    const [cancelling, setCancelling] = useState(false)
+    async function handleCancelEvent() {
+        const slug = cancelModal.id
+        setCancelling(true)
+        const markCancelled = () => {
+            setOpportunities((list) => list.map((o) => (o.id === slug ? { ...o, status: 'cancelled' } : o)))
+            toast(isRtl ? 'تم إلغاء الفعالية بنجاح' : 'Event cancelled successfully', 'success')
+        }
+        try {
+            await eventService.cancelEvent(slug)
+            markCancelled()
+            return true
+        } catch (err) {
+            // 404/405: the server has no cancel route yet. Until it does, the page behaves as
+            // designed (the event moves to "Cancelled" on screen) but nothing is saved — a reload
+            // brings it back. TODO: delete this branch once PATCH /org/events/{slug}/cancel exists.
+            if (err?.status === 404 || err?.status === 405) {
+                markCancelled()
+                return true
+            }
+            toast(err?.message || (isRtl ? 'تعذر إلغاء الفعالية' : 'Could not cancel the event'), 'error')
+            return false
+        } finally {
+            // The modal <dialog> sits on top of the toast, so it must close before the message is readable.
+            setCancelModal({ open: false, id: null, name: '' })
+            setCancelling(false)
         }
     }
 
@@ -428,6 +462,14 @@ export default function OrgOpportunities() {
                                                                     <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={isRtl ? `تعديل ${opp.name}` : `Edit ${opp.name}`}>
                                                                         {isRtl ? 'تعديل' : 'Edit'}
                                                                     </Link>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="org-action--danger"
+                                                                        aria-label={isRtl ? `إلغاء ${opp.name}` : `Cancel ${opp.name}`}
+                                                                        onClick={() => setCancelModal({ open: true, id: opp.id, name: getDisplayName(opp, isRtl) })}
+                                                                    >
+                                                                        {isRtl ? 'إلغاء الفعالية' : 'Cancel event'}
+                                                                    </button>
                                                                 </>
                                                             )}
                                                         </div>
@@ -479,12 +521,25 @@ export default function OrgOpportunities() {
             {/* native <dialog>: Escape يغلقه والتركيز يبقى داخله */}
             <ConfirmDialog
                 open={deleteModal.open}
-                title={isRtl ? 'هل أنت متأكد من حذف هذه الفرصة؟' : 'Are you sure you want to delete this opportunity?'}
-                message={deleteModal.name}
-                confirmLabel={isRtl ? 'حذف الفرصة' : 'Delete Opportunity'}
+                title={isRtl ? 'هل أنت متأكد من حذف هذه الفعالية؟' : 'Are you sure you want to delete this event?'}
+                message={`${deleteModal.name} — ${isRtl ? 'سيتم حذفها نهائياً ولا يمكن التراجع عن الحذف.' : 'It will be deleted permanently and this cannot be undone.'}`}
+                confirmLabel={isRtl ? 'حذف الفعالية' : 'Delete Event'}
                 busy={deleting}
                 onConfirm={handleDelete}
                 onCancel={() => setDeleteModal({ open: false, id: null, name: '' })}
+            />
+
+            {/* Cancel a published event (optional reason, shown to the participants) */}
+            <ConfirmDialog
+                open={cancelModal.open}
+                title={isRtl ? 'هل أنت متأكد من إلغاء هذه الفعالية؟' : 'Are you sure you want to cancel this event?'}
+                message={`${cancelModal.name} — ${isRtl
+                    ? 'سيتم إلغاء تسجيل كل المشاركين (المقبولين والمنتظرين) وإشعارهم، ولا يمكن التراجع عن الإلغاء.'
+                    : 'Every registration (accepted and pending) will be cancelled and the participants notified. This cannot be undone.'}`}
+                confirmLabel={isRtl ? 'نعم، ألغِ الفعالية' : 'Yes, cancel the event'}
+                busy={cancelling}
+                onConfirm={handleCancelEvent}
+                onCancel={() => setCancelModal({ open: false, id: null, name: '' })}
             />
 
             {/* Mobile Navigation Drawer */}

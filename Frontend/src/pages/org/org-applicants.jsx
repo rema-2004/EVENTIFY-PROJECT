@@ -182,8 +182,16 @@ export default function OrgApplicants() {
                     .filter((o) => !UNPUBLISHED.includes(o.status))
                     .map((o) => ({ id: o.id, opp: o, all: null }))
                 setEvents(published)
+                // Open the requested event; otherwise the first one that already has applicants
+                // (an empty first event made the page look empty), otherwise the first event.
+                // Team-only competitions show teams (not individual applicants), so they come after the others.
+                const applicantTotal = (id) => raw.find((r) => r.slug === id)?.applicants?.total ?? 0
+                const teamOnly = (e) => Boolean(e.opp?.isTeamCompetition) && e.opp?.participationType === 'team'
                 setCurrentEventId((cur) => cur
-                    || (published.some((e) => e.id === requestedEventId) ? requestedEventId : published[0]?.id)
+                    || (published.some((e) => e.id === requestedEventId) ? requestedEventId : null)
+                    || published.find((e) => applicantTotal(e.id) > 0 && !teamOnly(e))?.id
+                    || published.find((e) => applicantTotal(e.id) > 0)?.id
+                    || published[0]?.id
                     || null)
                 setEventsState({ loading: false, error: null })
                 // Applicant numbers for the event picker arrive afterwards (slower calls).

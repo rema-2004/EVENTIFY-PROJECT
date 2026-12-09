@@ -73,11 +73,15 @@ function registrationToApp(reg, teamsById, currentUserId) {
         else if (team.submission_status === 'draft') teamStage = 'forming'
     }
     const stageLook = TEAM_STAGE_LOOK[teamStage]
+    // A cancelled registration on a cancelled EVENT: the organization called it off
+    // (not the student withdrawing), so it gets its own badge and wording.
+    const eventCancelled = status === 'cancelled' && ev.status === 'cancelled'
     return {
         id: reg.id,
         eventId: ev.id,
         slug: ev.slug,
         status,
+        eventCancelled,
         teamStage,
         // DELETE /events/{slug}/register is refused once registration has closed;
         // a finished or cancelled event has no registration window at all.
@@ -94,7 +98,9 @@ function registrationToApp(reg, teamsById, currentUserId) {
             en: `${org} • Applied ${appliedEn}${rejection}`,
             ar: `${org} • تقدّمت في ${appliedAr}${rejection}`,
         },
-        badge: stageLook?.badge || look.badge,
+        badge: eventCancelled
+            ? { en: 'Event cancelled', ar: 'أُلغيت الفعالية' }
+            : (stageLook?.badge || look.badge),
         badgeCls: stageLook?.badgeCls || look.badgeCls,
         competitionDetails: team ? {
             competitionName: { en: ev.title || '', ar: ev.title || '' },
@@ -512,7 +518,11 @@ export default function MyApplications() {
                             ) : detailsModal.app.status === 'cancelled' ? (
                                 <div className="flex-1 p-2.5 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex items-center gap-2">
                                     <span className="material-symbols-outlined text-base shrink-0">block</span>
-                                    <span className="leading-tight">{ar ? 'تم إلغاء التسجيل والانسحاب (غير مصرح بالدخول للوحة التحكم)' : 'Registration cancelled. Dashboard access is forbidden.'}</span>
+                                    <span className="leading-tight">
+                                        {detailsModal.app.eventCancelled
+                                            ? (ar ? 'ألغت الجهة المنظمة هذه الفعالية، فتم إلغاء تسجيلك تلقائياً.' : 'The organizer cancelled this event, so your registration was cancelled automatically.')
+                                            : (ar ? 'تم إلغاء التسجيل والانسحاب (غير مصرح بالدخول للوحة التحكم)' : 'Registration cancelled. Dashboard access is forbidden.')}
+                                    </span>
                                 </div>
                             ) : null}
                             <button
