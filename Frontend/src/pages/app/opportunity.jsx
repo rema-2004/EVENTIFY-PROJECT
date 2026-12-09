@@ -329,7 +329,7 @@ export default function Opportunity() {
                         <h3 className="font-title-lg text-title-lg text-on-surface">
                             {loadState === 'missing' ? (ar ? 'الفرصة غير موجودة' : 'Opportunity not found') : (loadError || (ar ? 'تعذّر تحميل الفرصة' : 'Could not load this opportunity'))}
                         </h3>
-                        <Link className="mt-2 px-5 py-2 rounded-full font-label-md text-sm text-white shadow-md" style={{ backgroundColor: '#FF4D2E' }} to="/app/explore">
+                        <Link className="mt-2 px-5 py-2 rounded-full font-label-md text-sm text-white shadow-md" style={{ backgroundColor: 'var(--accent)' }} to="/app/explore">
                             {ar ? 'استكشاف' : 'Explore'}
                         </Link>
                     </div>
@@ -405,7 +405,7 @@ export default function Opportunity() {
                                             comp.participationType === 'solo'
                                                 ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
                                                 : comp.participationType === 'team'
-                                                ? 'bg-[#FF4D2E]/10 text-[#FF4D2E] border-[#FF4D2E]/30'
+                                                ? 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border-[color:var(--accent)]/30'
                                                 : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
                                         }`}
                                     >
@@ -622,7 +622,7 @@ export default function Opportunity() {
                                 className={`block w-full text-center py-3.5 rounded-full font-label-lg shadow-md transition-all font-bold text-white ${
                                     isRegistrationClosed ? 'opacity-55 cursor-not-allowed bg-slate-500' : 'cursor-pointer active:scale-95'
                                 }`}
-                                style={!isRegistrationClosed ? { backgroundColor: '#FF4D2E' } : {}}
+                                style={!isRegistrationClosed ? { backgroundColor: 'var(--accent)' } : {}}
                                 onClick={handleApply}
                             >
                                 {applying || loadState === 'loading'
@@ -710,9 +710,9 @@ export default function Opportunity() {
                             )}
                             <button
                                 className={`w-full py-3 font-label-md flex items-center justify-center gap-2 border rounded-lg transition-colors ${saved
-                                    ? 'border-[#FF4D2E] bg-[#FF4D2E]/5'
+                                    ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/5'
                                     : 'border-outline-variant hover:bg-surface-container'}`}
-                                style={saved ? { color: '#FF4D2E' } : {}}
+                                style={saved ? { color: 'var(--accent)' } : {}}
                                 onClick={toggleSave}
                             >
                                 <span
@@ -737,7 +737,7 @@ export default function Opportunity() {
                                 </div>
                                 <p className="font-body-sm text-body-sm text-on-surface-variant">
                                     {ar ? 'اسأل ' : 'Ask '}
-                                    <Link className="font-semibold hover:underline" style={{ color: '#FF4D2E' }} to="/app/rafeeq">Rafeeq</Link>
+                                    <Link className="font-semibold hover:underline" style={{ color: 'var(--accent)' }} to="/app/rafeeq">Rafeeq</Link>
                                     {ar ? ' لتلخيص هذه الفرصة لك.' : ' to summarize this opportunity for you.'}
                                 </p>
                             </div>
@@ -787,8 +787,8 @@ export default function Opportunity() {
                                     {ar ? 'فرق تبحث عن أعضاء لهذا التحدي.' : 'Teams are recruiting for this challenge.'}
                                 </p>
                                 <Link
-                                    className="w-full block text-center border font-label-md text-label-md py-2.5 rounded-lg hover:bg-[#FF4D2E]/5 transition-colors"
-                                    style={{ borderColor: '#FF4D2E', color: '#FF4D2E' }}
+                                    className="w-full block text-center border font-label-md text-label-md py-2.5 rounded-lg hover:bg-[color:var(--accent)]/5 transition-colors"
+                                    style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }}
                                     to={`/app/teams?event=${encodeURIComponent(comp.slug || '')}`}
                                     state={{ competition: comp }}
                                 >

@@ -38,13 +38,13 @@ export default function AppSidebar() {
                             to={to}
                             className={`flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition-all duration-200 group ${
                                 active
-                                    ? 'bg-[#FF4D2E]/10 text-[#FF4D2E] font-bold border-s-4 border-[#FF4D2E] shadow-sm'
+                                    ? 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] font-bold border-s-4 border-[color:var(--accent)] shadow-sm'
                                     : 'text-slate-600 dark:text-gray-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white'
                             }`}
                         >
                             <span
                                 className={`material-symbols-outlined text-[21px] transition-colors ${
-                                    active ? 'text-[#FF4D2E]' : 'text-slate-400 dark:text-gray-400 group-hover:text-primary'
+                                    active ? 'text-[color:var(--accent)]' : 'text-slate-400 dark:text-gray-400 group-hover:text-primary'
                                 }`}
                                 style={active ? { fontVariationSettings: '"FILL" 1' } : {}}
                             >

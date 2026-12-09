@@ -359,8 +359,8 @@ export default function RecruitMemberModal({
         <div className="flex items-start justify-between pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#FF4D2E] animate-pulse"></span>
-              <span className="text-xs font-bold text-[#FF4D2E] uppercase tracking-wider">
+              <span className="w-2.5 h-2.5 rounded-full bg-[color:var(--accent)] animate-pulse"></span>
+              <span className="text-xs font-bold text-[color:var(--accent)] uppercase tracking-wider">
                 {ar ? `تعويض الشواغر (${totalOpenSlots} مقاعد متاحة)` : `Fill Vacancies (${totalOpenSlots} Open Slots)`}
               </span>
             </div>
@@ -456,7 +456,7 @@ export default function RecruitMemberModal({
                   {selectedList.map((item) => (
                     <div
                       key={item.id}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#FF4D2E]/10 text-[#FF4D2E] border border-[#FF4D2E]/20"
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20"
                     >
                       <span>{item.name}</span>
                       <span className="text-[10px] opacity-75">({item.role})</span>
@@ -493,7 +493,7 @@ export default function RecruitMemberModal({
                   placeholder={ar ? 'ابحث بالاسم، التخصص أو الإيميل...' : 'Search by name, role or email...'}
                   className={`w-full py-2.5 ${
                     ar ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3 text-left'
-                  } text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#FF4D2E] focus:outline-none transition-all`}
+                  } text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none transition-all`}
                 />
               </div>
             </div>
@@ -515,8 +515,8 @@ export default function RecruitMemberModal({
                       isDisabled
                         ? 'opacity-60 bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 cursor-not-allowed'
                         : isSelected
-                        ? 'border-[#FF4D2E] bg-[#FF4D2E]/5 shadow-sm cursor-pointer'
-                        : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800/60 hover:border-[#FF4D2E]/50 cursor-pointer'
+                        ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/5 shadow-sm cursor-pointer'
+                        : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800/60 hover:border-[color:var(--accent)]/50 cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -556,7 +556,7 @@ export default function RecruitMemberModal({
                     ) : (
                       <span
                         className={`material-symbols-outlined text-lg ${
-                          isSelected ? 'text-[#FF4D2E]' : 'text-slate-300'
+                          isSelected ? 'text-[color:var(--accent)]' : 'text-slate-300'
                         }`}
                       >
                         {isSelected ? 'check_box' : 'check_box_outline_blank'}
@@ -578,14 +578,14 @@ export default function RecruitMemberModal({
                   value={customNameInput}
                   onChange={(e) => setCustomNameInput(e.target.value)}
                   placeholder={ar ? 'اسم العضو (مثال: أحمد خالد)' : 'Member Name'}
-                  className="flex-1 py-2 px-3 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#FF4D2E] focus:outline-none"
+                  className="flex-1 py-2 px-3 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={customRoleInput}
                   onChange={(e) => setCustomRoleInput(e.target.value)}
                   placeholder={ar ? 'الدور' : 'Role'}
-                  className="w-32 py-2 px-3 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#FF4D2E] focus:outline-none"
+                  className="w-32 py-2 px-3 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 />
                 <button
                   type="button"
@@ -603,7 +603,7 @@ export default function RecruitMemberModal({
               <button
                 type="submit"
                 disabled={isSubmitting || selectedList.length === 0}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[#FF4D2E] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[color:var(--accent)] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>
@@ -660,7 +660,7 @@ export default function RecruitMemberModal({
                 >
                   -
                 </button>
-                <span className="w-8 text-center font-bold text-sm text-[#FF4D2E]">
+                <span className="w-8 text-center font-bold text-sm text-[color:var(--accent)]">
                   {vacancyCount}
                 </span>
                 <button
@@ -682,7 +682,7 @@ export default function RecruitMemberModal({
                 value={vacancyRole}
                 onChange={(e) => setVacancyRole(e.target.value)}
                 placeholder="UI/UX Designer, Data Engineer, Frontend..."
-                className="w-full py-2.5 px-3.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#FF4D2E] focus:outline-none"
+                className="w-full py-2.5 px-3.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 required
               />
             </div>
@@ -696,13 +696,13 @@ export default function RecruitMemberModal({
                 value={vacancySkills}
                 onChange={(e) => setVacancySkills(e.target.value)}
                 placeholder="Figma, React, Python, Cloud..."
-                className="w-full py-2.5 px-3.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[#FF4D2E] focus:outline-none"
+                className="w-full py-2.5 px-3.5 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 required
               />
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-[#FF4D2E]/5 border border-[#FF4D2E]/15 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2.5">
-              <span className="material-symbols-outlined text-[#FF4D2E] text-lg shrink-0 mt-0.5">
+            <div className="p-3.5 rounded-2xl bg-[color:var(--accent)]/5 border border-[color:var(--accent)]/15 text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2.5">
+              <span className="material-symbols-outlined text-[color:var(--accent)] text-lg shrink-0 mt-0.5">
                 campaign
               </span>
               <p className="leading-relaxed">
@@ -716,7 +716,7 @@ export default function RecruitMemberModal({
               <button
                 type="submit"
                 disabled={isSubmitting || !vacancyRole.trim()}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[#FF4D2E] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[color:var(--accent)] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2"
               >
                 {isSubmitting ? (
                   <>

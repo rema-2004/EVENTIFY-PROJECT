@@ -78,8 +78,8 @@ export default function TeamSettingsModal({
         <div className="flex items-start justify-between pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
             <div className="flex items-center gap-2 mb-1.5">
-              <span className="material-symbols-outlined text-[#FF4D2E] text-xl">settings</span>
-              <span className="text-xs font-bold text-[#FF4D2E] uppercase tracking-wider">
+              <span className="material-symbols-outlined text-[color:var(--accent)] text-xl">settings</span>
+              <span className="text-xs font-bold text-[color:var(--accent)] uppercase tracking-wider">
                 {ar ? 'لوحة تحكم الفريق والمسابقة' : 'Team & Competition Settings'}
               </span>
             </div>
@@ -165,7 +165,7 @@ export default function TeamSettingsModal({
                         onClick={() => setSelectedMemberId(member.id)}
                         className={`flex items-center justify-between p-3 rounded-2xl border cursor-pointer transition-all ${
                           isSelected
-                            ? 'border-[#FF4D2E] bg-[#FF4D2E]/5 shadow-sm'
+                            ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/5 shadow-sm'
                             : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 hover:border-slate-300'
                         }`}
                       >
@@ -187,13 +187,13 @@ export default function TeamSettingsModal({
 
                         <div className="flex items-center gap-2">
                           {isSelected && (
-                            <span className="text-[11px] font-bold text-[#FF4D2E] bg-[#FF4D2E]/10 px-2 py-0.5 rounded-full">
+                            <span className="text-[11px] font-bold text-[color:var(--accent)] bg-[color:var(--accent)]/10 px-2 py-0.5 rounded-full">
                               {ar ? 'القائد المختار' : 'Selected'}
                             </span>
                           )}
                           <span
                             className={`material-symbols-outlined text-xl ${
-                              isSelected ? 'text-[#FF4D2E]' : 'text-slate-300'
+                              isSelected ? 'text-[color:var(--accent)]' : 'text-slate-300'
                             }`}
                           >
                             {isSelected ? 'radio_button_checked' : 'radio_button_unchecked'}
@@ -223,7 +223,7 @@ export default function TeamSettingsModal({
               <button
                 type="submit"
                 disabled={isSubmitting || !selectedMemberId}
-                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[#FF4D2E] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="flex-1 py-3 px-4 rounded-xl font-bold text-sm text-white bg-[color:var(--accent)] hover:bg-[#e03d20] active:scale-95 transition-all shadow-md flex items-center justify-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {isSubmitting ? (
                   <>

@@ -11,31 +11,31 @@ import { notificationText } from '../../utils/notificationText.js'
 const KIND_LOOK = {
     team_join_request: {
         category: 'team', icon: 'group_add', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
-        accent: '#FF4D2E', badge: { en: 'Join Request', ar: 'طلب انضمام' }, badgeColor: 'text-primary',
+        accent: 'var(--accent)', badge: { en: 'Join Request', ar: 'طلب انضمام' }, badgeColor: 'text-primary',
         action: { en: 'View request', ar: 'عرض الطلب' }, target: 'team',
     },
     team_join_approved: {
         category: 'team', icon: 'how_to_reg', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
-        accent: '#FF4D2E', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
         action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
     },
     team_join_rejected: {
         category: 'team', icon: 'person_remove', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
-        accent: '#FF4D2E', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-error', target: 'applications',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-error', target: 'applications',
     },
     team_leader_changed: {
         category: 'team', icon: 'groups', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
-        accent: '#FF4D2E', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
         action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
     },
     team_member_joined: {
         category: 'team', icon: 'group_add', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
-        accent: '#FF4D2E', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
         action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
     },
     team_member_left: {
         category: 'team', icon: 'person_remove', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
-        accent: '#FF4D2E', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-error',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-error',
         action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
     },
     team_below_minimum: {
@@ -174,7 +174,7 @@ export default function Notifications() {
                     <div className={`flex items-center gap-1 sm:gap-4 ${ar ? 'flex-row-reverse' : ''}`}>
                         <Link
                             className="material-symbols-outlined p-2 active:scale-95 transition-transform"
-                            style={{ color: '#FF4D2E', fontVariationSettings: '"FILL" 0' }}
+                            style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 0' }}
                             to="/app"
                         >
                             {ar ? 'arrow_forward' : 'arrow_back'}
@@ -187,8 +187,8 @@ export default function Notifications() {
 <AppLangToggle />
                     <button
                         type="button"
-                        className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full border border-[#FF4D2E]/30 hover:bg-[#FF4D2E]/10 text-xs sm:text-sm font-semibold whitespace-nowrap active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
-                        style={{ color: '#FF4D2E' }}
+                        className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-full border border-[color:var(--accent)]/30 hover:bg-[color:var(--accent)]/10 text-xs sm:text-sm font-semibold whitespace-nowrap active:scale-95 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        style={{ color: 'var(--accent)' }}
                         title={ar ? 'تعليم الكل كمقروء' : 'Mark all as read'}
                         aria-label={ar ? 'تعليم الكل كمقروء' : 'Mark all as read'}
                         disabled={feed.unreadCount === 0}
@@ -200,7 +200,7 @@ export default function Notifications() {
                     </button>
                     <Link
                         className="material-symbols-outlined p-2 active:scale-95 transition-transform"
-                        style={{ color: '#FF4D2E' }}
+                        style={{ color: 'var(--accent)' }}
                         to="/app/profile"
                     >
                         settings
@@ -218,7 +218,7 @@ export default function Notifications() {
                                     type="button"
                                     className="flex-shrink-0 px-5 py-2 rounded-full font-label-md text-label-md transition-all"
                                     style={filter === key
-                                        ? { backgroundColor: '#FF4D2E', color: '#fff', boxShadow: '0 2px 8px rgba(255,77,46,.25)' }
+                                        ? { backgroundColor: 'var(--accent)', color: '#fff', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }
                                         : { backgroundColor: 'var(--color-surface-container)', color: 'var(--color-on-surface-variant)' }}
                                     aria-pressed={filter === key}
                                     onClick={() => setFilter(key)}
@@ -237,7 +237,7 @@ export default function Notifications() {
                                     key={n.id}
                                     className={`group relative p-5 rounded-xl border flex gap-4 cursor-pointer row-animated hover:-translate-y-0.5 hover:shadow-md transition-all duration-200 overflow-hidden ${
                                         n.unread
-                                            ? 'bg-[#FF4D2E]/[0.06] border-[#FF4D2E]/40 shadow-sm'
+                                            ? 'bg-[color:var(--accent)]/[0.06] border-[color:var(--accent)]/40 shadow-sm'
                                             : 'bg-surface-container-lowest border-outline-variant/50'
                                     } ${ar ? 'flex-row-reverse' : ''}`}
                                     style={{ '--stagger-idx': idx }}
@@ -256,7 +256,7 @@ export default function Notifications() {
                                             <div className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
                                                 <span className="text-on-surface-variant font-label-sm text-label-sm">{relativeTime(n.createdAt, ar)}</span>
                                                 {n.unread && (
-                                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: '#FF4D2E' }}>
+                                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--accent)' }}>
                                                         <span className="sr-only">{ar ? 'غير مقروء' : 'Unread'}</span>
                                                     </span>
                                                 )}
@@ -276,7 +276,7 @@ export default function Notifications() {
                                             <div className={`mt-3 flex ${ar ? 'flex-row-reverse' : ''}`}>
                                                 <button
                                                     className="px-6 py-2 rounded-full font-label-md text-label-md active:scale-95 transition-transform"
-                                                    style={{ backgroundColor: '#FF4D2E', color: '#fff' }}
+                                                    style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                                                     onClick={(e) => { e.stopPropagation(); openNotif(n, n.action.to, n.action.state) }}
                                                 >
                                                     {ar ? n.action.label.ar : n.action.label.en}
@@ -308,7 +308,7 @@ export default function Notifications() {
                             <div className="flex justify-center pt-2">
                                 <button
                                     type="button"
-                                    className="px-6 py-2 rounded-full font-label-md text-label-md border border-outline-variant text-on-surface-variant hover:border-[#FF4D2E] hover:text-[#FF4D2E] transition-colors disabled:opacity-50"
+                                    className="px-6 py-2 rounded-full font-label-md text-label-md border border-outline-variant text-on-surface-variant hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] transition-colors disabled:opacity-50"
                                     disabled={feed.loadingMore}
                                     onClick={() => feed.loadMore().catch((err) => toastApiError(err, ar))}
                                 >

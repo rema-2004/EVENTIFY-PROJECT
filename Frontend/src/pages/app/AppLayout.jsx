@@ -3,9 +3,11 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import AppNavbar from '../../components/app/AppNavbar'
 import AppBottomNav from '../../components/app/AppBottomNav'
 import { useOnboarding } from '../../context/OnboardingContext'
+import { useTheme } from '../../hooks/useTheme'
 import '../../styles/app/nav.css'
 import '../../styles/app/app-shell.css'
 import '../../styles/app/app-pages.css'
+import '../../styles/app/profile-theme.css'
 
 /**
  * Pages that get the full AppNavbar + AppBottomNav chrome.
@@ -53,6 +55,16 @@ export default function AppLayout() {
     const navigate = useNavigate()
     const { isProfileComplete } = useOnboarding()
     const { showNavbar, showBottomNav } = useShowNav()
+    const { bg } = useTheme()
+    // The chosen background apply to the profile page only.
+    const onProfile = location.pathname === '/app/profile' || location.pathname.startsWith('/app/profile/')
+
+    useEffect(() => {
+        const root = document.documentElement
+        if (!onProfile || bg === 'default') root.removeAttribute('data-bg')
+        else root.setAttribute('data-bg', bg)
+        return () => root.removeAttribute('data-bg')
+    }, [bg, onProfile])
 
     const shouldShowBottomNav = showBottomNav && isProfileComplete
 

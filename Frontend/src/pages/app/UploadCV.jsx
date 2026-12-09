@@ -177,8 +177,8 @@ export default function UploadCV() {
         if (selectedFile) {
             profileService.uploadCv(selectedFile).catch((err) => toastApiError(err, ar))
         }
-        setTimeout(() => {
-            completeProfile({
+        setTimeout(async () => {
+            const saved = await completeProfile({
                 // An emptied name keeps the account's name (toApiProfile skips a blank one).
                 name: formData.name.trim(),
                 fullName: formData.name.trim(),
@@ -193,7 +193,8 @@ export default function UploadCV() {
                 setupMethod: 'resume',
             })
             setIsSaving(false)
-            navigate('/app')
+            if (saved) navigate('/app')
+            else setIsUnlocking(false)
         }, 1800)
     }
 
@@ -203,8 +204,8 @@ export default function UploadCV() {
             {isUnlocking && (
                 <div className="fixed inset-0 z-[9999] bg-[#ffffff]/95 dark:bg-[#0E1116]/95 backdrop-blur-xl flex flex-col items-center justify-center p-6 text-center fade-in">
                     <div className="relative mb-6">
-                        <div className="absolute inset-0 bg-[#FF4D2E]/30 rounded-full blur-2xl animate-pulse" />
-                        <div className="relative w-28 h-28 rounded-full bg-[#F7F6F3] dark:bg-slate-900 border-2 border-[#FF4D2E] flex items-center justify-center text-[#FF4D2E] shadow-[0_0_50px_rgba(255,77,46,0.6)] fade-in-up">
+                        <div className="absolute inset-0 bg-[color:var(--accent)]/30 rounded-full blur-2xl animate-pulse" />
+                        <div className="relative w-28 h-28 rounded-full bg-[#F7F6F3] dark:bg-slate-900 border-2 border-[color:var(--accent)] flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_50px_rgb(var(--accent-rgb)/0.6)] fade-in-up">
                             <span className="material-symbols-outlined text-6xl">
                                 lock_open
                             </span>
@@ -226,7 +227,7 @@ export default function UploadCV() {
                                 ? 'يقوم الذكاء الاصطناعي الآن بفتح الفعاليات والهاكاثونات المطابقة لمهاراتك وخبراتك...'
                                 : 'AI matching engine has unlocked opportunities with up to 98% match!'}
                         </p>
-                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FF4D2E]/20 text-[#FF4D2E] text-xs font-semibold mt-2">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[color:var(--accent)]/20 text-[color:var(--accent)] text-xs font-semibold mt-2">
                             <span className="material-symbols-outlined text-[16px] animate-spin">sync</span>
                             <span>{ar ? 'جاري فتح التوصيات...' : 'Opening Recommended For You...'}</span>
                         </div>
@@ -249,7 +250,7 @@ export default function UploadCV() {
                     <span>{ar ? 'رجوع' : 'Back'}</span>
                 </button>
 
-                <div className="flex items-center gap-1.5 font-bold tracking-wider text-sm text-[#FF4D2E]">
+                <div className="flex items-center gap-1.5 font-bold tracking-wider text-sm text-[color:var(--accent)]">
                     <span className="material-symbols-outlined text-[18px]">hub</span>
                     <span>EVENTIFY</span>
                 </div>
@@ -257,7 +258,7 @@ export default function UploadCV() {
                 <button
                     type="button"
                     onClick={() => navigate('/app/wizard-form')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/[0.03] dark:bg-white/5 hover:bg-[#FF4D2E]/20 text-xs text-gray-700 dark:text-gray-300 hover:text-[#FF8566] transition-all border border-black/10 dark:border-white/10 font-semibold cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/[0.03] dark:bg-white/5 hover:bg-[color:var(--accent)]/20 text-xs text-gray-700 dark:text-gray-300 hover:text-[color:var(--accent-light)] transition-all border border-black/10 dark:border-white/10 font-semibold cursor-pointer"
                     title={ar ? 'تخطي الرفع وتعبئة البيانات يدوياً' : 'Skip upload and fill manually instead'}
                 >
                     <span className="material-symbols-outlined text-[15px]">edit_note</span>
@@ -269,7 +270,7 @@ export default function UploadCV() {
             {stage === 'dropzone' && (
                 <div className="max-w-4xl w-full mx-auto my-auto space-y-8 py-4 fade-in">
                     <div className="text-center space-y-3">
-                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FF4D2E]/10 border border-[#FF4D2E]/30 text-[#E23B1C] dark:text-[#FF8566] text-xs font-semibold">
+                        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/30 text-[color:var(--accent-dark)] dark:text-[color:var(--accent-light)] text-xs font-semibold">
                             <span className="material-symbols-outlined text-[16px]">auto_awesome</span>
                             <span>{ar ? 'تحليل السيرة الذاتية الذكي بالذكاء الاصطناعي' : 'AI Resume Parsing & Extraction'}</span>
                         </div>
@@ -294,9 +295,9 @@ export default function UploadCV() {
                     {/* Dropzone Card - Generous & Inviting */}
                     <div
                         onClick={() => fileInputRef.current?.click()}
-                        className="border-2 border-dashed border-[#FF4D2E]/40 hover:border-[#FF4D2E] rounded-3xl p-10 sm:p-14 bg-[#ffffff] dark:bg-slate-900/40 hover:bg-[#FFF5F2] dark:hover:bg-slate-900/70 transition-all cursor-pointer flex flex-col items-center justify-center text-center space-y-4 group shadow-[0_0_35px_rgba(255,77,46,0.1)] hover:shadow-[0_0_50px_rgba(255,77,46,0.2)]"
+                        className="border-2 border-dashed border-[color:var(--accent)]/40 hover:border-[color:var(--accent)] rounded-3xl p-10 sm:p-14 bg-[#ffffff] dark:bg-slate-900/40 hover:bg-[#FFF5F2] dark:hover:bg-slate-900/70 transition-all cursor-pointer flex flex-col items-center justify-center text-center space-y-4 group shadow-[0_0_35px_rgb(var(--accent-rgb)/0.1)] hover:shadow-[0_0_50px_rgb(var(--accent-rgb)/0.2)]"
                     >
-                        <div className="w-20 h-20 rounded-2xl bg-[#FF4D2E]/10 border border-[#FF4D2E]/30 flex items-center justify-center text-[#FF4D2E] group-hover:scale-110 transition-transform">
+                        <div className="w-20 h-20 rounded-2xl bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/30 flex items-center justify-center text-[color:var(--accent)] group-hover:scale-110 transition-transform">
                             <span className="material-symbols-outlined text-5xl">
                                 cloud_upload
                             </span>
@@ -311,7 +312,7 @@ export default function UploadCV() {
                         </div>
                         <button
                             type="button"
-                            className="py-3 px-8 rounded-xl bg-[#FF4D2E] hover:bg-[#e03e22] text-white font-semibold text-sm transition-colors shadow-lg"
+                            className="py-3 px-8 rounded-xl bg-[color:var(--accent)] hover:bg-[color:var(--accent-deep)] text-white font-semibold text-sm transition-colors shadow-lg"
                         >
                             {ar ? 'اختر ملفاً من جهازك' : 'Choose File'}
                         </button>
@@ -323,10 +324,10 @@ export default function UploadCV() {
                             <button
                                 type="button"
                                 onClick={() => navigate('/app/wizard-form')}
-                                className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 hover:text-[#FF8566] transition-colors group cursor-pointer"
+                                className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 hover:text-[color:var(--accent-light)] transition-colors group cursor-pointer"
                             >
                                 <span>{ar ? 'ليس لديك سيرة ذاتية جاهزة؟' : "Don't have a resume ready?"}</span>
-                                <span className="text-[#FF4D2E] underline underline-offset-4 group-hover:text-[#FF8566] inline-flex items-center gap-0.5">
+                                <span className="text-[color:var(--accent)] underline underline-offset-4 group-hover:text-[color:var(--accent-light)] inline-flex items-center gap-0.5">
                                     {ar ? 'تعبئة البيانات يدوياً بدلاً من ذلك' : 'Fill manually instead'}
                                     <span className="material-symbols-outlined text-[14px]">
                                         {ar ? 'arrow_back' : 'arrow_forward'}
@@ -342,12 +343,12 @@ export default function UploadCV() {
             {stage === 'analyzing' && (
                 <div className="max-w-3xl w-full mx-auto my-auto flex flex-col items-center text-center space-y-6 py-8 fade-in">
                     <div className="relative w-32 h-32 flex items-center justify-center">
-                        <div className="absolute inset-0 rounded-full bg-[#FF4D2E]/20 blur-xl animate-pulse" />
-                        <div className="relative w-28 h-28 rounded-3xl bg-[#ffffff] dark:bg-slate-900/90 border-2 border-[#FF4D2E] flex items-center justify-center text-[#FF4D2E] shadow-[0_0_40px_rgba(255,77,46,0.4)]">
+                        <div className="absolute inset-0 rounded-full bg-[color:var(--accent)]/20 blur-xl animate-pulse" />
+                        <div className="relative w-28 h-28 rounded-3xl bg-[#ffffff] dark:bg-slate-900/90 border-2 border-[color:var(--accent)] flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_40px_rgb(var(--accent-rgb)/0.4)]">
                             <span className="material-symbols-outlined text-6xl animate-pulse">
                                 description
                             </span>
-                            <div className="absolute left-2 right-2 h-1 bg-gradient-to-r from-transparent via-[#FF4D2E] to-transparent rounded animate-ping top-1/2 -translate-y-1/2" />
+                            <div className="absolute left-2 right-2 h-1 bg-gradient-to-r from-transparent via-[color:var(--accent)] to-transparent rounded animate-ping top-1/2 -translate-y-1/2" />
                         </div>
                     </div>
 
@@ -355,7 +356,7 @@ export default function UploadCV() {
                         <h2 className="text-2xl font-bold tracking-tight text-[#0E1116] dark:text-white">
                             {ar ? 'تحليل السيرة الذاتية' : 'Analyzing Resume'}
                         </h2>
-                        <p className="text-sm text-[#FF4D2E] font-medium animate-pulse">
+                        <p className="text-sm text-[color:var(--accent)] font-medium animate-pulse">
                             {ar ? 'جاري التحليل واستخراج البيانات...' : 'AI Extraction in progress...'}
                         </p>
                     </div>
@@ -363,7 +364,7 @@ export default function UploadCV() {
                     <div className="w-full max-w-md space-y-2">
                         <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                             <div
-                                className="h-full bg-gradient-to-r from-[#FF4D2E] to-[#FF8566] transition-all duration-500 rounded-full"
+                                className="h-full bg-gradient-to-r from-[color:var(--accent)] to-[color:var(--accent-light)] transition-all duration-500 rounded-full"
                                 style={{ width: `${analyzingProgress}%` }}
                             />
                         </div>
@@ -385,7 +386,7 @@ export default function UploadCV() {
                 <div className="max-w-5xl w-full mx-auto my-auto space-y-6 py-4 fade-in">
                     <div className="flex items-center justify-between border-b border-black/10 dark:border-white/10 pb-4">
                         <div>
-                            <div className="inline-flex items-center gap-1.5 text-xs text-[#E23B1C] dark:text-[#FF8566] font-bold mb-1">
+                            <div className="inline-flex items-center gap-1.5 text-xs text-[color:var(--accent-dark)] dark:text-[color:var(--accent-light)] font-bold mb-1">
                                 <span className="material-symbols-outlined text-[15px]">auto_awesome</span>
                                 <span>{ar ? 'البيانات المستخرجة بالذكاء الاصطناعي' : 'AI Extracted Profile Data'}</span>
                             </div>
@@ -415,7 +416,7 @@ export default function UploadCV() {
                                 onClick={() => setActiveTab(tab.id)}
                                 className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
                                     activeTab === tab.id
-                                        ? 'bg-[#FF4D2E] text-white shadow-md'
+                                        ? 'bg-[color:var(--accent)] text-white shadow-md'
                                         : 'text-gray-500 dark:text-gray-400 hover:text-[#0E1116] dark:hover:text-white hover:bg-black/5 dark:hover:bg-white/5'
                                 }`}
                             >
@@ -437,7 +438,7 @@ export default function UploadCV() {
                                         type="text"
                                         value={formData.name}
                                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none"
+                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
                                         placeholder={ar ? 'الاسم الكامل' : 'Full Name'}
                                     />
                                 </div>
@@ -449,7 +450,7 @@ export default function UploadCV() {
                                         type="text"
                                         value={formData.headline}
                                         onChange={(e) => setFormData({ ...formData, headline: e.target.value })}
-                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none"
+                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
                                         placeholder={ar ? 'مثال: علوم الحاسوب والذكاء الاصطناعي' : 'e.g. Computer Science & AI'}
                                     />
                                 </div>
@@ -463,7 +464,7 @@ export default function UploadCV() {
                                     type="text"
                                     value={formData.location}
                                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
-                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none"
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
                                     placeholder="e.g. Amman, Jordan"
                                 />
                             </div>
@@ -479,7 +480,7 @@ export default function UploadCV() {
                                     rows={3}
                                     value={formData.about}
                                     onChange={(e) => setFormData({ ...formData, about: e.target.value })}
-                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white text-sm focus:outline-none leading-relaxed"
+                                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none leading-relaxed"
                                     placeholder={ar ? 'اكتب نبذة مختصرة عن اهتماماتك وطموحاتك...' : 'Write a brief introduction about your focus and ambitions...'}
                                 />
                             </div>
@@ -499,7 +500,7 @@ export default function UploadCV() {
                                 {formData.skills.map((skill) => (
                                     <span
                                         key={skill}
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FF4D2E]/20 border border-[#FF4D2E]/40 text-[#E23B1C] dark:text-[#FF8566] text-xs font-semibold"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[color:var(--accent)]/20 border border-[color:var(--accent)]/40 text-[color:var(--accent-dark)] dark:text-[color:var(--accent-light)] text-xs font-semibold"
                                     >
                                         <span>{skill}</span>
                                         <button
@@ -520,11 +521,11 @@ export default function UploadCV() {
                                     value={newSkillInput}
                                     onChange={(e) => setNewSkillInput(e.target.value)}
                                     placeholder={ar ? 'أضف مهارة أخرى واضغط Enter...' : 'Add another skill (e.g. Flutter, Docker)...'}
-                                    className="flex-1 py-2.5 px-3.5 text-xs rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                    className="flex-1 py-2.5 px-3.5 text-xs rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                 />
                                 <button
                                     type="submit"
-                                    className="px-4 py-2.5 text-xs rounded-xl bg-[#FF4D2E] hover:bg-[#e03e22] text-white transition-colors font-bold flex items-center gap-1 cursor-pointer"
+                                    className="px-4 py-2.5 text-xs rounded-xl bg-[color:var(--accent)] hover:bg-[color:var(--accent-deep)] text-white transition-colors font-bold flex items-center gap-1 cursor-pointer"
                                 >
                                     <span className="material-symbols-outlined text-[16px]">add</span>
                                     <span>{ar ? 'إضافة' : 'Add'}</span>
@@ -541,7 +542,7 @@ export default function UploadCV() {
                                 <button
                                     type="button"
                                     onClick={handleAddExperience}
-                                    className="inline-flex items-center gap-1 text-xs text-[#E23B1C] dark:text-[#FF8566] hover:text-[#FF4D2E] font-bold cursor-pointer"
+                                    className="inline-flex items-center gap-1 text-xs text-[color:var(--accent-dark)] dark:text-[color:var(--accent-light)] hover:text-[color:var(--accent)] font-bold cursor-pointer"
                                 >
                                     <span className="material-symbols-outlined text-[16px]">add_circle</span>
                                     <span>{ar ? 'إضافة خبرة أخرى' : 'Add Experience'}</span>
@@ -572,14 +573,14 @@ export default function UploadCV() {
                                                 value={exp.title}
                                                 onChange={(e) => handleUpdateExperience(index, 'title', e.target.value)}
                                                 placeholder={ar ? 'المسمى الوظيفي (مثال: متدرب برمجيات)' : 'Role Title (e.g. Software Intern)'}
-                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                             />
                                             <input
                                                 type="text"
                                                 value={exp.org}
                                                 onChange={(e) => handleUpdateExperience(index, 'org', e.target.value)}
                                                 placeholder={ar ? 'الجهة / الشركة / الجامعة' : 'Company / Organization'}
-                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                             />
                                         </div>
 
@@ -588,7 +589,7 @@ export default function UploadCV() {
                                                 value={exp.period}
                                                 onChange={(e) => handleUpdateExperience(index, 'period', e.target.value)}
                                                 placeholder={ar ? 'الفترة (مثال: صيف 2024 • 3 أشهر)' : 'Period (e.g. Summer 2024 • 3 months)'}
-                                                className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                                className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                         />
 
                                         <textarea
@@ -596,7 +597,7 @@ export default function UploadCV() {
                                             value={exp.desc}
                                             onChange={(e) => handleUpdateExperience(index, 'desc', e.target.value)}
                                             placeholder={ar ? 'وصف مختصر للمهام والإنجازات...' : 'Short description of responsibilities and impact...'}
-                                            className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none leading-relaxed"
+                                            className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none leading-relaxed"
                                         />
                                     </div>
                                 ))}
@@ -612,7 +613,7 @@ export default function UploadCV() {
                                 <button
                                     type="button"
                                     onClick={handleAddProject}
-                                    className="inline-flex items-center gap-1 text-xs text-[#E23B1C] dark:text-[#FF8566] hover:text-[#FF4D2E] font-bold cursor-pointer"
+                                    className="inline-flex items-center gap-1 text-xs text-[color:var(--accent-dark)] dark:text-[color:var(--accent-light)] hover:text-[color:var(--accent)] font-bold cursor-pointer"
                                 >
                                     <span className="material-symbols-outlined text-[16px]">add_circle</span>
                                     <span>{ar ? 'إضافة مشروع آخر' : 'Add Project'}</span>
@@ -643,14 +644,14 @@ export default function UploadCV() {
                                                 value={proj.title}
                                                 onChange={(e) => handleUpdateProject(index, 'title', e.target.value)}
                                                 placeholder={ar ? 'اسم المشروع' : 'Project Title'}
-                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                             />
                                             <input
                                                 type="text"
                                                 value={proj.context}
                                                 onChange={(e) => handleUpdateProject(index, 'context', e.target.value)}
                                                 placeholder={ar ? 'السياق / الفعالية (مثال: هاكاثون الابتكار)' : 'Context / Event (e.g. AI Hackathon)'}
-                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none"
+                                                className="py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none"
                                             />
                                         </div>
 
@@ -659,7 +660,7 @@ export default function UploadCV() {
                                             value={proj.desc}
                                             onChange={(e) => handleUpdateProject(index, 'desc', e.target.value)}
                                             placeholder={ar ? 'وصف المشروع والتقنيات المستخدمة...' : 'Short description and tech stack...'}
-                                            className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[#FF4D2E] text-[#0E1116] dark:text-white focus:outline-none leading-relaxed"
+                                            className="w-full py-2 px-3 text-xs rounded-lg bg-[#F7F6F3] dark:bg-slate-900 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white focus:outline-none leading-relaxed"
                                         />
                                     </div>
                                 ))}
@@ -681,7 +682,7 @@ export default function UploadCV() {
                             type="button"
                             onClick={handleSaveAndFinish}
                             disabled={isSaving}
-                            className="w-full flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[#FF4D2E] to-[#FF6B4A] hover:from-[#e03e22] hover:to-[#FF4D2E] text-white font-bold text-sm shadow-[0_0_25px_rgba(255,77,46,0.35)] transition-all active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
+                            className="w-full flex-1 py-3.5 px-6 rounded-xl bg-gradient-to-r from-[color:var(--accent)] to-[color:var(--accent-mid)] hover:from-[color:var(--accent-deep)] hover:to-[color:var(--accent)] text-white font-bold text-sm shadow-[0_0_25px_rgb(var(--accent-rgb)/0.35)] transition-all active:scale-98 flex items-center justify-center gap-2 cursor-pointer"
                         >
                             {isSaving ? (
                                 <>

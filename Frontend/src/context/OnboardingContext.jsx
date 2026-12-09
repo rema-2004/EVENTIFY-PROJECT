@@ -191,15 +191,20 @@ export function OnboardingProvider({ children }) {
         })
     }
 
-    const completeProfile = (data = {}) => {
+    // Unlocks the app only after the server accepted the profile. Resolves to true on success, false on failure.
+    const completeProfile = async (data = {}) => {
         savePrefs(data)
+        try {
+            await Promise.all([syncToServer(data), syncProjects(data.projects)])
+        } catch (error) {
+            const first = error?.errors ? Object.values(error.errors).flat()[0] : null
+            toast(first || error?.message || 'Could not save your profile', 'error')
+            return false
+        }
         setLocalComplete(true)
         setForcedIncomplete(false)
         markParticipantCompleted()
-        return Promise.all([syncToServer(data), syncProjects(data.projects)]).catch((error) => {
-            const first = error?.errors ? Object.values(error.errors).flat()[0] : null
-            toast(first || error?.message || 'Could not save your profile', 'error')
-        })
+        return true
     }
 
     const resetProfile = () => {
