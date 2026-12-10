@@ -19,7 +19,15 @@ class PostResource extends JsonResource
             // The linked event, only while it is published (so the link
             // always opens). Requires eager-loading 'event'.
             'event' => $this->relationLoaded('event') && $this->event && $this->event->isPublished()
-                ? ['id' => $this->event->id, 'slug' => $this->event->slug, 'title' => $this->event->title]
+                ? [
+                    'id' => $this->event->id,
+                    'slug' => $this->event->slug,
+                    'title' => $this->event->title,
+                    'type' => $this->event->type,
+                    'registration_deadline' => $this->event->registration_deadline?->toIso8601String(),
+                    // Competitions only; null for other event types.
+                    'prize' => $this->event->relationLoaded('competition') ? $this->event->competition?->prize : null,
+                ]
                 : null,
             'organization' => $this->whenLoaded('organization', fn () => [
                 'id' => $this->organization->id,

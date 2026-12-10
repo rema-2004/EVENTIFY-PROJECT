@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Organization\PostRequest;
 use App\Http\Resources\PostResource;
 use App\Models\Event;
+use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Post;
+use App\Models\User;
+use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +34,7 @@ class PostController extends Controller
     {
         $posts = Post::where('organization_id', $this->organization()->id)
             ->filter($request->only(['type', 'search']))
-            ->with('event')
+            ->with('event.competition')
             ->latest()
             ->latest('id')
             ->paginate(15);
@@ -67,7 +70,7 @@ class PostController extends Controller
             return $error;
         }
 
-        return $this->success(new PostResource($post->load('event')));
+        return $this->success(new PostResource($post->load('event.competition')));
     }
 
     /**
@@ -91,7 +94,9 @@ class PostController extends Controller
 
         $post = Post::create($data);
 
-        return $this->success(new PostResource($post->load('event')), 'Post published', 201);
+        $this->notifyStudents($post, $organization);
+
+        return $this->success(new PostResource($post->load('event.competition')), 'Post published', 201);
     }
 
     /**
@@ -110,7 +115,7 @@ class PostController extends Controller
 
         $post->update($request->safe()->except('image'));
 
-        return $this->success(new PostResource($post->refresh()->load('event')), 'Post updated');
+        return $this->success(new PostResource($post->refresh()->load('event.competition')), 'Post updated');
     }
 
     /** DELETE /api/v1/org/posts/{post} */
@@ -156,7 +161,7 @@ class PostController extends Controller
 
         $this->deleteFile($old);
 
-        return $this->success(new PostResource($post->load('event')), 'Image saved');
+        return $this->success(new PostResource($post->load('event.competition')), 'Image saved');
     }
 
     /** DELETE /api/v1/org/posts/{post}/image */
@@ -172,7 +177,38 @@ class PostController extends Controller
 
         $this->deleteFile($old);
 
-        return $this->success(new PostResource($post->load('event')), 'Image removed');
+        return $this->success(new PostResource($post->load('event.competition')), 'Image removed');
+    }
+
+    /**
+     * Tells the students who registered for any of this organization's
+     * events (and did not cancel) about the new post. Only active student
+     * accounts are told.
+     */
+    private function notifyStudents(Post $post, Organization $organization): void
+    {
+        User::where('role', User::ROLE_USER)
+            ->where('status', User::STATUS_ACTIVE)
+            ->whereNull('deletion_scheduled_at')
+            ->whereHas('registrations', fn ($q) => $q
+                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->whereHas('event', fn ($e) => $e->where('organization_id', $organization->id)))
+            ->chunkById(200, function ($students) use ($post, $organization) {
+                foreach ($students as $student) {
+                    PlatformNotification::send(
+                        $student,
+                        'new_post',
+                        "{$organization->name} published a new post: \"{$post->title}\"",
+                        [
+                            'post_id' => $post->id,
+                            'organization_id' => $organization->id,
+                            'organization_name' => $organization->name,
+                            'organization_slug' => $organization->slug,
+                            'post_title' => $post->title,
+                        ],
+                    );
+                }
+            });
     }
 
     /** Someone else's post looks like a post that does not exist. */
