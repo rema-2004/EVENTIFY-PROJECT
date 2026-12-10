@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\PostResource;
 use App\Models\Organization;
 use App\Models\Post;
+use App\Models\SavedPost;
 use App\Traits\ApiResponse;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 /**
  * What signed-in students read: posts of approved organizations, newest
@@ -62,6 +64,8 @@ class PostController extends Controller
             return $this->error('Post not found.', 404);
         }
 
+        $this->markSaved(collect([$post]));
+
         return $this->success(new PostResource($post));
     }
 
@@ -82,8 +86,27 @@ class PostController extends Controller
             ->latest('id')
             ->paginate($perPage);
 
+        $this->markSaved($posts->getCollection());
+
         $posts->through(fn (Post $post) => new PostResource($post));
 
         return $this->successWithPagination($posts, 'Posts retrieved');
+    }
+
+    /**
+     * Adds "is_saved" to each post, with one query for the whole page.
+     *
+     * @param  \Illuminate\Support\Collection<int, Post>  $posts
+     */
+    private function markSaved($posts): void
+    {
+        $saved = SavedPost::where('user_id', Auth::id())
+            ->whereIn('post_id', $posts->pluck('id'))
+            ->pluck('post_id')
+            ->flip();
+
+        foreach ($posts as $post) {
+            $post->setAttribute('is_saved', $saved->has($post->id));
+        }
     }
 }

@@ -36,6 +36,12 @@ class PostResource extends JsonResource
                 'logo' => $this->organization->logo ? asset('storage/' . $this->organization->logo) : null,
                 'is_verified' => $this->organization->isApproved(),
             ]),
+            // Whether the signed-in student saved it. Only present in the
+            // student's views, where the controller works it out.
+            'is_saved' => $this->when(
+                array_key_exists('is_saved', $this->resource->getAttributes()),
+                fn () => (bool) $this->resource->getAttribute('is_saved')
+            ),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

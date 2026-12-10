@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
 use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\OrganizationDirectoryController;
 use App\Http\Controllers\Api\V1\PostController;
+use App\Http\Controllers\Api\V1\SavedPostController;
 use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
 use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
@@ -123,6 +124,9 @@ Route::prefix('v1')->group(function () {
         // Posts of approved organizations (the students' feed)
         Route::get('/posts', [PostController::class, 'index']);
         Route::get('/posts/{post}', [PostController::class, 'show']);
+        Route::post('/posts/{post}/save', [SavedPostController::class, 'store']);
+        Route::delete('/posts/{post}/save', [SavedPostController::class, 'destroy']);
+        Route::get('/my/saved-posts', [SavedPostController::class, 'index']);
 
         // Student's notifications
         Route::get('/notifications', [NotificationController::class, 'index']);
