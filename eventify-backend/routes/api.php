@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\V1\Organization\EventController as OrgEventControll
 use App\Http\Controllers\Api\V1\Organization\ApplicantController;
 use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\OrganizationDirectoryController;
 use App\Http\Controllers\Api\V1\Organization\DashboardController;
 use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileController;
 use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
@@ -99,6 +100,9 @@ Route::prefix('v1')->group(function () {
         Route::delete('/teams/{team}/join', [TeamMembershipController::class, 'cancelJoin']);
         Route::get('/teams/{team}/requests', [TeamMembershipController::class, 'requests']);
         Route::patch('/teams/{team}/requests/{member}', [TeamMembershipController::class, 'respond']);
+
+        // Public page of an approved organization (signed-in students)
+        Route::get('/organizations/{slug}', [OrganizationDirectoryController::class, 'show']);
 
         // Student's notifications
         Route::get('/notifications', [NotificationController::class, 'index']);
