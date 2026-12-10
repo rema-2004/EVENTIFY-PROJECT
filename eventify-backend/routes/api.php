@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\V1\EventShareController;
 use App\Http\Controllers\Api\V1\EventRegistrationController;
 use App\Http\Controllers\Api\V1\TeamController;
 use App\Http\Controllers\Api\V1\TeamMembershipController;
+use App\Http\Controllers\Api\V1\TeamInvitationController;
 use App\Http\Controllers\Api\V1\CourseController;
 use App\Http\Controllers\Api\V1\ChallengeSubmissionController;
 use App\Http\Controllers\Api\V1\SavedOpportunityController;
@@ -95,6 +96,17 @@ Route::prefix('v1')->group(function () {
         Route::post('/teams/{team}/submit', [TeamController::class, 'submit']);
         Route::patch('/teams/{team}/leader', [TeamController::class, 'transferLeadership']);
         Route::patch('/teams/{team}/recruiting', [TeamController::class, 'setRecruiting']);
+        Route::put('/teams/{team}/vacancy', [TeamController::class, 'setVacancy']);
+        Route::delete('/teams/{team}/vacancy', [TeamController::class, 'clearVacancy']);
+
+        // Team invitations (the leader invites students by name or email)
+        Route::get('/teams/{team}/candidates', [TeamInvitationController::class, 'candidates']);
+        Route::get('/teams/{team}/invitations', [TeamInvitationController::class, 'index']);
+        Route::post('/teams/{team}/invitations', [TeamInvitationController::class, 'store']);
+        Route::delete('/teams/{team}/invitations/{invitation}', [TeamInvitationController::class, 'cancel']);
+        Route::get('/my/invitations', [TeamInvitationController::class, 'mine']);
+        Route::post('/invitations/{invitation}/accept', [TeamInvitationController::class, 'accept']);
+        Route::post('/invitations/{invitation}/reject', [TeamInvitationController::class, 'reject']);
 
         // Team membership (join requests)
         Route::post('/teams/{team}/join', [TeamMembershipController::class, 'join']);

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Team\SetRecruitingRequest;
 use App\Http\Requests\Team\StoreTeamRequest;
 use App\Http\Requests\Team\TransferLeadershipRequest;
+use App\Http\Requests\Team\VacancyRequest;
 use App\Http\Resources\TeamResource;
 use App\Models\AuditLog;
 use App\Models\Event;
@@ -226,6 +227,10 @@ class TeamController extends Controller
             return $this->error('Respond to all pending join requests before submitting the team.', 422);
         }
 
+        if ($team->pendingInvitations()->exists()) {
+            return $this->error('Wait for the invited students to answer, or cancel the pending invitations, before submitting the team.', 422);
+        }
+
         $minimum = $event->competition?->min_team_size ?? 1;
 
         if ($team->approvedMembersCount() < $minimum) {
@@ -285,6 +290,85 @@ class TeamController extends Controller
      */
     public function setRecruiting(SetRecruitingRequest $request, Team $team): JsonResponse
     {
+        $wants = $request->boolean('is_recruiting');
+
+        if ($error = $this->ensureRecruitingCanChange($team, $wants)) {
+            return $error;
+        }
+
+        // Stopping the search also takes the vacancy down.
+        $team->update($wants
+            ? ['is_recruiting' => true]
+            : ['is_recruiting' => false, 'vacancy_role' => null, 'vacancy_skills' => null, 'vacancy_description' => null]);
+
+        $team->refresh()->loadCount('approvedMembers');
+        $team->load(['leader', 'skills', 'approvedMembers.user']);
+
+        return $this->success(
+            new TeamResource($team),
+            $wants ? 'The team is now looking for members.' : 'The team is no longer looking for members.'
+        );
+    }
+
+    /**
+     * PUT /api/v1/teams/{team}/vacancy   (leader only)
+     * Body: { "role": "Backend developer", "skills": ["Laravel"], "description": "..." }
+     *
+     * Publishes the team's one vacancy (replacing the previous one) and
+     * turns "looking for members" on.
+     */
+    public function setVacancy(VacancyRequest $request, Team $team): JsonResponse
+    {
+        if ($error = $this->ensureRecruitingCanChange($team, true)) {
+            return $error;
+        }
+
+        $data = $request->validated();
+
+        $skills = collect($data['skills'] ?? [])
+            ->map(fn ($name) => trim((string) $name))
+            ->filter()
+            ->unique(fn ($name) => Str::slug($name))
+            ->values()
+            ->all();
+
+        $team->update([
+            'is_recruiting' => true,
+            'vacancy_role' => $data['role'],
+            'vacancy_skills' => $skills ?: null,
+            'vacancy_description' => $data['description'] ?? null,
+        ]);
+
+        $team->refresh()->loadCount('approvedMembers');
+        $team->load(['leader', 'skills', 'approvedMembers.user']);
+
+        return $this->success(new TeamResource($team), 'The vacancy is published.');
+    }
+
+    /**
+     * DELETE /api/v1/teams/{team}/vacancy   (leader only)
+     * Takes the vacancy down and stops looking for members.
+     */
+    public function clearVacancy(Team $team): JsonResponse
+    {
+        if ($error = $this->ensureRecruitingCanChange($team, false)) {
+            return $error;
+        }
+
+        $team->update(['is_recruiting' => false, 'vacancy_role' => null, 'vacancy_skills' => null, 'vacancy_description' => null]);
+
+        $team->refresh()->loadCount('approvedMembers');
+        $team->load(['leader', 'skills', 'approvedMembers.user']);
+
+        return $this->success(new TeamResource($team), 'The vacancy was removed.');
+    }
+
+    /**
+     * Shared checks for the leader switching the search for members on or
+     * off (toggle and vacancy). Returns an error response, or null.
+     */
+    private function ensureRecruitingCanChange(Team $team, bool $turningOn): ?JsonResponse
+    {
         if (! $team->isLedBy(Auth::id())) {
             return $this->error('Only the team leader can change this.', 403);
         }
@@ -307,10 +391,8 @@ class TeamController extends Controller
             return $this->error('This team was rejected and cannot look for members.', 422);
         }
 
-        $wants = $request->boolean('is_recruiting');
-
-        if ($wants) {
-            if ($team->isFull()) {
+        if ($turningOn) {
+            if ($team->seatsTakenOrPromised() >= $team->max_members) {
                 return $this->error('The team is already full.', 422);
             }
 
@@ -319,15 +401,7 @@ class TeamController extends Controller
             }
         }
 
-        $team->update(['is_recruiting' => $wants]);
-
-        $team->refresh()->loadCount('approvedMembers');
-        $team->load(['leader', 'skills', 'approvedMembers.user']);
-
-        return $this->success(
-            new TeamResource($team),
-            $wants ? 'The team is now looking for members.' : 'The team is no longer looking for members.'
-        );
+        return null;
     }
 
     /**

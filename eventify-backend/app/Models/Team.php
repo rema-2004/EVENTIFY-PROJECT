@@ -37,6 +37,9 @@ class Team extends Model
         'max_members',
         'reserved_seats',
         'is_recruiting',
+        'vacancy_role',
+        'vacancy_skills',
+        'vacancy_description',
         'status',
         'submission_status',
         'submitted_at',
@@ -48,6 +51,7 @@ class Team extends Model
     {
         return [
             'is_recruiting' => 'boolean',
+            'vacancy_skills' => 'array',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
         ];
@@ -83,6 +87,16 @@ class Team extends Model
         return $this->members()->where('status', TeamMember::STATUS_PENDING);
     }
 
+    public function invitations(): HasMany
+    {
+        return $this->hasMany(TeamInvitation::class);
+    }
+
+    public function pendingInvitations(): HasMany
+    {
+        return $this->invitations()->where('status', TeamInvitation::STATUS_PENDING);
+    }
+
     public function skills(): BelongsToMany
     {
         return $this->belongsToMany(Skill::class, 'team_skills')
@@ -103,6 +117,20 @@ class Team extends Model
     public function isFull(): bool
     {
         return $this->approvedMembersCount() >= $this->max_members;
+    }
+
+    /**
+     * Seats that are taken or promised: accepted members plus pending
+     * invitations. A new invitation or approval must fit under max_members.
+     */
+    public function seatsTakenOrPromised(): int
+    {
+        return $this->approvedMembersCount() + $this->pendingInvitations()->count();
+    }
+
+    public function hasVacancy(): bool
+    {
+        return filled($this->vacancy_role);
     }
 
     public function isOpen(): bool

@@ -213,6 +213,14 @@ class TeamMembershipController extends Controller
                     ], 422));
                 }
 
+                // Members plus pending invitations must still fit.
+                if ($lockedTeam->seatsTakenOrPromised() >= $lockedTeam->max_members) {
+                    abort(response()->json([
+                        'success' => false,
+                        'message' => 'The seats are taken by members and pending invitations. Cancel an invitation first.',
+                    ], 422));
+                }
+
                 // A team the organization already approved takes the new
                 // member in directly: the seat is the one the team kept, or
                 // a free one, and registration must still be open.

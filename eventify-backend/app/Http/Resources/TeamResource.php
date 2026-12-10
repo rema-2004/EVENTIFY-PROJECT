@@ -16,6 +16,13 @@ class TeamResource extends JsonResource
             'max_members' => $this->max_members,
             'approved_members_count' => $this->whenCounted('approvedMembers'),
             'is_recruiting' => $this->is_recruiting,
+            // The published vacancy (what the team is looking for), shown
+            // only while the team is looking for members.
+            'vacancy' => $this->is_recruiting && $this->resource->hasVacancy() ? [
+                'role' => $this->vacancy_role,
+                'skills' => $this->vacancy_skills ?? [],
+                'description' => $this->vacancy_description,
+            ] : null,
             // Seats of the event capacity this approved team keeps for a
             // replacement until registration closes.
             'reserved_seats' => (int) $this->reserved_seats,
