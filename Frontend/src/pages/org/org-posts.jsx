@@ -172,6 +172,81 @@ const postText = (v, ar) => (v && typeof v === 'object' ? (ar ? (v.ar || v.en) :
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp']
 
+// "Link to event" picker: a search box above a scrollable list, so an organization with
+// many events can find one by typing instead of scrolling a long native dropdown.
+function EventPicker({ options, value, onChange, isAr, loading }) {
+    const [open, setOpen] = useState(false)
+    const [query, setQuery] = useState('')
+    const rootRef = useRef(null)
+    const text = (o) => (isAr ? o.label.ar : o.label.en)
+    const selected = options.find(o => o.id === value) || options[0]
+    const q = query.trim().toLowerCase()
+    const shown = q ? options.filter(o => o.id && text(o).toLowerCase().includes(q)) : options
+
+    useEffect(() => {
+        if (!open) return
+        const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false) }
+        const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+        document.addEventListener('mousedown', onDown)
+        document.addEventListener('keydown', onKey)
+        return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+    }, [open])
+
+    const pick = (id) => { onChange(id); setOpen(false); setQuery('') }
+
+    return (
+        <div ref={rootRef} className="relative">
+            <button
+                type="button"
+                onClick={() => setOpen(o => !o)}
+                aria-haspopup="listbox"
+                aria-expanded={open}
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
+            >
+                <span className="truncate">{text(selected)}</span>
+                <span className="material-symbols-outlined text-base text-on-surface-variant shrink-0">{open ? 'expand_less' : 'expand_more'}</span>
+            </button>
+            {open && (
+                <div className="absolute z-30 mt-1 w-full rounded-xl border border-outline-variant/60 bg-surface-container-lowest shadow-lg overflow-hidden">
+                    <div className="p-2 border-b border-outline-variant/40">
+                        <input
+                            type="search"
+                            autoFocus
+                            value={query}
+                            onChange={e => setQuery(e.target.value)}
+                            placeholder={isAr ? 'ابحث عن فعالية...' : 'Search events...'}
+                            aria-label={isAr ? 'ابحث عن فعالية' : 'Search events'}
+                            dir="auto"
+                            className="w-full px-3 py-2 rounded-lg border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
+                        />
+                    </div>
+                    <ul role="listbox" className="max-h-56 overflow-y-auto py-1">
+                        {loading && (
+                            <li className="px-3.5 py-2 text-xs text-on-surface-variant flex items-center gap-2">
+                                <span className="material-symbols-outlined text-base animate-spin">progress_activity</span>
+                                {isAr ? 'جارٍ تحميل الفعاليات...' : 'Loading events...'}
+                            </li>
+                        )}
+                        {shown.length === 0 && loading ? null : shown.length === 0 ? (
+                            <li className="px-3.5 py-3 text-xs text-on-surface-variant text-center">{isAr ? 'لا توجد فعاليات مطابقة' : 'No matching events'}</li>
+                        ) : shown.map(opt => (
+                            <li key={opt.id || 'none'} role="option" aria-selected={opt.id === value}>
+                                <button
+                                    type="button"
+                                    onClick={() => pick(opt.id)}
+                                    className={`w-full text-start px-3.5 py-2 text-xs hover:bg-surface-container-low ${opt.id === value ? 'font-bold text-primary' : 'text-on-surface'}`}
+                                >
+                                    {text(opt)}
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+        </div>
+    )
+}
+
 export default function OrgPosts() {
     useOrgPageControls()
     const { account } = useAuth()
@@ -201,11 +276,13 @@ export default function OrgPosts() {
 
     // The organization's own events, for "Link to event"
     const [orgEvents, setOrgEvents] = useState([])
+    const [eventsLoading, setEventsLoading] = useState(true)
     useEffect(() => {
         let cancelled = false
         loadOrgOpportunities({ withApplicants: false })
             .then(list => { if (!cancelled) setOrgEvents(list) })
             .catch(() => { if (!cancelled) setOrgEvents([]) })
+            .finally(() => { if (!cancelled) setEventsLoading(false) })
         return () => { cancelled = true }
     }, [])
     const eventOptions = [
@@ -589,17 +666,7 @@ export default function OrgPosts() {
                                         <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
                                             {isAr ? 'ربط بفعالية (اختياري)' : 'Link to Event (Optional)'}
                                         </label>
-                                        <select
-                                            value={linkedEvent}
-                                            onChange={e => setLinkedEvent(e.target.value)}
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
-                                        >
-                                            {eventOptions.map(opt => (
-                                                <option key={opt.id} value={opt.id}>
-                                                    {isAr ? opt.label.ar : opt.label.en}
-                                                </option>
-                                            ))}
-                                        </select>
+                                        <EventPicker options={eventOptions} value={linkedEvent} onChange={setLinkedEvent} isAr={isAr} loading={eventsLoading} />
                                     </div>
 
                                     {/* Optional Image */}

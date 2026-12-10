@@ -4,6 +4,8 @@ import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 
+const PAGE_SIZE = 3
+
 // Official Announcements & Updates Feed
 const INITIAL_POSTS = [
     {
@@ -203,6 +205,7 @@ export default function Posts() {
     const [savedPostIds, setSavedPostIds] = useState(new Set())
     const [expandedIds, setExpandedIds] = useState(new Set())
     const [copyToast, setCopyToast] = useState(false)
+    const [page, setPage] = useState(1)
 
     const CATEGORIES = [
         { id: 'all', label: { en: 'All Updates', ar: 'جميع الإعلانات' } },
@@ -224,6 +227,15 @@ export default function Posts() {
             return matchesType && (title.includes(q) || text.includes(q) || orgName.includes(q))
         })
     }, [posts, selectedType, searchQuery, ar])
+
+    // Numbered pages: a new search or category goes back to page 1.
+    const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE))
+    const safePage = Math.min(page, totalPages)
+    const pagePosts = filteredPosts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+    const goToPage = (n) => {
+        setPage(n)
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
 
     const toggleExpand = (id) => {
         setExpandedIds(prev => {
@@ -292,14 +304,14 @@ export default function Posts() {
                         <input
                             type="text"
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => { setSearchQuery(e.target.value); setPage(1) }}
                             placeholder={ar ? 'ابحث في الإعلانات أو الجهات…' : 'Search news or organizations…'}
                             className="bg-transparent border-0 outline-none text-sm w-full text-on-surface placeholder:text-on-surface-variant/60"
                         />
                         {searchQuery && (
                             <button
                                 type="button"
-                                onClick={() => setSearchQuery('')}
+                                onClick={() => { setSearchQuery(''); setPage(1) }}
                                 className="text-on-surface-variant hover:text-on-surface"
                             >
                                 <span className="material-symbols-outlined text-base">close</span>
@@ -316,7 +328,7 @@ export default function Posts() {
                             <button
                                 key={cat.id}
                                 type="button"
-                                onClick={() => setSelectedType(cat.id)}
+                                onClick={() => { setSelectedType(cat.id); setPage(1) }}
                                 className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-150 border ${
                                     active
                                         ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.02]'
@@ -342,7 +354,7 @@ export default function Posts() {
                             </p>
                         </div>
                     ) : (
-                        filteredPosts.map((post) => {
+                        pagePosts.map((post) => {
                             const isSaved = savedPostIds.has(post.id)
                             const isExpanded = expandedIds.has(post.id)
 
@@ -506,6 +518,45 @@ export default function Posts() {
                         })
                     )}
                 </div>
+
+                {/* Page numbers */}
+                {totalPages > 1 && (
+                    <nav className="flex items-center justify-center gap-1.5 pt-2" aria-label={ar ? 'صفحات الإعلانات' : 'Announcement pages'}>
+                        <button
+                            type="button"
+                            onClick={() => goToPage(safePage - 1)}
+                            disabled={safePage === 1}
+                            className="w-9 h-9 rounded-full border border-outline-variant/40 text-on-surface-variant flex items-center justify-center hover:bg-surface-container-low disabled:opacity-40 disabled:pointer-events-none"
+                            aria-label={ar ? 'الصفحة السابقة' : 'Previous page'}
+                        >
+                            <span className="material-symbols-outlined text-base rtl:rotate-180">chevron_left</span>
+                        </button>
+                        {Array.from({ length: totalPages }, (_, i) => i + 1).map(n => (
+                            <button
+                                key={n}
+                                type="button"
+                                onClick={() => goToPage(n)}
+                                aria-current={n === safePage ? 'page' : undefined}
+                                className={`w-9 h-9 rounded-full text-xs font-bold transition-colors border ${
+                                    n === safePage
+                                        ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25'
+                                        : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/40 hover:bg-surface-container-low'
+                                }`}
+                            >
+                                {n}
+                            </button>
+                        ))}
+                        <button
+                            type="button"
+                            onClick={() => goToPage(safePage + 1)}
+                            disabled={safePage === totalPages}
+                            className="w-9 h-9 rounded-full border border-outline-variant/40 text-on-surface-variant flex items-center justify-center hover:bg-surface-container-low disabled:opacity-40 disabled:pointer-events-none"
+                            aria-label={ar ? 'الصفحة التالية' : 'Next page'}
+                        >
+                            <span className="material-symbols-outlined text-base rtl:rotate-180">chevron_right</span>
+                        </button>
+                    </nav>
+                )}
             </main>
             <AppFooter />
         </>
