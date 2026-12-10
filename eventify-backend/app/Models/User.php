@@ -57,6 +57,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'email_change_expires_at' => 'datetime',
+            'deletion_scheduled_at' => 'datetime',
             'open_to_opportunities' => 'boolean',
             'interests' => 'array',
             'experience' => 'array',

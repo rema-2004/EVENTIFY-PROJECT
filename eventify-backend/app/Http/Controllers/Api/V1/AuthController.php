@@ -102,6 +102,24 @@ class AuthController extends Controller
             );
         }
 
+        // Logging in during the 14 days after asking to delete the account
+        // cancels the deletion.
+        $deletionCancelled = $user->deletion_scheduled_at !== null;
+
+        if ($deletionCancelled) {
+            $user->forceFill(['deletion_scheduled_at' => null])->save();
+
+            AuditLog::record(
+                type: AuditLog::TYPE_UPDATE,
+                action: 'Cancelled Account Deletion',
+                location: AuditLog::LOCATION_SETTINGS,
+                actor: $user,
+                target: $user,
+                sensitive: true,
+                details: 'Participant logged in and cancelled the scheduled account deletion.',
+            );
+        }
+
         $token = $user->createToken('eventify-token')->plainTextToken;
 
         AuditLog::record(
@@ -115,6 +133,7 @@ class AuthController extends Controller
         return $this->success([
             'user' => new UserResource($user->loadProfile()),
             'token' => $token,
+            'deletion_cancelled' => $deletionCancelled,
         ], 'Logged in successfully');
     }
 

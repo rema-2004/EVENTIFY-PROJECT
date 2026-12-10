@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Student\ChangePasswordRequest;
+use App\Http\Requests\Student\DeleteAccountRequest;
 use App\Http\Requests\Student\UpdateProfileRequest;
 use App\Http\Resources\UserResource;
 use App\Mail\EmailChangeConfirmMail;
@@ -16,7 +17,10 @@ use App\Traits\ResolvesStudent;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Support\AccountDeletion;
+use App\Support\AccountRelease;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
@@ -98,6 +102,71 @@ class ProfileController extends Controller
             : 'Profile updated successfully';
 
         return $this->success(new UserResource($user->loadProfile()), $message);
+    }
+
+    /**
+     * DELETE /api/v1/profile
+     * Body: { password, confirmation: "حذف حسابي", reason? }
+     *
+     * The student asks to delete their own account. It stops working
+     * straight away (signed out everywhere, registrations cancelled, team
+     * seats released, leadership handed over) and is permanently removed
+     * after 14 days. Logging in before then cancels the deletion.
+     */
+    public function destroy(DeleteAccountRequest $request): JsonResponse
+    {
+        $user = $this->student();
+
+        if (! $user) {
+            return $this->notStudent();
+        }
+
+        if ($user->deletion_scheduled_at) {
+            return $this->error('Your account is already scheduled for deletion.', 422);
+        }
+
+        // Accounts that signed up with Google may have no password.
+        if ($user->password !== null && ! Hash::check((string) $request->input('password'), $user->password)) {
+            return $this->validationError(['password' => ['The password is incorrect.']]);
+        }
+
+        $scheduledAt = now()->addDays(AccountDeletion::GRACE_DAYS);
+        $newLeaders = [];
+
+        DB::transaction(function () use ($user, $scheduledAt, &$newLeaders) {
+            $newLeaders = AccountRelease::release($user);
+
+            $user->forceFill(['deletion_scheduled_at' => $scheduledAt])->save();
+        });
+
+        AccountRelease::notifyNewLeaders($newLeaders);
+
+        AuditLog::record(
+            type: AuditLog::TYPE_DELETE,
+            action: 'Requested Account Deletion',
+            location: AuditLog::LOCATION_SETTINGS,
+            actor: $user,
+            target: $user,
+            sensitive: true,
+            details: $request->input('reason') ?: 'Participant asked to delete their account.',
+            metadata: ['scheduled_at' => $scheduledAt->toIso8601String()],
+        );
+
+        try {
+            Mail::raw(
+                "Your Eventify account was scheduled for deletion.\n\n"
+                . 'It will be permanently deleted on ' . $scheduledAt->format('Y-m-d') . ".\n"
+                . "If this was a mistake, just log in before that date and the deletion is cancelled.\n",
+                fn ($message) => $message->to($user->email)->subject('Your Eventify account will be deleted')
+            );
+        } catch (\Throwable $e) {
+            Log::warning('Account deletion mail failed', ['user_id' => $user->id, 'error' => $e->getMessage()]);
+        }
+
+        return $this->success(
+            ['deletion_scheduled_at' => $scheduledAt->toIso8601String()],
+            'Your account was scheduled for deletion. Log in within ' . AccountDeletion::GRACE_DAYS . ' days to cancel it.'
+        );
     }
 
     /**

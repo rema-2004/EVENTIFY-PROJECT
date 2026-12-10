@@ -68,6 +68,7 @@ Route::prefix('v1')->group(function () {
         // Student's own profile and password (rate limited: password guessing)
         Route::middleware('throttle:auth')->group(function () {
             Route::patch('/profile', [ProfileController::class, 'update']);
+            Route::delete('/profile', [ProfileController::class, 'destroy']);
             Route::patch('/password', [ProfileController::class, 'changePassword']);
         });
 

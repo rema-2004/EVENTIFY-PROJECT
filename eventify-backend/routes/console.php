@@ -12,3 +12,8 @@ Artisan::command('inspire', function () {
 Schedule::command('teams:cancel-incomplete')
     ->hourly()
     ->withoutOverlapping();
+
+// Permanently remove accounts whose 14-day deletion period is over.
+Schedule::command('accounts:purge-deleted')
+    ->daily()
+    ->withoutOverlapping();
