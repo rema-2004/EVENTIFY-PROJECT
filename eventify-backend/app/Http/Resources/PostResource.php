@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Http\Resources;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class PostResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        return [
+            'id' => $this->id,
+            'type' => $this->type,
+            'title' => $this->title,
+            'body' => $this->body,
+            'details' => $this->details,
+            'image' => $this->image ? asset('storage/' . $this->image) : null,
+            // The linked event, only while it is published (so the link
+            // always opens). Requires eager-loading 'event'.
+            'event' => $this->relationLoaded('event') && $this->event && $this->event->isPublished()
+                ? ['id' => $this->event->id, 'slug' => $this->event->slug, 'title' => $this->event->title]
+                : null,
+            'organization' => $this->whenLoaded('organization', fn () => [
+                'id' => $this->organization->id,
+                'name' => $this->organization->name,
+                'slug' => $this->organization->slug,
+                'logo' => $this->organization->logo ? asset('storage/' . $this->organization->logo) : null,
+                'is_verified' => $this->organization->isApproved(),
+            ]),
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
+        ];
+    }
+}

@@ -29,6 +29,7 @@ use App\Http\Controllers\Api\V1\Organization\ProfileController as OrgProfileCont
 use App\Http\Controllers\Api\V1\Organization\OrgFilesController;
 use App\Http\Controllers\Api\V1\Organization\VerificationController;
 use App\Http\Controllers\Api\V1\Organization\ReportController;
+use App\Http\Controllers\Api\V1\Organization\PostController as OrgPostController;
 use App\Http\Middleware\EnsureFullOrganizationToken;
 use Illuminate\Support\Facades\Route;
 
@@ -178,6 +179,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/org/events', [OrgEventController::class, 'store']);
         Route::patch('/org/events/{event}', [OrgEventController::class, 'update']);
         Route::delete('/org/events/{event}', [OrgEventController::class, 'destroy']);
+
+        // Organization's own posts (published at once, no admin review)
+        Route::get('/org/posts', [OrgPostController::class, 'index']);
+        Route::get('/org/posts/linkable-events', [OrgPostController::class, 'linkableEvents']);
+        Route::post('/org/posts', [OrgPostController::class, 'store']);
+        Route::get('/org/posts/{post}', [OrgPostController::class, 'show']);
+        Route::patch('/org/posts/{post}', [OrgPostController::class, 'update']);
+        Route::delete('/org/posts/{post}', [OrgPostController::class, 'destroy']);
+        Route::post('/org/posts/{post}/image', [OrgPostController::class, 'uploadImage'])->middleware('throttle:30,1');
+        Route::delete('/org/posts/{post}/image', [OrgPostController::class, 'deleteImage']);
 
         // Applicants of the organization's events (review registrations)
         Route::get('/org/events/{event}/registrations', [ApplicantController::class, 'index']);
