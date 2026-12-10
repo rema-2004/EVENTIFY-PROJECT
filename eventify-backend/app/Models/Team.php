@@ -121,10 +121,12 @@ class Team extends Model
             return false;
         }
 
-        // An approved team keeps taking members (up to max_members) for as
-        // long as registration is open; the leader decides who joins.
+        // Draft and approved teams alike take join requests only while the
+        // leader has "looking for members" switched on. An approved team
+        // keeps taking members (up to max_members) while registration is
+        // open, but only if the leader wants more people.
         if ($this->isApproved()) {
-            return true;
+            return (bool) $this->is_recruiting;
         }
 
         return $this->isEditable() && $this->is_recruiting;
@@ -206,10 +208,12 @@ class Team extends Model
                     $q->where('is_recruiting', true)
                         ->where('submission_status', self::SUBMISSION_DRAFT);
                 })
-                // ...and approved teams that still have room. Teams under
+                // ...and approved teams that still have room AND whose
+                // leader switched "looking for members" on. Teams under
                 // review or rejected never show up here.
                 ->orWhere(function (Builder $q) {
                     $q->where('submission_status', self::SUBMISSION_APPROVED)
+                        ->where('is_recruiting', true)
                         ->whereRaw(
                             '(select count(*) from team_members where team_members.team_id = teams.id and team_members.status = ?) < teams.max_members',
                             [TeamMember::STATUS_APPROVED]

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Team\SetRecruitingRequest;
 use App\Http\Requests\Team\StoreTeamRequest;
 use App\Http\Requests\Team\TransferLeadershipRequest;
 use App\Http\Resources\TeamResource;
@@ -31,7 +32,9 @@ class TeamController extends Controller
      * GET /api/v1/events/{event}/teams?search=neuro&skill=python
      *
      * "Available Teams" browse page — only teams that are open AND
-     * marked as recruiting ("Looking for Members" toggle).
+     * marked as recruiting ("Looking for Members" toggle). This holds for
+     * approved teams too: they show up only when their leader switched
+     * the toggle on.
      */
     public function index(Request $request, Event $event): JsonResponse
     {
@@ -270,6 +273,61 @@ class TeamController extends Controller
         $team->load(['leader', 'skills', 'approvedMembers.user']);
 
         return $this->success(new TeamResource($team), 'Team submitted to the organization.');
+    }
+
+    /**
+     * PATCH /api/v1/teams/{team}/recruiting   (leader only)
+     * Body: { "is_recruiting": true | false }
+     *
+     * The leader decides whether the team looks for more members. It
+     * works for a draft team and for an approved one: an approved team is
+     * listed (and takes join requests) only while this is on.
+     */
+    public function setRecruiting(SetRecruitingRequest $request, Team $team): JsonResponse
+    {
+        if (! $team->isLedBy(Auth::id())) {
+            return $this->error('Only the team leader can change this.', 403);
+        }
+
+        $event = $team->event;
+
+        if (! $event || ! $event->isPublished() || ! $event->isCompetition()) {
+            return $this->error('Team not found.', 404);
+        }
+
+        if (! $team->isOpen()) {
+            return $this->error('This team is closed.', 422);
+        }
+
+        if ($team->isSubmitted()) {
+            return $this->error('This team is under review. Wait for the organization to respond.', 422);
+        }
+
+        if ($team->isRejected()) {
+            return $this->error('This team was rejected and cannot look for members.', 422);
+        }
+
+        $wants = $request->boolean('is_recruiting');
+
+        if ($wants) {
+            if ($team->isFull()) {
+                return $this->error('The team is already full.', 422);
+            }
+
+            if ($message = $event->registrationBlockedMessage()) {
+                return $this->error($message, 422);
+            }
+        }
+
+        $team->update(['is_recruiting' => $wants]);
+
+        $team->refresh()->loadCount('approvedMembers');
+        $team->load(['leader', 'skills', 'approvedMembers.user']);
+
+        return $this->success(
+            new TeamResource($team),
+            $wants ? 'The team is now looking for members.' : 'The team is no longer looking for members.'
+        );
     }
 
     /**

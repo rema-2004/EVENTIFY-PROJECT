@@ -140,6 +140,9 @@ class ApprovedTeamTest extends TestCase
         Sanctum::actingAs($members[0]);
         $this->deleteJson("/api/v1/events/{$event->slug}/register")->assertOk();
 
+        // The leader has to switch "looking for members" on first.
+        $this->openRecruiting($leader, $team);
+
         $replacement = User::factory()->create();
         Sanctum::actingAs($replacement);
 
@@ -179,8 +182,10 @@ class ApprovedTeamTest extends TestCase
             ->assertStatus(422)
             ->assertJsonPath('message', 'This event is full.');
 
-        // With a free seat it works, and the team is listed.
+        // With a free seat and the leader's go-ahead it works.
         $event->update(['capacity' => 4]);
+        $this->openRecruiting($leader, $team);
+        Sanctum::actingAs($extra);
         $this->postJson("/api/v1/teams/{$team->id}/join")->assertStatus(201);
 
         $request = TeamMember::where('user_id', $extra->id)->first();
@@ -194,6 +199,8 @@ class ApprovedTeamTest extends TestCase
     {
         [$org, $event] = $this->competition(capacity: 4, max: 5);
         [$leader, $members, $team] = $this->approvedTeam($event, $org, 3);
+
+        $this->openRecruiting($leader, $team);
 
         $extra = User::factory()->create();
         Sanctum::actingAs($extra);
@@ -235,6 +242,7 @@ class ApprovedTeamTest extends TestCase
     {
         [$org, $event] = $this->competition(capacity: 10, max: 5);
         [$leader, $members, $team] = $this->approvedTeam($event, $org, 3);
+        $this->openRecruiting($leader, $team);
 
         Sanctum::actingAs($members[0]);
         $this->deleteJson("/api/v1/events/{$event->slug}/register")->assertOk();
@@ -344,6 +352,12 @@ class ApprovedTeamTest extends TestCase
     }
 
     // ── Helpers ───────────────────────────────────────────────
+
+    private function openRecruiting(User $leader, Team $team): void
+    {
+        Sanctum::actingAs($leader);
+        $this->patchJson("/api/v1/teams/{$team->id}/recruiting", ['is_recruiting' => true])->assertOk();
+    }
 
     private function competition(?int $capacity = null, int $min = 2, int $max = 4): array
     {

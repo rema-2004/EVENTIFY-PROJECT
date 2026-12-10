@@ -92,6 +92,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/teams/{team}', [TeamController::class, 'show']);
         Route::post('/teams/{team}/submit', [TeamController::class, 'submit']);
         Route::patch('/teams/{team}/leader', [TeamController::class, 'transferLeadership']);
+        Route::patch('/teams/{team}/recruiting', [TeamController::class, 'setRecruiting']);
 
         // Team membership (join requests)
         Route::post('/teams/{team}/join', [TeamMembershipController::class, 'join']);
