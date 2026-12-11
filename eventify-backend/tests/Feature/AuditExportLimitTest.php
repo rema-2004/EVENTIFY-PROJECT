@@ -33,7 +33,7 @@ class AuditExportLimitTest extends TestCase
 
         $csv = $this->get('/api/v1/admin/audit-logs/export')->streamedContent();
 
-        // One header line plus exactly 10,000 data lines.
-        $this->assertSame(10001, substr_count($csv, "\n"));
+                // One header line, exactly 5,000 data lines, and the "limited" note.
+             $this->assertSame(5002, substr_count($csv, "\n"));
     }
 }

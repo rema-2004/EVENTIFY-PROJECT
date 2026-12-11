@@ -135,7 +135,7 @@ class AdminDeleteUserAndExportTest extends TestCase
         $this->assertStringContainsString('attachment', $response->headers->get('Content-Disposition'));
 
         $csv = $response->streamedContent();
-        $this->assertStringContainsString('Time,Actor,Role,Type,Action', $csv);
+        $this->assertStringContainsString('"Time (Asia/Amman)",Actor,Role,Type,Action', $csv);
         $this->assertStringContainsString('Approved Event', $csv);
         $this->assertStringNotContainsString('Rejected Event', $csv);
 

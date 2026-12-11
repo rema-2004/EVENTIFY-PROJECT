@@ -89,14 +89,14 @@ class AuditLogPageTest extends TestCase
 
     public function test_today_and_the_date_filters_use_amman_days(): void
     {
-        // 10:00 on 20 December in Amman = 07:00 UTC.
+        // 10:00 on 20 December in Amman. Stored times are Amman times too.
         $this->travelTo(Carbon::parse('2026-12-20 10:00:00', 'Asia/Amman'));
         $this->actAsAdmin();
 
-        // 22:30 UTC on the 19th = 01:30 on the 20th in Amman.
-        $this->makeLog(['action' => 'Late night', 'created_at' => '2026-12-19 22:30:00']);
-        // 20:30 UTC on the 19th = 23:30 on the 19th in Amman.
-        $this->makeLog(['action' => 'Day before', 'created_at' => '2026-12-19 20:30:00']);
+        // 01:30 on the 20th.
+        $this->makeLog(['action' => 'Late night', 'created_at' => '2026-12-20 01:30:00']);
+        // 23:30 on the 19th.
+        $this->makeLog(['action' => 'Day before', 'created_at' => '2026-12-19 23:30:00']);
 
         $this->getJson('/api/v1/admin/audit-logs/summary')
             ->assertOk()
@@ -118,12 +118,12 @@ class AuditLogPageTest extends TestCase
         $this->travelTo(Carbon::parse('2026-12-20 10:00:00', 'Asia/Amman'));
         $this->actAsAdmin();
 
-        $this->makeLog(['action' => 'Late night', 'created_at' => '2026-12-19 22:30:00']);
+        $this->makeLog(['action' => 'Late night', 'created_at' => '2026-12-20 01:30:00']);
 
         $csv = $this->get('/api/v1/admin/audit-logs/export?search=Late')->streamedContent();
 
         $this->assertStringContainsString('2026-12-20 01:30:00', $csv);
-        $this->assertStringNotContainsString('2026-12-19 22:30:00', $csv);
+        $this->assertStringContainsString('Time (Asia/Amman)', $csv);
     }
 
     // -- Reports are logged ----------------------------------------
@@ -226,7 +226,7 @@ class AuditLogPageTest extends TestCase
         ], $attributes));
 
         if ($createdAt) {
-            $log->forceFill(['created_at' => Carbon::parse($createdAt, 'UTC')]);
+            $log->forceFill(['created_at' => Carbon::parse($createdAt)]);
         }
 
         $log->save();

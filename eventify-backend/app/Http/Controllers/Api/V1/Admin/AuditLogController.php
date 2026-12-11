@@ -17,9 +17,6 @@ class AuditLogController extends Controller
 {
     use ApiResponse;
 
-    /** Dates and "today" are the days of Amman, not of the server (UTC). */
-    private const TIMEZONE = 'Asia/Amman';
-
     private const DEFAULT_PER_PAGE = 15;
 
     /** The sort keys of the table headers and the column each one sorts. */
@@ -65,21 +62,22 @@ class AuditLogController extends Controller
         return $this->success([
             'total' => AuditLog::count(),
             'today' => AuditLog::whereBetween('created_at', [
-                Carbon::now(self::TIMEZONE)->startOfDay()->setTimezone(config('app.timezone')),
-                Carbon::now(self::TIMEZONE)->endOfDay()->setTimezone(config('app.timezone')),
+                Carbon::now()->startOfDay(),
+                Carbon::now()->endOfDay(),
             ])->count(),
             'sensitive' => AuditLog::where('is_sensitive', true)->count(),
             'failed' => AuditLog::where('status', AuditLog::STATUS_FAILED)->count(),
         ], 'Audit log summary retrieved');
     }
 
-    private const EXPORT_LIMIT = 10000;
+    private const EXPORT_LIMIT = 5000;
 
     /**
      * GET /api/v1/admin/audit-logs/export
      * Same filters as the list (type, role, status, location, sensitive,
      * from, to, search), no pagination: a CSV of the matching rows,
-     * newest first, up to 10,000 rows. Times are in Amman time.
+     * newest first, up to 5,000 rows. Times are in the platform time
+     * zone (Asia/Amman, see config/app.php).
      */
     public function export(AuditLogIndexRequest $request): StreamedResponse
     {
@@ -87,6 +85,8 @@ class AuditLogController extends Controller
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::EXPORT_LIMIT);
+
+        $zone = config('app.timezone');
 
         // Sensitive: the log leaves the platform.
         AuditLog::record(
@@ -101,20 +101,24 @@ class AuditLogController extends Controller
 
         $filename = 'audit-log-' . now()->format('Y-m-d-His') . '.csv';
 
-        return response()->streamDownload(function () use ($query) {
+        return response()->streamDownload(function () use ($query, $zone) {
             $out = fopen('php://output', 'w');
 
             // UTF-8 BOM so Excel opens Arabic text correctly.
             fwrite($out, "\xEF\xBB\xBF");
 
             fputcsv($out, [
-                'Time', 'Actor', 'Role', 'Type', 'Action', 'Location',
+                "Time ($zone)", 'Actor', 'Role', 'Type', 'Action', 'Location',
                 'Target', 'Status', 'Sensitive', 'IP address', 'Details',
             ]);
 
+            $rows = 0;
+
             foreach ($query->cursor() as $log) {
+                $rows++;
+
                 fputcsv($out, array_map([$this, 'safeCell'], [
-                    $log->created_at?->copy()->setTimezone(self::TIMEZONE)->format('Y-m-d H:i:s'),
+                    $log->created_at?->copy()->setTimezone($zone)->format('Y-m-d H:i:s'),
                     $log->actor_name,
                     $log->actor_role,
                     $log->type,
@@ -126,6 +130,13 @@ class AuditLogController extends Controller
                     $log->ip_address,
                     $log->details,
                 ]));
+            }
+
+            // The file stops at the limit: say so, so nobody mistakes it for the whole log.
+            if ($rows >= self::EXPORT_LIMIT) {
+                fputcsv($out, [
+                    'Limited to the latest ' . self::EXPORT_LIMIT . ' records. Narrow the filters to export the rest.',
+                ]);
             }
 
             fclose($out);
@@ -146,14 +157,14 @@ class AuditLogController extends Controller
     }
 
     /**
-     * The start (or end) of a day in Amman time, converted to the time
-     * the database stores (UTC), so "2026-12-20" means that Amman day.
+     * The start (or end) of a day in the platform time zone, which is also
+     * the one the database stores, so "2026-12-20" means that Amman day.
      */
     private function dayBound(string $date, bool $endOfDay): Carbon
     {
-        $day = Carbon::parse($date, self::TIMEZONE);
+        $day = Carbon::parse($date);
 
-        return ($endOfDay ? $day->endOfDay() : $day->startOfDay())->setTimezone(config('app.timezone'));
+        return $endOfDay ? $day->endOfDay() : $day->startOfDay();
     }
 
     private function filtered(AuditLogIndexRequest $request): Builder

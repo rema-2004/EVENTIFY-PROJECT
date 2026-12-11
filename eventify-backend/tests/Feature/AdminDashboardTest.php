@@ -132,9 +132,10 @@ class AdminDashboardTest extends TestCase
     {
         $this->actAsAdmin();
 
-        $this->makeStudent('2026-12-10 05:00:00');   // 08:00 Amman, today
-        $this->makeStudent('2026-12-09 20:00:00');   // 23:00 Amman, yesterday
-        $this->makeStudent('2026-12-09 22:00:00');   // 01:00 Amman today
+        // Stored times are Amman times (the platform time zone).
+        $this->makeStudent('2026-12-10 08:00:00');   // today
+        $this->makeStudent('2026-12-09 23:00:00');   // yesterday
+        $this->makeStudent('2026-12-10 01:00:00');   // today, just after midnight
 
         $this->getJson('/api/v1/admin/dashboard?period=today')
             ->assertOk()
