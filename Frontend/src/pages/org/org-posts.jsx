@@ -1,5 +1,4 @@
 import { useState, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import { toast } from '../../utils/toast.js'
@@ -14,6 +13,7 @@ import { orgInitials } from '../../components/org/orgFormat.js'
 import ConfirmDialog from '../../components/shared/ConfirmDialog'
 import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
+import '../../styles/org/org-applicants.css' // shared pagination bar (.pagination-bar / .page-btn)
 
 // Our Organization's initial posts (Bilingual)
 const SEED_OWN_POSTS = [
@@ -70,92 +70,44 @@ const SEED_OWN_POSTS = [
     }
 ]
 
-// Posts from partner organizations (Bilingual)
-const PARTNER_POSTS = [
-    {
-        id: 'partner-1',
-        org: { en: 'GreenFuture Initiative', ar: 'مبادرة مستقبل أخضر' },
-        orgType: { en: 'Sustainability NGO', ar: 'مؤسسة بيئية غير ربحية' },
-        verified: true,
-        typeLabel: { en: 'Community Challenge', ar: 'تحدي مجتمعي' },
-        badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        title: {
-            en: 'National Student Green Energy & Tree Planting Challenge',
-            ar: 'التحدي الطلابي الوطني للطاقة المتجددة وتشجير الجامعات'
-        },
-        body: {
-            en: 'Join our universities network this Friday to plant 300 trees and compete for the most innovative green campus project.',
-            ar: 'انضموا لشبكة الجامعات الشريكة هذا الأسبوع للمنافسة على أفضل مشروع مستدام وتوزيع جوائز للفرق الأكثر نشاطاً.'
-        },
-        meta: { en: '3 hours ago • Public Announcement', ar: 'منذ 3 ساعات • إعلان عام' },
-        linkedEvent: { en: 'Green Campus Hackathon', ar: 'هاكاثون الحرم الجامعي الأخضر' },
-        image: 'https://images.unsplash.com/photo-1542601906990-b4d3fb778b09?auto=format&fit=crop&w=1200&q=80'
-    },
-    {
-        id: 'partner-2',
-        org: { en: 'City Tech Hub', ar: 'مركز المدينة التكنولوجي' },
-        orgType: { en: 'Startup Incubator', ar: 'حاضنة أعمال وشركات ناشئة' },
-        verified: true,
-        typeLabel: { en: 'Bootcamp & Incubation', ar: 'معسكر تدريب واحتضان' },
-        badgeColor: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-        title: {
-            en: 'Startup Bootcamp 2026 registration is now open',
-            ar: 'بدء استقبال طلبات معسكر رواد الأعمال 2026'
-        },
-        body: {
-            en: 'Students can now register for our 4-week pre-seed incubator program with direct access to venture capitalists and angel mentors.',
-            ar: 'متاح الآن للطلبة وأصحاب الأفكار الريادية التسجيل في معسكر بناء النماذج الأولية مع فرصة الحصول على تمويل مبدئي.'
-        },
-        meta: { en: 'Yesterday • Registration Open', ar: 'أمس • التسجيل متاح' },
-        linkedEvent: { en: 'Startup Sprint 2026', ar: 'تحدي الشركات الناشئة 2026' },
-        image: 'https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=1200&q=80'
-    },
-    {
-        id: 'partner-3',
-        org: { en: 'Creative Minds Design Studio', ar: 'استوديو العقول المبدعة' },
-        orgType: { en: 'Design Agency', ar: 'استوديو تصميم وابتكار' },
-        verified: true,
-        typeLabel: { en: 'Results Announcement', ar: 'إعلان نتائج' },
-        badgeColor: 'bg-primary/10 text-primary border-primary/20',
-        title: {
-            en: 'UI/UX Design Sprint 2026 winners announced',
-            ar: 'إعلان الفائزين في تحدي تصميم تجربة المستخدم 2026'
-        },
-        body: {
-            en: 'Congratulations to Team PixelCraft for winning 1st place in the mobile interface redesign category!',
-            ar: 'نبارك لفريق PixelCraft حصوله على المركز الأول في فئة إعادة تصميم واجهات وتجربة تطبيقات الهاتف الذكي.'
-        },
-        meta: { en: '3 days ago • Finished', ar: 'منذ 3 أيام • منتهية' },
-        linkedEvent: null,
-        image: 'https://images.unsplash.com/photo-1507238691740-187a5b1d37b8?auto=format&fit=crop&w=1200&q=80'
-    },
-    {
-        id: 'partner-4',
-        org: { en: 'CyberShield Academy', ar: 'أكاديمية الدرع السيبراني' },
-        orgType: { en: 'Security Training Center', ar: 'مركز تدريب أمن سيبراني' },
-        verified: true,
-        typeLabel: { en: 'Workshop Alert', ar: 'ورشة تدريبية' },
-        badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        title: {
-            en: 'Free preparatory hands-on lab before National CTF',
-            ar: 'ورشة عمل تطبيقية مجانية قبل انطلاق مسابقة الـ CTF الوطنية'
-        },
-        body: {
-            en: 'A 2-hour technical prep session covering reverse engineering and web exploits for registered students.',
-            ar: 'جلسة تدريب مكثفة لمدة ساعتين تشرح محاور الهندسة العكسية واكتشاف الثغرات للطلبة المسجلين بالمسابقة.'
-        },
-        meta: { en: '5 days ago • Technical Lab', ar: 'منذ 5 أيام • تدريب تقني' },
-        linkedEvent: { en: 'National Cybersecurity CTF 2026', ar: 'مسابقة الأمن السيبراني الوطنية 2026' },
-        image: 'https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=1200&q=80'
-    }
-]
-
 const ANNOUNCEMENT_TYPES = [
     { id: 'announcement', label: { en: '📢 General Announcement', ar: '📢 إعلان عام' }, badgeColor: 'bg-primary/10 text-primary border-primary/20' },
     { id: 'opportunity', label: { en: '🏆 New Event / Competition', ar: '🏆 مسابقة / فعالية جديدة' }, badgeColor: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20' },
     { id: 'reminder', label: { en: '⏰ Deadline Reminder', ar: '⏰ تذكير بالموعد النهائي' }, badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20' },
     { id: 'results', label: { en: '🎖️ Results & Awards', ar: '🎖️ إعلان نتائج وتكريم' }, badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' },
 ]
+
+// One type = one label + one badge colour, everywhere on the page.
+const typeOf = (post) => ANNOUNCEMENT_TYPES.find(t => t.id === post?.type) || ANNOUNCEMENT_TYPES[0]
+const typeName = (t, ar) => (ar ? t.label.ar : t.label.en).replace(/^.*? /, '') // label without its emoji
+
+// Same filter as the student posts page (/app/posts): same names, same order.
+const FILTER_CATEGORIES = [
+    { id: 'all', label: { en: 'All Updates', ar: 'جميع الإعلانات' } },
+    { id: 'opportunity', label: { en: 'Competitions & Events', ar: 'المسابقات والفعاليات' } },
+    { id: 'reminder', label: { en: 'Deadlines & Alerts', ar: 'المواعيد والتنبيهات' } },
+    { id: 'results', label: { en: 'Results & Awards', ar: 'النتائج والتكريم' } },
+    { id: 'announcement', label: { en: 'General News', ar: 'أخبار عامة' } },
+]
+
+const newPostId = () => `post-${Date.now()}`
+
+const PAGE_SIZE = 4
+const TITLE_MAX = 120
+const BODY_MAX = 1000
+
+// 1 … 4 5 6 … 12 — same numbering as the applicants page.
+function getPageNumbers(current, total) {
+    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
+    const range = []
+    for (let i = Math.max(2, current - 1); i <= Math.min(total - 1, current + 1); i++) range.push(i)
+    const pages = [1]
+    if (range[0] > 2) pages.push('...')
+    pages.push(...range)
+    if (range[range.length - 1] < total - 1) pages.push('...')
+    pages.push(total)
+    return pages
+}
 
 // "No linked event" + the organization's real events (GET /org/events), loaded in the page
 const NO_EVENT_OPTION = { id: '', label: { en: 'No linked event (General update)', ar: 'بدون ربط (إعلان عام)' } }
@@ -201,7 +153,7 @@ function EventPicker({ options, value, onChange, isAr, loading }) {
                 onClick={() => setOpen(o => !o)}
                 aria-haspopup="listbox"
                 aria-expanded={open}
-                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-sm text-on-surface outline-none focus:border-primary"
             >
                 <span className="truncate">{text(selected)}</span>
                 <span className="material-symbols-outlined text-base text-on-surface-variant shrink-0">{open ? 'expand_less' : 'expand_more'}</span>
@@ -217,7 +169,7 @@ function EventPicker({ options, value, onChange, isAr, loading }) {
                             placeholder={isAr ? 'ابحث عن فعالية...' : 'Search events...'}
                             aria-label={isAr ? 'ابحث عن فعالية' : 'Search events'}
                             dir="auto"
-                            className="w-full px-3 py-2 rounded-lg border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
+                            className="w-full px-3 py-2 rounded-lg border border-outline-variant/60 bg-surface-container-low text-sm text-on-surface outline-none focus:border-primary"
                         />
                     </div>
                     <ul role="listbox" className="max-h-56 overflow-y-auto py-1">
@@ -255,9 +207,6 @@ export default function OrgPosts() {
 
     const orgDisplayName = account?.name || (isAr ? 'منظمتك' : 'Your organization')
 
-    // Active View Tab: 'own' (Our Posts) or 'partners' (Explore Partner Posts)
-    const [activeTab, setActiveTab] = useState('own')
-
     const [ownPosts, setOwnPosts] = useState(SEED_OWN_POSTS)
     const [postType, setPostType] = useState('announcement')
     const [title, setTitle] = useState('')
@@ -268,11 +217,22 @@ export default function OrgPosts() {
     const [editingId, setEditingId] = useState(null)
     const [deleteTarget, setDeleteTarget] = useState(null)
 
-    // Partner search filter
-    const [partnerSearch, setPartnerSearch] = useState('')
+    // List tools: type filter and pages
+    const [typeFilter, setTypeFilter] = useState('all')
+    const [page, setPage] = useState(1)
+    const filteredPosts = typeFilter === 'all' ? ownPosts : ownPosts.filter(p => typeOf(p).id === typeFilter)
+    const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE))
+    const safePage = Math.min(page, totalPages)
+    const pagePosts = filteredPosts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+    const goToPage = (n) => {
+        setPage(n)
+        listTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+    const listTopRef = useRef(null)
 
     const fileInputRef = useRef(null)
     const titleInputRef = useRef(null)
+    const composerRef = useRef(null)
 
     // The organization's own events, for "Link to event"
     const [orgEvents, setOrgEvents] = useState([])
@@ -349,7 +309,7 @@ export default function OrgPosts() {
             toast(isAr ? 'تم تحديث الإعلان بنجاح' : 'Announcement updated successfully', 'success')
         } else {
             const newPost = {
-                id: `post-${Date.now()}`,
+                id: newPostId(),
                 type: postType,
                 typeLabel: {
                     en: selectedTypeObj.label.en.replace(/^.*? /, ''),
@@ -363,7 +323,10 @@ export default function OrgPosts() {
                 image: imageDataUrl || null,
             }
             setOwnPosts(prev => [newPost, ...prev])
-            toast(isAr ? 'تم نشر الإعلان بنجاح للطلاب والشركاء!' : 'Announcement published for students and partners!', 'success')
+            // Show the new post: first page, no filter hiding it.
+            setTypeFilter('all')
+            setPage(1)
+            toast(isAr ? 'تم نشر الإعلان للطلاب' : 'Announcement published for students', 'success')
         }
 
         resetForm()
@@ -387,7 +350,6 @@ export default function OrgPosts() {
     }
 
     function handleEdit(post) {
-        setActiveTab('own')
         setEditingId(post.id)
         setTitle(typeof post.title === 'object' ? (isAr ? post.title.ar : post.title.en) : post.title)
         setBody(typeof post.body === 'object' ? (isAr ? post.body.ar : post.body.en) : post.body)
@@ -407,8 +369,9 @@ export default function OrgPosts() {
         setImageDataUrl(post.image || null)
         setImageName(post.image ? (isAr ? 'الصورة الحالية' : 'Current image') : null)
         if (fileInputRef.current) fileInputRef.current.value = ''
-        titleInputRef.current?.focus()
-        window.scrollTo({ top: 0, behavior: 'smooth' })
+        // The composer sits beside the list on desktop and under it on mobile: bring it into view.
+        composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        titleInputRef.current?.focus({ preventScroll: true })
         toast(isAr ? 'وضع التعديل — قم بتعديل الحقول ثم اضغط تحديث' : 'Editing announcement — update fields and click Update')
     }
 
@@ -418,15 +381,6 @@ export default function OrgPosts() {
         if (editingId === id) resetForm()
         toast(isAr ? 'تم حذف الإعلان' : 'Announcement deleted', 'success')
     }
-
-    const filteredPartnerPosts = PARTNER_POSTS.filter(p => {
-        const q = partnerSearch.toLowerCase().trim()
-        if (!q) return true
-        const orgNameStr = (typeof p.org === 'object' ? (isAr ? p.org.ar : p.org.en) : p.org).toLowerCase()
-        const titleStr = (typeof p.title === 'object' ? (isAr ? p.title.ar : p.title.en) : p.title).toLowerCase()
-        const bodyStr = (typeof p.body === 'object' ? (isAr ? p.body.ar : p.body.en) : p.body).toLowerCase()
-        return orgNameStr.includes(q) || titleStr.includes(q) || bodyStr.includes(q)
-    })
 
     return (
         <>
@@ -445,7 +399,7 @@ export default function OrgPosts() {
             />
             <div className="flex min-h-screen" dir={isAr ? 'rtl' : 'ltr'}>
                 <OrgSidebar />
-                <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-10 lg:pb-12 max-w-7xl mx-auto">
+                <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-10 lg:pb-8">
                     {/* Topbar */}
                     <div className="org-topbar">
                         <h1 className="org-topbar__title">{isAr ? 'الأخبار والإعلانات الرسمية' : 'Official Announcements & News'}</h1>
@@ -459,63 +413,38 @@ export default function OrgPosts() {
                         </div>
                     </div>
 
-                    {/* Breadcrumbs */}
-                    <div className="org-page-header">
-                        <div className="flex items-center gap-2 text-sm mb-2">
-                            <Link className="text-on-surface-variant hover:text-primary transition-colors" to="/org/dashboard">
-                                {isAr ? 'لوحة التحكم' : 'Dashboard'}
-                            </Link>
-                            <span className="text-outline">/</span>
-                            <span className="font-semibold text-on-surface">{isAr ? 'المنشورات والإعلانات' : 'Announcements'}</span>
-                        </div>
-                        <p className="profile-page-desc">
-                            {isAr
-                                ? 'انشر التحديثات والإعلانات الرسمية لطلبة الجامعات، واستطلع إعلانات ومسابقات المنظمات الشريكة.'
-                                : 'Publish official announcements for students, and explore what partner organizations are organizing.'}
-                        </p>
-                    </div>
-
-                    {/* Primary Navigation Tabs */}
-                    <div className="flex items-center gap-3 my-6 border-b border-outline-variant/40 pb-3">
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('own')}
-                            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all ${
-                                activeTab === 'own'
-                                    ? 'bg-primary text-white shadow-md shadow-primary/20 scale-[1.02]'
-                                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined text-lg">edit_note</span>
-                            <span>{isAr ? `إعلانات منظمتنا (${ownPosts.length})` : `Our Announcements (${ownPosts.length})`}</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setActiveTab('partners')}
-                            className={`flex items-center gap-2 px-5 py-2.5 rounded-2xl text-sm font-bold transition-all ${
-                                activeTab === 'partners'
-                                    ? 'bg-primary text-white shadow-md shadow-primary/20 scale-[1.02]'
-                                    : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container-high'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined text-lg">public</span>
-                            <span>{isAr ? `إعلانات المنظمات الأخرى (${PARTNER_POSTS.length})` : `Partner Organizations Feed (${PARTNER_POSTS.length})`}</span>
-                        </button>
-                    </div>
-
-                    {/* TAB 1: OUR ANNOUNCEMENTS */}
-                    {activeTab === 'own' && (
-                        <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-8 items-start">
+                    {/* Announcements list + composer */}
+                        <div className="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-8 items-start mt-6">
                             {/* Announcements List */}
-                            <div className="space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="text-base font-bold text-on-surface">
-                                        {isAr ? `المنشورات المعتمدة من: ${orgDisplayName}` : `Published by ${orgDisplayName}`}
-                                    </h3>
-                                    <span className="text-xs text-on-surface-variant bg-surface-container-low px-3 py-1 rounded-full border border-outline-variant/40">
-                                        {isAr ? `${ownPosts.length} إعلانات نشطة` : `${ownPosts.length} active updates`}
-                                    </span>
+                            <div className="space-y-4 min-w-0">
+                                {/* Toolbar: type filter */}
+                                <div ref={listTopRef} className="flex flex-col gap-3 scroll-mt-6">
+                                    <div className="flex flex-nowrap items-center gap-2 overflow-x-auto no-scrollbar [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1 py-1" role="group" aria-label={isAr ? 'تصفية حسب النوع' : 'Filter by type'}>
+                                        {FILTER_CATEGORIES.map(cat => {
+                                            const active = typeFilter === cat.id
+                                            const count = cat.id === 'all' ? ownPosts.length : ownPosts.filter(p => typeOf(p).id === cat.id).length
+                                            return (
+                                                <button
+                                                    key={cat.id}
+                                                    type="button"
+                                                    aria-pressed={active}
+                                                    onClick={(e) => {
+                                                        setTypeFilter(cat.id); setPage(1)
+                                                        // Bring a half-hidden tab fully into view, so the choice is visible
+                                                        e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
+                                                    }}
+                                                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all duration-150 border ${
+                                                        active
+                                                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.02]'
+                                                            : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/40 hover:border-outline-variant hover:bg-surface-container-low'
+                                                    }`}
+                                                >
+                                                    {isAr ? cat.label.ar : cat.label.en}
+                                                    <span className={`min-w-5 px-1.5 rounded-full text-[10px] leading-4 text-center ${active ? 'bg-white/25' : 'bg-surface-container-high'}`}>{count}</span>
+                                                </button>
+                                            )
+                                        })}
+                                    </div>
                                 </div>
 
                                 {ownPosts.length === 0 ? (
@@ -526,22 +455,31 @@ export default function OrgPosts() {
                                             {isAr ? 'استخدم نموذج النشر على اليسار لإنشاء أول إعلان رسمي.' : 'Use the composer on the right to post your first announcement.'}
                                         </p>
                                     </div>
+                                ) : filteredPosts.length === 0 ? (
+                                    <div className="p-10 text-center rounded-3xl border border-dashed border-outline-variant bg-surface-container-lowest space-y-2">
+                                        <span className="material-symbols-outlined text-4xl text-outline">filter_alt_off</span>
+                                        <p className="text-sm font-bold text-on-surface">{isAr ? 'لا توجد إعلانات من هذا النوع بعد' : 'No announcements of this type yet'}</p>
+                                    </div>
                                 ) : (
-                                    ownPosts.map((post) => {
+                                    pagePosts.map((post, postIdx) => {
                                         const titleText = typeof post.title === 'object' ? (isAr ? post.title.ar : post.title.en) : post.title
                                         const bodyText = typeof post.body === 'object' ? (isAr ? post.body.ar : post.body.en) : post.body
                                         const metaText = typeof post.meta === 'object' ? (isAr ? post.meta.ar : post.meta.en) : post.meta
-                                        const typeLabelText = typeof post.typeLabel === 'object' ? (isAr ? post.typeLabel.ar : post.typeLabel.en) : post.typeLabel
+                                        const postKind = typeOf(post)
+                                        const isEditing = editingId === post.id
                                         const linkedEventText = getLinkedEventLabel(post.linkedEvent, isAr)
 
                                         return (
                                             <article
-                                                key={post.id}
-                                                className="bg-surface-container-lowest rounded-3xl border border-outline-variant/40 p-6 shadow-sm hover:border-outline-variant transition-all space-y-3"
+                                                key={`${typeFilter}-${safePage}-${post.id}`}
+                                                style={{ animation: `page-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) ${postIdx * 50}ms backwards` }}
+                                                className={`bg-surface-container-lowest rounded-3xl border p-6 shadow-sm transition-all space-y-3 ${
+                                                    isEditing ? 'border-primary ring-2 ring-primary/15' : 'border-outline-variant/40 hover:border-outline-variant'
+                                                }`}
                                             >
                                                 <div className="flex items-start justify-between gap-3">
-                                                    <div className="flex items-center gap-3">
-                                                        <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary font-bold flex items-center justify-center text-sm" translate="no">
+                                                    <div className="flex items-center gap-3 min-w-0">
+                                                        <div className="w-10 h-10 shrink-0 rounded-xl bg-primary/10 text-primary font-bold flex items-center justify-center text-sm" translate="no">
                                                             {orgInitials(orgDisplayName)}
                                                         </div>
                                                         <div>
@@ -553,10 +491,7 @@ export default function OrgPosts() {
                                                         </div>
                                                     </div>
 
-                                                    <div className="flex items-center gap-2">
-                                                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${post.badgeColor}`}>
-                                                            {typeLabelText}
-                                                        </span>
+                                                    <div className="flex items-center gap-1 shrink-0">
                                                         <button
                                                             type="button"
                                                             onClick={() => handleEdit(post)}
@@ -578,29 +513,57 @@ export default function OrgPosts() {
                                                     </div>
                                                 </div>
 
-                                                <div className="space-y-1">
+                                                <div className="space-y-1.5">
+                                                    <span className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${isEditing ? 'bg-primary text-white border-primary' : postKind.badgeColor}`}>
+                                                        {isEditing ? (isAr ? 'قيد التعديل' : 'Editing') : typeName(postKind, isAr)}
+                                                    </span>
                                                     <h4 className="font-bold text-base text-on-surface leading-snug">{titleText}</h4>
                                                     <p className="text-sm text-on-surface-variant leading-relaxed">{bodyText}</p>
                                                 </div>
 
                                                 {linkedEventText && (
-                                                    <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex items-center gap-2 text-xs text-on-surface">
-                                                        <span className="material-symbols-outlined text-primary text-base">link</span>
-                                                        <span><strong>{isAr ? 'الفرصة المرتبطة:' : 'Linked event:'}</strong> {linkedEventText}</span>
+                                                    <div className="inline-flex max-w-full items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/5 border border-primary/15 text-xs text-on-surface">
+                                                        <span className="material-symbols-outlined text-primary text-base shrink-0" aria-hidden="true">link</span>
+                                                        <span className="text-on-surface-variant shrink-0">{isAr ? 'الفرصة المرتبطة:' : 'Linked event:'}</span>
+                                                        <span className="font-semibold truncate">{linkedEventText}</span>
                                                     </div>
                                                 )}
 
                                                 {post.image && (
-                                                    <img src={post.image} alt="" className="rounded-2xl max-h-64 w-full object-cover border border-outline-variant/40" />
+                                                    <img src={post.image} alt="" loading="lazy" className="rounded-2xl w-full aspect-[16/7] object-cover border border-outline-variant/40" />
                                                 )}
                                             </article>
                                         )
                                     })
                                 )}
+
+                                {totalPages > 1 && (
+                                    <nav className="pagination-bar !border-t-0 !px-0" aria-label={isAr ? 'صفحات الإعلانات' : 'Announcement pages'}>
+                                        <button type="button" className="page-btn page-btn--nav" disabled={safePage === 1} onClick={() => goToPage(safePage - 1)}>
+                                            {isAr ? 'السابق' : 'Prev'}
+                                        </button>
+                                        {getPageNumbers(safePage, totalPages).map((n, i) =>
+                                            n === '...'
+                                                ? <span key={`ellipsis-${i}`} className="page-ellipsis">…</span>
+                                                : <button
+                                                    key={n}
+                                                    type="button"
+                                                    className={`page-btn${n === safePage ? ' page-btn--active' : ''}`}
+                                                    aria-current={n === safePage ? 'page' : undefined}
+                                                    onClick={() => goToPage(n)}
+                                                  >
+                                                    {n}
+                                                  </button>
+                                        )}
+                                        <button type="button" className="page-btn page-btn--nav" disabled={safePage === totalPages} onClick={() => goToPage(safePage + 1)}>
+                                            {isAr ? 'التالي' : 'Next'}
+                                        </button>
+                                    </nav>
+                                )}
                             </div>
 
                             {/* Announcement Composer */}
-                            <div className="sticky top-6 bg-surface-container-lowest rounded-3xl border border-outline-variant/40 p-6 shadow-sm space-y-4">
+                            <div ref={composerRef} className={`scroll-mt-24 lg:sticky lg:top-6 bg-surface-container-lowest rounded-3xl border p-6 shadow-sm space-y-4 transition-all ${editingId ? 'border-primary/60 ring-2 ring-primary/15' : 'border-outline-variant/40'}`}>
                                 <div className="flex items-center gap-3 pb-3 border-b border-outline-variant/40">
                                     <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                                         <span className="material-symbols-outlined text-lg">campaign</span>
@@ -610,7 +573,7 @@ export default function OrgPosts() {
                                             {editingId ? (isAr ? 'تعديل الإعلان' : 'Edit Announcement') : (isAr ? 'نشر إعلان رسمي جديد' : 'Publish New Announcement')}
                                         </h3>
                                         <p className="text-xs text-on-surface-variant">
-                                            {isAr ? 'يظهر الإعلان مباشرة لجميع الطلاب والجهات الشريكة.' : 'Visible to all students and partner organizations.'}
+                                            {isAr ? 'يظهر الإعلان مباشرة لجميع الطلاب.' : 'Visible to all students right away.'}
                                         </p>
                                     </div>
                                 </div>
@@ -624,7 +587,7 @@ export default function OrgPosts() {
                                         <select
                                             value={postType}
                                             onChange={e => setPostType(e.target.value)}
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs font-medium text-on-surface outline-none focus:border-primary"
+                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-sm font-medium text-on-surface outline-none focus:border-primary"
                                         >
                                             {ANNOUNCEMENT_TYPES.map(t => (
                                                 <option key={t.id} value={t.id}>{isAr ? t.label.ar : t.label.en}</option>
@@ -634,30 +597,38 @@ export default function OrgPosts() {
 
                                     {/* Title input */}
                                     <div>
-                                        <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
-                                            {isAr ? 'عنوان الإعلان البارز' : 'Headline / Title'}
-                                        </label>
+                                        <div className="flex items-center justify-between mb-1.5">
+                                            <label className="block text-xs font-bold text-on-surface-variant">
+                                                {isAr ? 'عنوان الإعلان البارز' : 'Headline / Title'}
+                                            </label>
+                                            <span className={`text-[11px] tabular-nums ${title.length >= TITLE_MAX ? 'text-error font-bold' : 'text-on-surface-variant'}`}>{title.length}/{TITLE_MAX}</span>
+                                        </div>
                                         <input
                                             ref={titleInputRef}
                                             type="text"
                                             value={title}
                                             onChange={e => setTitle(e.target.value)}
+                                            maxLength={TITLE_MAX}
                                             placeholder={isAr ? 'مثال: تمديد موعد التسجيل في الهاكاثون حتى الجمعة' : 'e.g. Registration deadline extended until Friday'}
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary"
+                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-sm text-on-surface outline-none focus:border-primary"
                                         />
                                     </div>
 
                                     {/* Body textarea */}
                                     <div>
-                                        <label className="block text-xs font-bold text-on-surface-variant mb-1.5">
-                                            {isAr ? 'تفاصيل ونص الإعلان' : 'Details & Content'}
-                                        </label>
+                                        <div className="flex items-center justify-between mb-1.5">
+                                            <label className="block text-xs font-bold text-on-surface-variant">
+                                                {isAr ? 'تفاصيل ونص الإعلان' : 'Details & Content'}
+                                            </label>
+                                            <span className={`text-[11px] tabular-nums ${body.length >= BODY_MAX ? 'text-error font-bold' : 'text-on-surface-variant'}`}>{body.length}/{BODY_MAX}</span>
+                                        </div>
                                         <textarea
                                             rows={4}
                                             value={body}
                                             onChange={e => setBody(e.target.value)}
+                                            maxLength={BODY_MAX}
                                             placeholder={isAr ? 'اكتب تفاصيل التحديث بوضوح للمشاركين…' : 'Write the full update clearly for students…'}
-                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-xs text-on-surface outline-none focus:border-primary resize-none"
+                                            className="w-full px-3.5 py-2.5 rounded-xl border border-outline-variant/60 bg-surface-container-low text-sm text-on-surface outline-none focus:border-primary resize-none"
                                         />
                                     </div>
 
@@ -671,6 +642,9 @@ export default function OrgPosts() {
 
                                     {/* Optional Image */}
                                     <div>
+                                        {imageDataUrl && (
+                                            <img src={imageDataUrl} alt="" className="mb-2 w-full aspect-[16/7] object-cover rounded-xl border border-outline-variant/40" />
+                                        )}
                                         <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleImageChange} aria-label={isAr ? "صورة الإعلان" : "Announcement image"} />
                                         <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-dashed border-outline-variant/80 bg-surface-container-low">
                                             <button
@@ -702,7 +676,7 @@ export default function OrgPosts() {
                                     <div className="flex items-center gap-2 pt-2">
                                         <button
                                             type="submit"
-                                            className="flex-1 py-3 rounded-xl bg-primary text-white text-xs font-bold hover:bg-primary/90 active:scale-95 transition-all shadow-md shadow-primary/20"
+                                            className="flex-1 py-3 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 active:scale-95 transition-all shadow-md shadow-primary/20"
                                         >
                                             {editingId ? (isAr ? 'تحديث الإعلان' : 'Update Announcement') : (isAr ? 'نشر الإعلان الآن' : 'Publish Announcement')}
                                         </button>
@@ -719,97 +693,6 @@ export default function OrgPosts() {
                                 </form>
                             </div>
                         </div>
-                    )}
-
-                    {/* TAB 2: PARTNER ORGANIZATIONS FEED */}
-                    {activeTab === 'partners' && (
-                        <div className="space-y-6">
-                            {/* Partner Feed Header & Search */}
-                            <div className="bg-surface-container-lowest rounded-3xl p-6 border border-outline-variant/40 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                                <div>
-                                    <h3 className="font-bold text-base text-on-surface">
-                                        {isAr ? 'إعلانات وأخبار المنظمات الشريكة' : 'Announcements from Partner Organizations'}
-                                    </h3>
-                                    <p className="text-xs text-on-surface-variant mt-0.5">
-                                        {isAr
-                                            ? 'استعرض ما تنشره الجامعات والشركات وحاضنات الأعمال الأخرى على المنصة.'
-                                            : 'Explore what other verified universities, incubators, and companies are hosting.'}
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/60 bg-surface-container-low w-full sm:w-64">
-                                    <span className="material-symbols-outlined text-sm text-on-surface-variant">search</span>
-                                    <input
-                                        type="text"
-                                        value={partnerSearch}
-                                        onChange={e => setPartnerSearch(e.target.value)}
-                                        placeholder={isAr ? 'ابحث في إعلانات الشركاء…' : 'Search partner updates…'}
-                                        className="bg-transparent border-0 outline-none text-xs w-full"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Feed Grid */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                {filteredPartnerPosts.map(p => {
-                                    const partnerOrg = typeof p.org === 'object' ? (isAr ? p.org.ar : p.org.en) : p.org
-                                    const partnerOrgType = typeof p.orgType === 'object' ? (isAr ? p.orgType.ar : p.orgType.en) : p.orgType
-                                    const partnerTitle = typeof p.title === 'object' ? (isAr ? p.title.ar : p.title.en) : p.title
-                                    const partnerBody = typeof p.body === 'object' ? (isAr ? p.body.ar : p.body.en) : p.body
-                                    const partnerMeta = typeof p.meta === 'object' ? (isAr ? p.meta.ar : p.meta.en) : p.meta
-                                    const partnerTypeLabel = typeof p.typeLabel === 'object' ? (isAr ? p.typeLabel.ar : p.typeLabel.en) : p.typeLabel
-                                    const partnerLinkedEvent = getLinkedEventLabel(p.linkedEvent, isAr)
-
-                                    return (
-                                        <article
-                                            key={p.id}
-                                            className="bg-surface-container-lowest rounded-3xl border border-outline-variant/40 p-6 shadow-sm hover:border-outline-variant hover:shadow-md transition-all space-y-3"
-                                        >
-                                            <div className="flex items-start justify-between gap-3">
-                                                <div className="flex items-center gap-3">
-                                                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-secondary/15 to-secondary/5 border border-secondary/20 text-secondary font-bold flex items-center justify-center text-sm" translate="no">
-                                                        {orgInitials(partnerOrg)}
-                                                    </div>
-                                                    <div>
-                                                        <div className="flex items-center gap-1.5">
-                                                            <span className="font-bold text-sm text-on-surface">{partnerOrg}</span>
-                                                            <span className="material-symbols-outlined text-primary text-base" style={{ fontVariationSettings: '"FILL" 1' }}>verified</span>
-                                                        </div>
-                                                        <div className="flex items-center gap-1.5 text-xs text-on-surface-variant">
-                                                            <span>{partnerOrgType}</span>
-                                                            <span>•</span>
-                                                            <span>{partnerMeta}</span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${p.badgeColor}`}>
-                                                    {partnerTypeLabel}
-                                                </span>
-                                            </div>
-
-                                            <div className="space-y-1">
-                                                <h4 className="font-bold text-sm sm:text-base text-on-surface leading-snug">{partnerTitle}</h4>
-                                                <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed">{partnerBody}</p>
-                                            </div>
-
-                                            {p.image && (
-                                                <div className="overflow-hidden rounded-2xl border border-outline-variant/30 max-h-56 bg-surface-container-low shadow-inner">
-                                                    <img src={p.image} alt="" className="w-full h-full max-h-56 object-cover" loading="lazy" />
-                                                </div>
-                                            )}
-
-                                            {partnerLinkedEvent && (
-                                                <div className="p-3 rounded-xl bg-surface-container-low border border-outline-variant/40 flex items-center gap-2 text-xs text-on-surface">
-                                                    <span className="material-symbols-outlined text-primary text-base">link</span>
-                                                    <span><strong>{isAr ? 'الفعالية المرتبطة:' : 'Associated event:'}</strong> {partnerLinkedEvent}</span>
-                                                </div>
-                                            )}
-                                        </article>
-                                    )
-                                })}
-                            </div>
-                        </div>
-                    )}
                 </main>
             </div>
         </>

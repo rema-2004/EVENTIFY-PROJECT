@@ -16,39 +16,12 @@ export default function AdminReports() {
 
     return (
         <>
-            <AppPageHead title="Reports | EVENTIFY" />
+            <AppPageHead title={ar ? 'التقارير | EVENTIFY' : 'Reports | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
                 <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-10 lg:pb-8">
-                    <AdminTopbar title="Reports" />
-                    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-                        <div>
-                            <p className="mt-1 text-on-surface-variant">
-                                Manage, create, and review EVENTIFY platform reports
-                            </p>
-                        </div>
-                        <div className="flex gap-3">
-                            <button type="button" id="btn-refresh" className="btn-secondary">
-                                <span
-                                    className="material-symbols-outlined"
-                                    style={{ fontSize: 18 }}
-                                >
-                                    refresh
-                                </span>{" "}
-                                Refresh
-                            </button>
-                            <button type="button" id="btn-create-report" className="btn-primary">
-                                <span
-                                    className="material-symbols-outlined"
-                                    style={{ fontSize: 18 }}
-                                >
-                                    add
-                                </span>{" "}
-                                Create Report
-                            </button>
-                        </div>
-                    </div>
+                    <AdminTopbar title={{ en: 'Reports', ar: 'التقارير' }} />
                     {/* Modern Stat Cards (Custom styled matching user design) */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
                         {/* Card 1: Total Reports (Solid Brand Background) */}
@@ -113,38 +86,56 @@ export default function AdminReports() {
                         </div>
                     </div>
                     <section>
-                        <h2 className="mb-4 text-title-lg font-semibold">Recent Reports</h2>
+                        <h2 className="mb-4 text-title-lg font-semibold">{ar ? 'أحدث التقارير' : 'Recent Reports'}</h2>
                         <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                             <input
                                 type="text"
                                 id="report-search"
                                 className="input-primary md:max-w-xs"
-                                placeholder="Search for a report..."
+                                placeholder={ar ? 'ابحث عن تقرير...' : 'Search for a report...'}
                             />
                             <div className="flex flex-wrap items-center gap-2">
                                 <select
                                     id="filter-type"
                                     className="reports-filter-select"
-                                    aria-label="Report type"
+                                    aria-label={ar ? 'نوع التقرير' : 'Report type'}
                                 >
-                                    <option value="all">All — Report Type</option>
-                                    <option value="Users">Users</option>
-                                    <option value="Events">Events</option>
-                                    <option value="Registration">Registrations</option>
-                                    <option value="Organizations">Organizations</option>
-                                    <option value="Platform Performance">Platform Performance</option>
+                                    <option value="all">{ar ? 'الكل — نوع التقرير' : 'All — Report Type'}</option>
+                                    <option value="Users">{ar ? 'المستخدمون' : 'Users'}</option>
+                                    <option value="Events">{ar ? 'الفعاليات' : 'Events'}</option>
+                                    <option value="Registration">{ar ? 'التسجيلات' : 'Registrations'}</option>
+                                    <option value="Organizations">{ar ? 'المنظمات' : 'Organizations'}</option>
+                                    <option value="Platform Performance">{ar ? 'أداء المنصة' : 'Platform Performance'}</option>
                                 </select>
                                 <button
                                     type="button"
                                     id="btn-apply-filters"
                                     className="btn-secondary"
                                 >
-                                    Apply Filters
+                                    {ar ? 'تطبيق الفلاتر' : 'Apply Filters'}
+                                </button>
+                                <button type="button" id="btn-refresh" className="btn-secondary">
+                                    <span
+                                        className="material-symbols-outlined"
+                                        style={{ fontSize: 18 }}
+                                    >
+                                        refresh
+                                    </span>{" "}
+                                    {ar ? 'تحديث' : 'Refresh'}
+                                </button>
+                                <button type="button" id="btn-create-report" className="btn-primary">
+                                    <span
+                                        className="material-symbols-outlined"
+                                        style={{ fontSize: 18 }}
+                                    >
+                                        add
+                                    </span>{" "}
+                                    {ar ? 'إنشاء تقرير' : 'Create Report'}
                                 </button>
                             </div>
                         </div>
                         <div id="reports-skeleton" className="panel" hidden={true} style={{ display: "none" }}>
-                            <p className="mb-4 text-on-surface-variant">Refreshing reports...</p>
+                            <p className="mb-4 text-on-surface-variant">{ar ? 'جارٍ تحديث التقارير...' : 'Refreshing reports...'}</p>
                             <div className="skeleton skeleton-line" />
                             <div className="skeleton skeleton-line" />
                             <div className="skeleton skeleton-line" />
@@ -155,31 +146,31 @@ export default function AdminReports() {
                                     inbox
                                 </span>
                             </span>
-                            <h3>No reports found</h3>
-                            <p>No reports match your current search or filters.</p>
+                            <h3>{ar ? 'لا توجد تقارير' : 'No reports found'}</h3>
+                            <p>{ar ? 'لا توجد تقارير مطابقة لبحثك أو الفلاتر الحالية.' : 'No reports match your current search or filters.'}</p>
                             <button type="button" id="empty-create-btn" className="btn-primary">
-                                Create New Report
+                                {ar ? 'إنشاء تقرير جديد' : 'Create New Report'}
                             </button>
                         </div>
                         <article className="panel panel--flush" id="reports-table-wrap">
                             <div className="table-scroll">
                                 <table className="dash-table">
-                                    <caption className="sr-only">Recent Reports</caption>
+                                    <caption className="sr-only">{ar ? 'أحدث التقارير' : 'Recent Reports'}</caption>
                                     <thead>
                                         <tr>
                                             <th data-sort="name">
-                                                Report <span className="sort-arrow" />
+                                                {ar ? 'التقرير' : 'Report'} <span className="sort-arrow" />
                                             </th>
                                             <th data-sort="type">
-                                                Type <span className="sort-arrow" />
+                                                {ar ? 'النوع' : 'Type'} <span className="sort-arrow" />
                                             </th>
-                                            <th>Period</th>
-                                            <th>Created By</th>
+                                            <th>{ar ? 'الفترة' : 'Period'}</th>
+                                            <th>{ar ? 'أُنشئ بواسطة' : 'Created By'}</th>
                                             <th data-sort="date" data-dir="desc">
-                                                Date <span className="sort-arrow" />
+                                                {ar ? 'التاريخ' : 'Date'} <span className="sort-arrow" />
                                             </th>
-                                            <th>Format</th>
-                                            <th style={{ textAlign: "right" }}>Actions</th>
+                                            <th>{ar ? 'الصيغة' : 'Format'}</th>
+                                            <th style={{ textAlign: "right" }}>{ar ? 'الإجراءات' : 'Actions'}</th>
                                         </tr>
                                     </thead>
                                     <tbody id="reports-tbody" />
@@ -195,7 +186,7 @@ export default function AdminReports() {
                 className="confirm-dialog confirm-dialog--wide"
                 id="create-report-dialog"
             >
-                <h3>Create Report</h3>
+                <h3>{ar ? 'إنشاء تقرير' : 'Create Report'}</h3>
                 <form id="create-report-form">
                     <div style={{ marginBottom: 14 }}>
                         <label
@@ -208,48 +199,48 @@ export default function AdminReports() {
                                 color: "var(--text-muted)"
                             }}
                         >
-                            Report Name
+                            {ar ? 'اسم التقرير' : 'Report Name'}
                             <input
                                 type="text"
                                 id="new-report-name"
                                 className="input-primary"
-                                placeholder="e.g. Monthly Events Report"
+                                placeholder={ar ? 'مثال: تقرير الفعاليات الشهري' : 'e.g. Monthly Events Report'}
                                 required=""
                             />
                         </label>
                     </div>
                     <div className="form-row">
                         <label>
-                            Report Type
+                            {ar ? 'نوع التقرير' : 'Report Type'}
                             <select id="new-report-type" className="input-primary">
-                                <option value="Users">User Report</option>
-                                <option value="Events">Events Report</option>
-                                <option value="Registration">Registration Report</option>
-                                <option value="Organizations">Organizations Report</option>
-                                <option value="Platform Performance">Platform Performance</option>
+                                <option value="Users">{ar ? 'تقرير المستخدمين' : 'User Report'}</option>
+                                <option value="Events">{ar ? 'تقرير الفعاليات' : 'Events Report'}</option>
+                                <option value="Registration">{ar ? 'تقرير التسجيلات' : 'Registration Report'}</option>
+                                <option value="Organizations">{ar ? 'تقرير المنظمات' : 'Organizations Report'}</option>
+                                <option value="Platform Performance">{ar ? 'أداء المنصة' : 'Platform Performance'}</option>
                             </select>
                         </label>
                         <label>
-                            Time Period
+                            {ar ? 'الفترة الزمنية' : 'Time Period'}
                             <select id="period-select" className="input-primary" defaultValue="month">
-                                <option value="today">Today</option>
-                                <option value="week">This Week</option>
+                                <option value="today">{ar ? 'اليوم' : 'Today'}</option>
+                                <option value="week">{ar ? 'هذا الأسبوع' : 'This Week'}</option>
                                 <option value="month">
-                                    This Month
+                                    {ar ? 'هذا الشهر' : 'This Month'}
                                 </option>
-                                <option value="3m">Last 3 Months</option>
-                                <option value="year">This Year</option>
-                                <option value="custom">Custom Range</option>
+                                <option value="3m">{ar ? 'آخر 3 أشهر' : 'Last 3 Months'}</option>
+                                <option value="year">{ar ? 'هذا العام' : 'This Year'}</option>
+                                <option value="custom">{ar ? 'نطاق مخصص' : 'Custom Range'}</option>
                             </select>
                         </label>
                     </div>
                     <div className="form-row" id="custom-date-range" hidden={true}>
                         <label>
-                            Start Date{" "}
+                            {ar ? 'تاريخ البداية' : 'Start Date'}{" "}
                             <input type="date" className="input-primary" id="custom-start" />
                         </label>
                         <label>
-                            End Date{" "}
+                            {ar ? 'تاريخ النهاية' : 'End Date'}{" "}
                             <input type="date" className="input-primary" id="custom-end" />
                         </label>
                     </div>
@@ -262,7 +253,7 @@ export default function AdminReports() {
                                 marginBottom: 8
                             }}
                         >
-                            Format
+                            {ar ? 'الصيغة' : 'Format'}
                         </p>
                         <div className="format-options">
                             <label>
@@ -281,21 +272,21 @@ export default function AdminReports() {
                     </div>
                     <div className="confirm-dialog__actions">
                         <button type="button" className="btn-secondary" id="btn-create-cancel">
-                            Cancel
+                            {ar ? 'إلغاء' : 'Cancel'}
                         </button>
                         <button type="submit" className="btn-primary">
-                            Create Report
+                            {ar ? 'إنشاء تقرير' : 'Create Report'}
                         </button>
                     </div>
                 </form>
             </dialog>
             {/* Delete confirm */}
             <dialog className="confirm-dialog" id="delete-report-dialog" style={{ position: "fixed", inset: 0, margin: "auto" }}>
-                <h3>Are you sure you want to delete this report?</h3>
+                <h3>{ar ? 'هل أنت متأكد من حذف هذا التقرير؟' : 'Are you sure you want to delete this report?'}</h3>
                 <p id="delete-report-name" />
                 <div className="confirm-dialog__actions">
                     <button type="button" className="btn-secondary" id="btn-delete-cancel">
-                        Cancel
+                        {ar ? 'إلغاء' : 'Cancel'}
                     </button>
                     <button
                         type="button"
@@ -303,7 +294,7 @@ export default function AdminReports() {
                         id="btn-delete-confirm"
                         style={{ background: "var(--error, #B3261E)" }}
                     >
-                        Delete
+                        {ar ? 'حذف' : 'Delete'}
                     </button>
                 </div>
             </dialog>
@@ -314,7 +305,7 @@ export default function AdminReports() {
             >
                 <div className="flex items-start justify-between gap-4">
                     <div>
-                        <h3 id="preview-name">Report</h3>
+                        <h3 id="preview-name">{ar ? 'تقرير' : 'Report'}</h3>
                         <p
                             id="preview-meta"
                             style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}
@@ -324,14 +315,14 @@ export default function AdminReports() {
                         type="button"
                         id="btn-preview-close"
                         className="rounded-full p-2"
-                        aria-label="Close preview"
+                        aria-label={ar ? 'إغلاق المعاينة' : 'Close preview'}
                     >
                         <span className="material-symbols-outlined">close</span>
                     </button>
                 </div>
                 <div className="stat-grid" id="preview-summary" style={{ marginTop: 18 }} />
                 <div className="chart-shell" style={{ marginTop: 18 }}>
-                    <canvas id="preview-chart" role="img" aria-label="Report chart" />
+                    <canvas id="preview-chart" role="img" aria-label={ar ? 'مخطط التقرير' : 'Report chart'} />
                 </div>
                 <div className="table-scroll" style={{ marginTop: 18 }}>
                     <table className="dash-table">
@@ -341,10 +332,10 @@ export default function AdminReports() {
                 </div>
                 <div className="confirm-dialog__actions" style={{ marginTop: 18 }}>
                     <button type="button" className="btn-secondary" id="btn-download-excel">
-                        Download Excel
+                        {ar ? 'تنزيل Excel' : 'Download Excel'}
                     </button>
                     <button type="button" className="btn-primary" id="btn-download-pdf">
-                        Download PDF
+                        {ar ? 'تنزيل PDF' : 'Download PDF'}
                     </button>
                 </div>
             </dialog>

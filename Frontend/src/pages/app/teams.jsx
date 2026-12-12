@@ -18,11 +18,13 @@ function teamToCard(team, idx) {
     const description = team.description || ''
     return {
         id: team.id,
-        featured: idx === 0,
+        // All teams use the same card so the grid stays even.
+        featured: false,
         name: team.name,
         logo: initialsAvatar(team.name),
         logoBg: LOGO_BGS[idx % LOGO_BGS.length],
         leader: { en: team.leader?.name || '—', ar: team.leader?.name || '—' },
+        leaderId: team.leader?.id ?? null,
         status: team.is_recruiting ? { en: 'Recruiting', ar: 'يُجنّد' } : null,
         desc: { en: description, ar: description },
         skills: Array.isArray(team.skills) ? team.skills : [],
@@ -65,17 +67,25 @@ export default function Teams() {
     // approved member waiting on the organization, so the roster tells them apart.
     const { account } = useAuth()
     const [pendingTeamId, setPendingTeamId] = useState(null)
+    // The team the student already belongs to in this competition (leader or approved member).
+    const [myTeamId, setMyTeamId] = useState(null)
     const [cancellingId, setCancellingId] = useState(null)
     useEffect(() => {
         if (!eventSlug || !account?.id) return undefined
         let alive = true
-        fetchAllPages(eventService.myRegistrations, { status: 'pending' })
+        fetchAllPages(eventService.myRegistrations)
             .then(({ items }) => {
-                const reg = items.find((r) => r.event?.slug === eventSlug && r.team_id)
+                const reg = items.find((r) => r.event?.slug === eventSlug && r.team_id && (r.status === 'pending' || r.status === 'confirmed'))
                 if (!reg) return null
+                if (reg.status === 'confirmed') {
+                    if (alive) setMyTeamId(reg.team_id)
+                    return null
+                }
                 return teamService.show(reg.team_id).then((res) => {
                     const members = res?.data?.members || []
-                    if (alive && !members.some((m) => m.user_id === account.id)) setPendingTeamId(reg.team_id)
+                    if (!alive) return
+                    if (members.some((m) => m.user_id === account.id)) setMyTeamId(reg.team_id)
+                    else setPendingTeamId(reg.team_id)
                 })
             })
             .catch(() => {})
@@ -88,7 +98,7 @@ export default function Teams() {
         try {
             await teamService.cancelJoin(team.id)
             setPendingTeamId(null)
-            toast(ar ? `تم إلغاء طلب الانضمام إلى ${team.name}` : `Join request to ${team.name} cancelled`)
+            toast(ar ? `تم سحب طلب الانضمام إلى ${team.name}` : `Join request to ${team.name} withdrawn`)
         } catch (err) {
             toastApiError(err, ar)
         } finally {
@@ -98,6 +108,19 @@ export default function Teams() {
 
     // Join button, or "Cancel request" on the team the student is waiting on.
     const joinButton = (team, className, joinLabel, blocked = false) => {
+        // The student's own team: manage it instead of asking to join it.
+        if (team.id === myTeamId || (account?.id && team.leaderId === account.id)) {
+            return (
+                <button
+                    type="button"
+                    className={`${className} border border-[color:var(--accent)]`}
+                    style={{ color: 'var(--accent)', backgroundColor: 'transparent' }}
+                    onClick={() => navigate(`/app/team-dashboard?team=${team.id}`, { state: { teamId: team.id } })}
+                >
+                    {ar ? 'إدارة الفريق' : 'Manage team'}
+                </button>
+            )
+        }
         if (team.id === pendingTeamId) {
             return (
                 <button
@@ -107,7 +130,7 @@ export default function Teams() {
                     disabled={cancellingId === team.id}
                     onClick={() => cancelRequest(team)}
                 >
-                    {cancellingId === team.id ? (ar ? 'جارٍ الإلغاء...' : 'Cancelling...') : (ar ? 'إلغاء الطلب' : 'Cancel request')}
+                    {cancellingId === team.id ? (ar ? 'جارٍ السحب...' : 'Withdrawing...') : (ar ? 'سحب الطلب' : 'Withdraw request')}
                 </button>
             )
         }
@@ -170,19 +193,19 @@ export default function Teams() {
             <AppPageHead title={ar ? 'الفرق المتاحة | EVENTIFY' : 'Available Teams | EVENTIFY'} />
 
             {/* Task-flow header */}
-            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
+            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center gap-2 px-4 sm:px-6">
                 <Link className="flex items-center gap-2" to="/app">
                     <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
                     <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
-                <AppLangToggle className="ml-auto mr-3" />
-                <Link className="mr-3 font-label-md text-label-md" style={{ color: 'var(--accent)' }} to="/app/my-applications">
+                <AppLangToggle className="ms-auto me-3" />
+                <Link className="me-3 font-label-md text-label-md whitespace-nowrap" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                     {ar ? 'طلباتي' : 'My Applications'}
                 </Link>
                 <Link
                     className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
                     to="/app/participation-type"
-                    aria-label="Close"
+                    aria-label={ar ? 'إغلاق' : 'Close'}
                 >
                     <span className="material-symbols-outlined text-on-surface-variant">close</span>
                 </Link>
@@ -316,7 +339,7 @@ export default function Teams() {
                                         <div className={`w-16 h-16 rounded-2xl ${team.logoBg} flex items-center justify-center overflow-hidden`}>
                                             <img className="w-full h-full object-cover" src={team.logo} alt={team.name} />
                                         </div>
-                                        <span className="bg-surface-container px-3 py-1 rounded-full text-primary text-label-sm font-mono flex items-center gap-1">
+                                        <span className="bg-surface-container px-3 py-1 rounded-full text-primary text-label-sm font-label-sm tabular-nums flex items-center gap-1">
                                             <span className="material-symbols-outlined text-sm">groups</span>
                                             {team.members}/{team.max}
                                         </span>

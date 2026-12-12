@@ -13,7 +13,7 @@ const NAV_LINKS = [
     { to: '/app', label: 'Home', labelAr: 'الرئيسية' },
     { to: '/app/explore', label: 'Explore', labelAr: 'استكشاف' },
     { to: '/app/posts', label: 'Posts', labelAr: 'المنشورات' },
-    { to: '/app/my-applications', label: 'My Event', labelAr: 'فعالياتي' },
+    { to: '/app/my-applications', label: 'My Applications', labelAr: 'طلباتي' },
     { to: '/app/notifications', label: 'Notifications', labelAr: 'الإشعارات' },
 ]
 
@@ -182,13 +182,13 @@ export default function AppNavbar() {
                                 }`}>
                                 <img
                                     className="w-full h-full object-cover"
-                                    alt="Profile"
+                                    alt={isAr ? 'الملف الشخصي' : 'Profile'}
                                     src={profileImage}
                                 />
                             </div>
                             {!isProfileComplete && (
                                 <span
-                                    className="absolute -bottom-0.5 -right-0.5 w-4 h-4 bg-[color:var(--accent)] text-white rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm"
+                                    className="absolute -bottom-0.5 -end-0.5 w-4 h-4 bg-[color:var(--accent)] text-white rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900 shadow-sm"
                                     title={isAr ? 'الملف غير مكتمل' : 'Incomplete profile'}
                                 >
                                     <i className="fa-solid fa-lock text-[8px]"></i>
@@ -211,15 +211,6 @@ export default function AppNavbar() {
                                         {account?.email || userProfile?.email || ''}
                                     </p>
 
-                                    {/* Account Status Indicator */}
-                                    <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-amber-700 dark:text-amber-300 text-[11px] font-semibold">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                        <span>
-                                            {!isProfileComplete
-                                                ? (isAr ? 'حالة الحساب: غير مكتمل' : 'Account Status: Incomplete')
-                                                : (isAr ? 'حالة الحساب: نشط' : 'Account Status: Active')}
-                                        </span>
-                                    </div>
                                 </div>
 
                                 {/* Profile Link */}
@@ -233,16 +224,6 @@ export default function AppNavbar() {
                                             <i className="fa-regular fa-user text-[13px] text-slate-500"></i>
                                             <span>{isAr ? 'الملف الشخصي' : 'My Profile'}</span>
                                         </Link>
-                                        {/* Opens the change-password dialog on the profile page */}
-                                        <Link
-                                            to="/app/profile"
-                                            state={{ openChangePassword: true }}
-                                            onClick={() => setDropdownOpen(false)}
-                                            className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-slate-700 dark:text-gray-200 hover:bg-slate-50 dark:hover:bg-white/5 rounded-xl transition-colors"
-                                        >
-                                            <i className="fa-solid fa-lock text-[13px] text-slate-500"></i>
-                                            <span>{isAr ? 'تغيير كلمة المرور' : 'Change Password'}</span>
-                                        </Link>
                                     </div>
                                 )}
 
@@ -255,7 +236,7 @@ export default function AppNavbar() {
                                             logout()
                                             navigate('/auth/login')
                                         }}
-                                        className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors text-left"
+                                        className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-xl transition-colors text-start"
                                     >
                                         <i className="fa-solid fa-arrow-right-from-bracket text-[13px]"></i>
                                         <span>{isAr ? 'تسجيل الخروج' : 'Sign Out'}</span>

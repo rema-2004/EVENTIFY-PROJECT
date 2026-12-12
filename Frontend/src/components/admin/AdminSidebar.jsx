@@ -41,20 +41,14 @@ export const ADMIN_NAV_ITEMS = [
     {
         to: '/admin/users',
         icon: 'group',
-        label: 'Users',
-        labelAr: 'المستخدمين',
+        label: 'User Management',
+        labelAr: 'إدارة المستخدمين',
     },
     {
         to: '/admin/verify-organizations',
         icon: 'verified',
         label: 'Organizations',
         labelAr: 'المنظمات',
-    },
-    {
-        to: '/admin/categories',
-        icon: 'category',
-        label: 'Categories',
-        labelAr: 'التصنيفات',
     },
     {
         to: '/admin/reports',
@@ -195,26 +189,12 @@ export default function AdminSidebar() {
                         })}
                     </div>
                 </nav>
-                <div className="mt-auto rounded-2xl bg-surface-container p-4">
-                    <p className="mb-2 text-label-sm font-label-sm text-on-surface-variant">
-                        {ar ? 'تسجيل الدخول كـ' : 'SIGNED IN AS'}
-                    </p>
-                    <p className="mb-1 font-label-md text-label-md text-on-surface font-semibold">
-                        {ar ? 'مدير المنصة' : 'Platform Admin'}
-                    </p>
-                    <p
-                        className="text-label-sm font-label-sm"
-                        style={{ color: 'var(--accent)', fontWeight: 600 }}
-                    >
-                        {ar ? 'صلاحيات كاملة' : 'Full access'}
-                    </p>
-                </div>
             </aside>
 
             {/* Mobile Navigation Drawer */}
             <nav
                 className={`mobile-nav-drawer ${open ? 'open' : ''}`}
-                aria-label="Mobile admin navigation"
+                aria-label={ar ? 'قائمة تنقل المشرف' : 'Mobile admin navigation'}
                 aria-hidden={!open}
             >
                 <button

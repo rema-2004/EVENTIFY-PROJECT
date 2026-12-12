@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import LangToggleBtn from '../org/LangToggleBtn'
 import { useAuth } from '../../hooks/useAuth'
-
-// Notifications shown in the bell dropdown (static until there's a notifications API).
-const NOTIFICATIONS = [
-    { to: '/admin/verify-organizations', icon: 'verified', text: 'DesignHub Amman is awaiting verification', time: '1 hour ago' },
-    { to: '/admin/audit-log', icon: 'gpp_maybe', text: 'Sensitive operation: account suspended by Sara Al-Khatib', time: 'Yesterday' },
-]
+import { useLanguage } from '../../hooks/useLanguage'
+import { markAdminNotificationRead, useAdminNotifications } from './adminNotifications'
 
 // Global admin header: page title (left) + notifications, language, theme
 // and profile menu (right).
+// `title` may be a plain string (kept as-is) or { en, ar } for a bilingual title.
 export default function AdminTopbar({ title }) {
     // Signed-in admin from /me (AuthContext).
     const { account, logout } = useAuth()
     const navigate = useNavigate()
-    const adminName = account?.name || 'Platform Admin'
+    const { language } = useLanguage()
+    const ar = language === 'ar'
+    // Bell: the shared admin notifications (also listed in full at /admin/notifications)
+    const { items: notifItems, unreadCount } = useAdminNotifications()
+    const NOTIFICATIONS = notifItems.slice(0, 3)
+    const pageTitle = typeof title === 'object' && title !== null ? (ar ? title.ar : title.en) : title
+    const adminName = account?.name || (ar ? 'مدير المنصة' : 'Platform Admin')
     const adminInitials = adminName.split(/\s+/).map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase()
     const signOut = (e) => {
         e.preventDefault()
@@ -53,37 +56,37 @@ export default function AdminTopbar({ title }) {
 
     return (
         <div className="admin-topbar">
-            <h1 className="admin-topbar__title">{title}</h1>
+            <h1 className="admin-topbar__title">{pageTitle}</h1>
             <div className="admin-topbar__right" ref={rightRef}>
                 <div className="org-dropdown">
                     <button
                         className="icon-btn"
                         type="button"
-                        aria-label={`Notifications (${NOTIFICATIONS.length} unread)`}
+                        aria-label={ar ? `الإشعارات (${unreadCount} غير مقروءة)` : `Notifications (${unreadCount} unread)`}
                         aria-expanded={notifOpen}
                         onClick={() => toggle('notif')}
                     >
                         <span className="material-symbols-outlined">notifications</span>
-                        <span className="icon-btn__dot" />
+                        {unreadCount > 0 && <span className="icon-btn__dot" />}
                     </button>
                     <div
                         className={`org-dropdown__panel org-dropdown__panel--notif ${notifOpen ? 'is-open' : ''}`}
                         hidden={!notifOpen}
                         role="menu"
                         onClick={closeOnLink}
-                        aria-label="Notifications"
+                        aria-label={ar ? 'الإشعارات' : 'Notifications'}
                     >
                         <div className="flex items-center justify-between px-3 py-2 border-b border-outline-variant/40 mb-1">
                             <span className="font-semibold text-xs text-on-surface">
-                                Notifications
+                                {ar ? 'الإشعارات' : 'Notifications'}
                             </span>
                             <span className="text-[11px] font-semibold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-                                {NOTIFICATIONS.length} unread
+                                {ar ? `${unreadCount} غير مقروءة` : `${unreadCount} unread`}
                             </span>
                         </div>
                         <div className="space-y-1">
                             {NOTIFICATIONS.map((n) => (
-                                <Link key={n.text} className="org-dropdown__item" to={n.to}>
+                                <Link key={n.id} className="org-dropdown__item" to={n.to} onClick={() => markAdminNotificationRead(n.id)}>
                                     <span
                                         className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0"
                                         style={{
@@ -99,20 +102,20 @@ export default function AdminTopbar({ title }) {
                                         </span>
                                     </span>
                                     <span className="flex-1 min-w-0">
-                                        <span className="block font-medium text-xs leading-snug">
-                                            {n.text}
+                                        <span className={`block text-xs leading-snug ${n.isRead ? 'font-normal text-on-surface-variant' : 'font-medium'}`}>
+                                            {ar ? n.text.ar : n.text.en}
                                         </span>
-                                        <span className="org-dropdown__meta">{n.time}</span>
+                                        <span className="org-dropdown__meta">{ar ? n.time.ar : n.time.en}</span>
                                     </span>
                                 </Link>
                             ))}
                         </div>
                         <div className="pt-2 mt-1 border-t border-outline-variant/40">
                             <Link
-                                to="/admin/audit-log"
+                                to="/admin/notifications"
                                 className="block text-center text-xs font-semibold text-primary hover:underline py-1"
                             >
-                                View all activity →
+                                {ar ? 'عرض كل الإشعارات ←' : 'View all notifications →'}
                             </Link>
                         </div>
                     </div>
@@ -121,8 +124,8 @@ export default function AdminTopbar({ title }) {
                 <button
                     className="theme-toggle icon-btn"
                     type="button"
-                    title="Switch theme"
-                    aria-label="Switch theme"
+                    title={ar ? 'تبديل المظهر' : 'Switch theme'}
+                    aria-label={ar ? 'تبديل المظهر' : 'Switch theme'}
                 >
                     <span className="material-symbols-outlined icon-dark">dark_mode</span><span className="material-symbols-outlined icon-light">light_mode</span>
                 </button>
@@ -130,7 +133,7 @@ export default function AdminTopbar({ title }) {
                     <button
                         className="dash-profile"
                         type="button"
-                        aria-label="Admin menu"
+                        aria-label={ar ? 'قائمة المدير' : 'Admin menu'}
                         aria-expanded={profileOpen}
                         onClick={() => toggle('profile')}
                         style={{ cursor: "pointer" }}
@@ -151,14 +154,14 @@ export default function AdminTopbar({ title }) {
                         hidden={!profileOpen}
                         role="menu"
                         onClick={closeOnLink}
-                        aria-label="Admin menu"
+                        aria-label={ar ? 'قائمة المدير' : 'Admin menu'}
                     >
                         <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
                             <p className="font-semibold text-xs text-on-surface">
                                 {adminName}
                             </p>
                             <p className="text-[11px] text-on-surface-variant truncate">
-                                {account?.email || 'Full access'}
+                                {account?.email || (ar ? 'صلاحية كاملة' : 'Full access')}
                             </p>
                         </div>
                         <Link
@@ -172,7 +175,7 @@ export default function AdminTopbar({ title }) {
                             >
                                 logout
                             </span>
-                            <span className="text-error font-medium">Sign out</span>
+                            <span className="text-error font-medium">{ar ? 'تسجيل الخروج' : 'Sign out'}</span>
                         </Link>
                     </div>
                 </div>

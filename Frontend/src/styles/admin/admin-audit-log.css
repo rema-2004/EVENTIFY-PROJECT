@@ -62,8 +62,16 @@
     white-space: nowrap;
 }
 
+/* Tighter cells so all eight columns (status and actions included) fit a laptop-wide
+   page without a sideways scroll that hides the last columns. */
+#audit-table-wrap .dash-table th,
+#audit-table-wrap .dash-table td {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
 .audit-cell-truncate {
-    max-width: 220px;
+    max-width: 140px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -96,7 +104,7 @@
 
 .dash-table th[data-sort] .sort-arrow {
     display: inline-block;
-    margin-left: 4px;
+    margin-inline-start: 4px;
     opacity: .35;
     font-size: 10px;
 }
@@ -203,7 +211,7 @@
 .row-menu__panel {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 50;
     min-width: 160px;
     background: var(--surface);
@@ -222,7 +230,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    text-align: left;
+    text-align: start;
     padding: 8px 10px;
     border-radius: var(--radius-sm);
     font-size: 13px;
@@ -353,7 +361,7 @@ html.dark .audit-avatar {
 /* Timeline (Activity Details modal) */
 .timeline {
     position: relative;
-    padding-left: 20px;
+    padding-inline-start: 20px;
     margin-top: 6px;
 }
 
@@ -369,7 +377,7 @@ html.dark .audit-avatar {
 .timeline-step::before {
     content: "";
     position: absolute;
-    left: -20px;
+    inset-inline-start: -20px;
     top: 4px;
     width: 8px;
     height: 8px;
@@ -380,7 +388,7 @@ html.dark .audit-avatar {
 .timeline-step::after {
     content: "";
     position: absolute;
-    left: -17px;
+    inset-inline-start: -17px;
     top: 12px;
     bottom: -4px;
     width: 1px;

@@ -9,11 +9,15 @@ import './dashboard-data.js'
 (function () {
     const getApi = () => window.EventifyAdminAPI;
     const $ = sel => document.querySelector(sel);
+    const isAr = () => (document.documentElement.lang || '').startsWith('ar');
+    const STATUS_LABELS_AR = { active: 'نشط', pending: 'قيد الانتظار', completed: 'مكتمل', cancelled: 'ملغى', suspended: 'موقوف' };
+    const statusLabel = status => isAr() ? (STATUS_LABELS_AR[status] || status) : status;
 
     const charts = {};
     let state = { range: 'month', from: null, to: null, data: null, growthPeriod: '30d' };
     let isActive = false;
     let themeObserver = null;
+    let langObserver = null;
     let listenerController = null;
 
     /* ---- helpers -------------------------------------------------------- */
@@ -73,7 +77,7 @@ import './dashboard-data.js'
                 <p class="stat-card__value">${num(item.value)}</p>
                 <div class="stat-card__top">
                     <span class="stat-card__hint">${esc(item.hint)}</span>
-                    <span class="trend trend--${up ? 'up' : 'down'}" title="Compared with the previous period">
+                    <span class="trend trend--${up ? 'up' : 'down'}" title="${isAr() ? 'مقارنة بالفترة السابقة' : 'Compared with the previous period'}">
                         ${icon(up ? 'trending_up' : 'trending_down')}${up ? '+' : ''}${item.change}%
                     </span>
                 </div>
@@ -186,9 +190,9 @@ import './dashboard-data.js'
             data: {
                 labels: data.competitions.labels,
                 datasets: [
-                    { label: 'Created', data: data.competitions.created, borderColor: c.series[0], backgroundColor: fill(compCtx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Active', data: data.competitions.active, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Completed', data: data.competitions.completed, borderColor: c.series[2], backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
+                    { label: isAr() ? 'تم الإنشاء' : 'Created', data: data.competitions.created, borderColor: c.series[0], backgroundColor: fill(compCtx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: isAr() ? 'نشطة' : 'Active', data: data.competitions.active, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: isAr() ? 'مكتملة' : 'Completed', data: data.competitions.completed, borderColor: c.series[2], backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                 ]
             },
             options: baseOptions(c)
@@ -219,7 +223,9 @@ import './dashboard-data.js'
                         callbacks: {
                             label: ctx => {
                                 const pct = ((ctx.parsed / totalCats) * 100).toFixed(1);
-                                return ` ${ctx.label}: ${num(ctx.parsed)} competitions (${pct}%)`;
+                                return isAr()
+                                    ? ` ${ctx.label}: ${num(ctx.parsed)} مسابقة (${pct}%)`
+                                    : ` ${ctx.label}: ${num(ctx.parsed)} competitions (${pct}%)`;
                             }
                         }
                     }
@@ -239,7 +245,7 @@ import './dashboard-data.js'
                     ctx.fillText(num(totalCats), x, y + 2);
                     ctx.fillStyle = c.muted;
                     ctx.font = '600 11px Inter, sans-serif';
-                    ctx.fillText('total events', x, y + 20);
+                    ctx.fillText(isAr() ? 'إجمالي الفعاليات' : 'total events', x, y + 20);
                     ctx.restore();
                 }
             }]
@@ -256,10 +262,10 @@ import './dashboard-data.js'
             data: {
                 labels: growth.labels,
                 datasets: [
-                    { label: 'Users', data: growth.users, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Registrations', data: growth.registrations, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Organizations', data: growth.organizations, borderColor: c.series[2], backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                    { label: 'Events', data: growth.events, borderColor: c.series[3], backgroundColor: 'transparent', borderDash: [2, 3], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
+                    { label: isAr() ? 'المستخدمون' : 'Users', data: growth.users, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: isAr() ? 'التسجيلات' : 'Registrations', data: growth.registrations, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: isAr() ? 'المؤسسات' : 'Organizations', data: growth.organizations, borderColor: c.series[2], backgroundColor: 'transparent', borderDash: [5, 4], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                    { label: isAr() ? 'الفعاليات' : 'Events', data: growth.events, borderColor: c.series[3], backgroundColor: 'transparent', borderDash: [2, 3], tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                 ]
             },
             options: baseOptions(c)
@@ -282,16 +288,16 @@ import './dashboard-data.js'
                 <div class="funnel-step__bar">
                     <div class="meter meter--lg"><span style="width:${pct}%"></span></div>
                 </div>
-                ${i > 0 ? `<p class="funnel-step__conv">${icon('subdirectory_arrow_right')} ${conv}% of previous</p>` : `<p class="funnel-step__conv" style="opacity:0; user-select:none;">-</p>`}
+                ${i > 0 ? `<p class="funnel-step__conv">${icon('subdirectory_arrow_right')} ${conv}% ${isAr() ? 'من السابقة' : 'of previous'}</p>` : `<p class="funnel-step__conv" style="opacity:0; user-select:none;">-</p>`}
             </div>`;
         }).join('') + `</div>`;
     }
 
     function renderUsersOverview(kpisUsers, participants) {
         const rows = [
-            { label: 'Total Users', value: kpisUsers[0].value, tone: 'active' },
-            { label: 'New Users', value: kpisUsers[1].value, tone: 'upcoming' },
-            { label: 'Active Users', value: kpisUsers[2].value, tone: 'completed' }
+            { label: isAr() ? 'إجمالي المستخدمين' : 'Total Users', value: kpisUsers[0].value, tone: 'active' },
+            { label: isAr() ? 'مستخدمون جدد' : 'New Users', value: kpisUsers[1].value, tone: 'upcoming' },
+            { label: isAr() ? 'مستخدمون نشطون' : 'Active Users', value: kpisUsers[2].value, tone: 'completed' }
         ];
         renderStatusOverviewInto('#users-overview', rows);
 
@@ -304,8 +310,8 @@ import './dashboard-data.js'
                 data: {
                     labels: participants.labels,
                     datasets: [
-                        { label: 'Total participants', data: participants.totalParticipants, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
-                        { label: 'New participants', data: participants.newParticipants, borderColor: c.series[2], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
+                        { label: isAr() ? 'إجمالي المشاركين' : 'Total participants', data: participants.totalParticipants, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
+                        { label: isAr() ? 'مشاركون جدد' : 'New participants', data: participants.newParticipants, borderColor: c.series[2], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
                     ]
                 },
                 options: baseOptions(c)
@@ -322,7 +328,7 @@ import './dashboard-data.js'
                 <td class="mono">${num(row.events)}</td>
                 <td class="mono">${num(row.registrations)}</td>
                 <td class="mono">${num(row.participants)}</td>
-                <td><span class="badge badge--${row.status}">${row.status}</span></td>
+                <td><span class="badge badge--${row.status}">${statusLabel(row.status)}</span></td>
             </tr>`).join('');
     }
 
@@ -339,7 +345,7 @@ import './dashboard-data.js'
                     <p class="pending-action-card__desc">${esc(row.description)}</p>
                 </div>
                 <div class="pending-action-card__foot">
-                    <a class="pending-action-card__link" href="${row.href}">Review ${icon('arrow_forward')}</a>
+                    <a class="pending-action-card__link" href="${row.href}">${isAr() ? 'مراجعة' : 'Review'} ${icon('arrow_forward')}</a>
                 </div>
             </article>`).join('');
     }
@@ -363,12 +369,12 @@ import './dashboard-data.js'
                 <span class="rank-row__index">${String(i + 1).padStart(2, '0')}</span>
                 <div>
                     <p class="rank-row__name">${esc(row.name)}</p>
-                    <p class="rank-row__meta">${esc(row.category)} &middot; <span class="badge badge--${row.status}">${row.status}</span></p>
+                    <p class="rank-row__meta">${esc(row.category)} &middot; <span class="badge badge--${row.status}">${statusLabel(row.status)}</span></p>
                     <div class="meter"><span style="width:${pct}%"></span></div>
                 </div>
                 <div>
                     <p class="rank-row__value">${num(row.participants)}</p>
-                    <p class="rank-row__meta" style="text-align:right">${pct}% filled</p>
+                    <p class="rank-row__meta" style="text-align:right">${pct}% ${isAr() ? 'ممتلئ' : 'filled'}</p>
                 </div>
             </div>`;
         }).join('');
@@ -393,9 +399,9 @@ import './dashboard-data.js'
             renderUsersOverview(data.kpis.users, data.participants);
             renderOrganizations(data.topOrganizations);
             await loadPlatformGrowth(state.growthPeriod);
-            $('#dash-updated').textContent = `Updated ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Amman', hour: '2-digit', minute: '2-digit' })}`;
+            $('#dash-updated').textContent = `${isAr() ? 'آخر تحديث' : 'Updated'} ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Amman', hour: '2-digit', minute: '2-digit' })}`;
         } catch (error) {
-            showError(error.message || 'The dashboard data could not be loaded.');
+            showError(error.message || (isAr() ? 'تعذّر تحميل بيانات لوحة التحكم.' : 'The dashboard data could not be loaded.'));
         }
     }
 
@@ -456,15 +462,34 @@ import './dashboard-data.js'
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     }
 
+    // Everything here is written as HTML strings by this script, so re-render
+    // it when the language toggles instead of waiting for the next data load.
+    function wireLanguageRerender() {
+        langObserver = new MutationObserver(() => {
+            if (!state.data) return;
+            renderStats(state.data.kpis);
+            renderCharts(state.data);
+            renderTopCompetitions(state.data.topCompetitions);
+            renderPendingActions(state.data.pendingActions);
+            renderFunnel(state.data.funnel);
+            renderUsersOverview(state.data.kpis.users, state.data.participants);
+            renderOrganizations(state.data.topOrganizations);
+            loadPlatformGrowth(state.growthPeriod);
+        });
+        langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    }
+
     window.initAdminDashboard = function initAdminDashboard() {
         isActive = true;
         listenerController = new AbortController();
         wire(listenerController.signal);
+        wireLanguageRerender();
         load();
         return () => {
             isActive = false;
             listenerController.abort();
             themeObserver?.disconnect();
+            langObserver?.disconnect();
             Object.keys(charts).forEach(key => {
                 charts[key]?.destroy();
                 delete charts[key];

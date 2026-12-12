@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useLanguage } from '../../hooks/useLanguage';
 import { readJSON, writeJSON } from '../../utils/storage';
 import { APP_TIME_ZONE } from '../../utils/dateTime';
@@ -139,6 +139,18 @@ export default function RecruitMemberModal({
         c.email.toLowerCase().includes(q)
     );
   }, [searchQuery]);
+
+  // While open, the page behind it must not scroll; Escape closes it.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => { if (e.key === 'Escape') onClose?.(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -376,7 +388,7 @@ export default function RecruitMemberModal({
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-            aria-label="Close"
+            aria-label={ar ? 'إغلاق' : 'Close'}
           >
             <span className="material-symbols-outlined text-xl">close</span>
           </button>
@@ -395,8 +407,8 @@ export default function RecruitMemberModal({
             <button
               type="button"
               onClick={() => setWarningMessage(null)}
-              className="text-amber-600 hover:text-amber-800 p-1 shrink-0"
-              aria-label="Dismiss"
+              className="text-amber-600 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-100 p-1 shrink-0"
+              aria-label={ar ? 'تجاهل' : 'Dismiss'}
             >
               <span className="material-symbols-outlined text-sm">close</span>
             </button>
@@ -681,7 +693,7 @@ export default function RecruitMemberModal({
                 type="text"
                 value={vacancyRole}
                 onChange={(e) => setVacancyRole(e.target.value)}
-                placeholder="UI/UX Designer, Data Engineer, Frontend..."
+                placeholder={ar ? 'مصمم UI/UX، مهندس بيانات، مطور واجهات...' : 'UI/UX Designer, Data Engineer, Frontend...'}
                 className="w-full py-2.5 px-3.5 text-xs sm:text-sm font-semibold rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 required
               />

@@ -274,7 +274,7 @@ html.dark .org-event-btn .event-icon {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    text-align: left;
+    text-align: start;
 }
 
 .org-event-btn .chevron-icon {
@@ -291,9 +291,9 @@ html.dark .org-event-btn .event-icon {
 .org-event-panel {
     position: absolute;
     top: calc(100% + 8px);
-    right: 0;
+    inset-inline-start: 0;
     z-index: 100;
-    min-width: 350px;
+    min-width: min(350px, calc(100vw - 32px));
     width: max-content;
     max-width: min(440px, calc(100vw - 32px));
     background: var(--surface);
@@ -334,7 +334,7 @@ html.dark .org-event-btn .event-icon {
     color: var(--text);
     background: transparent;
     border: none;
-    text-align: left;
+    text-align: start;
     cursor: pointer;
     transition: background-color var(--transition), color var(--transition);
 }
@@ -432,9 +432,30 @@ html.dark .filter-btn .filter-count {
 
 .applicants-table {
     width: 100%;
+    table-layout: fixed;
     border-collapse: collapse;
     font-size: 13.5px;
-    text-align: left;
+    text-align: start;
+}
+
+.applicants-table th:nth-child(1),
+.applicants-table td:nth-child(1) {
+    width: 34%;
+}
+
+.applicants-table th:nth-child(2),
+.applicants-table td:nth-child(2) {
+    width: 28%;
+}
+
+.applicants-table th:nth-child(3),
+.applicants-table td:nth-child(3) {
+    width: 16%;
+}
+
+.applicants-table th:nth-child(4),
+.applicants-table td:nth-child(4) {
+    width: 22%;
 }
 
 .applicants-table th {
@@ -448,6 +469,7 @@ html.dark .filter-btn .filter-count {
     background: var(--surface-2);
     border-bottom: 1px solid var(--border-strong);
     white-space: nowrap;
+    text-align: start;
 }
 
 .applicants-table td {
@@ -509,51 +531,6 @@ html.dark .filter-btn .filter-count {
     font-size: 12px;
     color: var(--text-muted);
     margin-top: 2px;
-}
-
-/* AI Match Score Badges (Visual strength indication) */
-.match-score {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 10px;
-    border-radius: var(--radius-pill);
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 12.5px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-}
-
-.match-score--strong {
-    color: #1e7a4f;
-    background: rgba(30, 122, 79, 0.1);
-    border: 1px solid rgba(30, 122, 79, 0.2);
-}
-
-.match-score--moderate {
-    color: #8a5a00;
-    background: rgba(138, 90, 0, 0.1);
-    border: 1px solid rgba(138, 90, 0, 0.2);
-}
-
-.match-score--neutral {
-    color: var(--text-muted);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-}
-
-html.dark .match-score--strong {
-    color: #6ddba4;
-    background: rgba(30, 122, 79, 0.2);
-    border-color: rgba(109, 219, 164, 0.3);
-}
-
-html.dark .match-score--moderate {
-    color: #f0b45f;
-    background: rgba(138, 90, 0, 0.2);
-    border-color: rgba(240, 180, 95, 0.3);
 }
 
 /* Skills Chips */

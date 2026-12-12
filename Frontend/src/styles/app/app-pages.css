@@ -152,6 +152,11 @@ html.dark .ai-gradient-border {
     border: 1px solid transparent;
 }
 
+/* The card body turns dark in dark mode; a white frame here showed as a thin white ring */
+html.dark .ai-border {
+    background: #16181c;
+}
+
 .ai-border::before {
     content: '';
     position: absolute;

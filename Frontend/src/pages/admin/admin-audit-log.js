@@ -6,6 +6,7 @@ export function initAdminAuditLog() {
     const store = window.AdminAuditLogData;
     if (!store) return;
 
+    const isAr = (document.documentElement.lang || '').startsWith('ar');
     const logs = store.logs;
     const state = {
         query: '', user: 'all', type: 'all', role: 'all', status: 'all', location: 'all',
@@ -23,22 +24,12 @@ export function initAdminAuditLog() {
     const pagination = $('#audit-pagination');
 
     const STATUS_BADGE = { Success: 'badge--approved', Failed: 'badge--rejected', Warning: 'badge--pending' };
+    const STATUS_AR = { Success: 'نجحت', Failed: 'فشلت', Warning: 'تحذير' };
+    const statusText = s => (isAr ? (STATUS_AR[s] || s) : s);
 
     /* --- utilities --------------------------------------------------------- */
     function showToast(message, tone) {
         toast(message, tone || 'success');
-    }
-
-    function triggerDownload(filename, content, mimeType) {
-        const blob = new Blob([content], { type: mimeType });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
     }
 
     function initials(name) {
@@ -78,10 +69,10 @@ export function initAdminAuditLog() {
 
     /* --- filter dropdown population ----------------------------------------- */
     function populateFilters() {
-        $('#audit-filter-type').innerHTML = '<option value="all">All — Activity Type</option>' + store.TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
-        $('#audit-filter-role').innerHTML = '<option value="all">All — Role</option>' + store.ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
-        $('#audit-filter-status').innerHTML = '<option value="all">All — Status</option>' + store.STATUSES.map(s => `<option value="${s}">${s}</option>`).join('');
-        $('#audit-filter-location').innerHTML = '<option value="all">All — Location</option>' + store.LOCATIONS.map(l => `<option value="${l}">${l}</option>`).join('');
+        $('#audit-filter-type').innerHTML = `<option value="all">${isAr ? 'الكل — نوع النشاط' : 'All — Activity Type'}</option>` + store.TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
+        $('#audit-filter-role').innerHTML = `<option value="all">${isAr ? 'الكل — الدور' : 'All — Role'}</option>` + store.ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
+        $('#audit-filter-status').innerHTML = `<option value="all">${isAr ? 'الكل — الحالة' : 'All — Status'}</option>` + store.STATUSES.map(s => `<option value="${s}">${s}</option>`).join('');
+        $('#audit-filter-location').innerHTML = `<option value="all">${isAr ? 'الكل — الموقع' : 'All — Location'}</option>` + store.LOCATIONS.map(l => `<option value="${l}">${l}</option>`).join('');
     }
 
     /* --- statistics ---------------------------------------------------------- */
@@ -201,12 +192,12 @@ export function initAdminAuditLog() {
                 <td class="audit-cell-nowrap">${l.location}</td>
                 <td>
                     <div class="audit-status-cell">
-                        <span class="badge ${STATUS_BADGE[l.status] || ''}">${l.status}</span>
-                        ${l.sensitive ? '<span class="sensitive-chip"><span class="material-symbols-outlined">gpp_maybe</span>Sensitive</span>' : ''}
+                        <span class="badge ${STATUS_BADGE[l.status] || ''}">${statusText(l.status)}</span>
+                        ${l.sensitive ? `<span class="sensitive-chip"><span class="material-symbols-outlined">gpp_maybe</span>${isAr ? 'حساس' : 'Sensitive'}</span>` : ''}
                     </div>
                 </td>
                 <td style="text-align:right">
-                    <button type="button" class="btn-secondary" data-action="view" style="padding:6px 12px">View</button>
+                    <button type="button" class="btn-secondary" data-action="view" style="padding:6px 12px">${isAr ? 'عرض' : 'View'}</button>
                 </td>
             </tr>`).join('');
 
@@ -216,11 +207,11 @@ export function initAdminAuditLog() {
 
     function renderPagination(totalPages) {
         if (totalPages <= 1) { pagination.innerHTML = ''; return; }
-        let html = `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>Prev</button>`;
+        let html = `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>${isAr ? 'السابق' : 'Prev'}</button>`;
         for (let p = 1; p <= totalPages; p++) {
             html += `<button type="button" data-page="${p}" aria-current="${p === state.page}">${p}</button>`;
         }
-        html += `<button type="button" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>Next</button>`;
+        html += `<button type="button" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>${isAr ? 'التالي' : 'Next'}</button>`;
         pagination.innerHTML = html;
     }
 
@@ -239,7 +230,7 @@ export function initAdminAuditLog() {
         $('#audit-detail-action').textContent = l.action;
         $('#audit-detail-target').textContent = l.target;
         $('#audit-detail-location').textContent = l.location;
-        $('#audit-detail-status').innerHTML = `<span class="badge ${STATUS_BADGE[l.status] || ''}">${l.status}</span>` + (l.sensitive ? ' <span class="sensitive-chip" style="margin-left:6px"><span class="material-symbols-outlined">gpp_maybe</span>Sensitive</span>' : '');
+        $('#audit-detail-status').innerHTML = `<span class="badge ${STATUS_BADGE[l.status] || ''}">${statusText(l.status)}</span>` + (l.sensitive ? ` <span class="sensitive-chip" style="margin-inline-start:6px"><span class="material-symbols-outlined">gpp_maybe</span>${isAr ? 'حساس' : 'Sensitive'}</span>` : '');
         $('#audit-detail-ip').textContent = l.ip;
         if ($('#audit-detail-session')) $('#audit-detail-session').textContent = l.sessionId;
         $('#audit-detail-device').textContent = `${l.device} · ${l.browser}`;
@@ -248,7 +239,40 @@ export function initAdminAuditLog() {
         // Keyed by the exact `action` string the backend writes (AuditLog::record
         // call sites across the API) — every value here must match one of those
         // literally, or the row silently falls back to the generic explanation below.
-        const explanationMap = {
+        const explanationMap = isAr ? {
+            'Login': `حدث مصادقة: بدأ المستخدم طلب مصادقة جلسة من ${l.ip} باستخدام ${l.browser} على ${l.os}. النتيجة: ${statusText(l.status)}. تقييم التدقيق: ${l.status === 'Success' ? 'تم منح وصول مستخدم عادي.' : 'تم تسجيل فشل في المصادقة؛ يُراقب لاحتمال هجمات القوة الغاشمة أو إساءة استخدام بيانات الاعتماد.'}`,
+            'Logout': `إنهاء جلسة: تم إنهاء الجلسة الموثّقة ${l.sessionId} وإغلاقها بشكل سليم. تقييم التدقيق: إغلاق جلسة نظيف؛ تم إبطال رموز الوصول.`,
+            'Registered Account': `إنشاء حساب: تم تسجيل حساب مشارك جديد باسم ${l.user}. تقييم التدقيق: حدث انضمام اعتيادي.`,
+            'Registered Organization': `إنشاء حساب: تم تسجيل حساب جهة جديدة (${l.user}). تقييم التدقيق: بانتظار التحقق قبل أن يتسنى للجهة نشر الفعاليات.`,
+            'Reset Password': `استعادة بيانات الاعتماد: تمت إعادة تعيين كلمة مرور ${l.user}. تقييم التدقيق: تم إبطال جميع الجلسات السابقة؛ يُراقب لاحتمال الاستحواذ على الحساب.`,
+            'Changed Password': `تغيير بيانات الاعتماد: قام ${l.user} بتغيير كلمة مرور حسابه. تقييم التدقيق: إجراء أمني اعتيادي ذاتي الخدمة.`,
+            'Changed Email': `تغيير في الملف الشخصي: تم تحديث البريد الإلكتروني المسجّل لـ ${l.user}. تقييم التدقيق: تحقق من تأكيد العنوان الجديد قبل منح أي وصول إضافي.`,
+            'Requested Email Change': `طلب تغيير في الملف الشخصي: طلب ${l.user} بريدًا إلكترونيًا جديدًا بانتظار التأكيد. تقييم التدقيق: لا يسري أي تغيير في الصلاحيات حتى يتم التحقق من العنوان الجديد.`,
+            'Updated Profile': `تعديل الملف الشخصي: قام ${l.user} بتحديث معلومات ملفه الشخصي. تقييم التدقيق: إجراء ذاتي الخدمة منخفض المخاطر.`,
+            'Updated Organization Profile': `تعديل الملف الشخصي: قام ${l.user} بتحديث الملف التعريفي العام للجهة. تقييم التدقيق: إجراء ذاتي الخدمة منخفض المخاطر.`,
+            'Submitted Organization Verification': `تقديم امتثال: قدّم ${l.user} مستندات التسجيل للتحقق. تقييم التدقيق: بانتظار المراجعة الإدارية قبل اعتماد الجهة كموثّقة.`,
+            'Downloaded Organization License': `الوصول إلى مستند: قام ${l.user} بتنزيل مستند ترخيص/تسجيل لـ ${l.target}. تقييم التدقيق: يتم تتبع الوصول إلى المستند لأغراض الامتثال.`,
+            'Uploaded Organization License': `تقديم مستند: قام ${l.user} برفع مستند ترخيص/تسجيل. تقييم التدقيق: المستند في قائمة الانتظار للتحقق الإداري.`,
+            'Approved Organization': `موافقة إدارية: وافق مدير المنصة ${l.user} على اعتمادات الجهة وتحققها الخاص بـ ${l.target}. تقييم التدقيق: قرار عالي الثقة؛ تم تخويل الجهة بنشر فعاليات رسمية.`,
+            'Rejected Organization': `قرار على الطلب: رفض المدير ${l.user} طلب التحقق الخاص بـ ${l.target}. تقييم التدقيق: تبقى الجهة غير موثّقة؛ تم تسجيل مشكلة في المستندات أو الأهلية.`,
+            'Created Event': `إنشاء مورد: قام مستخدم الجهة ${l.user} بنشر أو إعداد مسودة فعالية جديدة (${l.target}). تقييم التدقيق: محتوى جديد مُقدَّم إلى كتالوج المنصة بانتظار تتبع التسجيل/دورة الحياة.`,
+            'Updated Event': `تعديل محتوى: تم تعديل معلمات أو جدول أو وصف الفعالية ${l.target} بواسطة ${l.user}. تقييم التدقيق: تعديل موثّق من جهة مخوّلة؛ اجتازت فحوصات السلامة.`,
+            'Deleted Event': `إزالة مورد (حساس): تمت إزالة الفعالية ${l.target} بواسطة ${l.user}. تقييم التدقيق: تم إلغاء الفعالية وإزالتها من جميع العروض العامة ولوحات تحكم المشاركين.`,
+            'Approved Event': `إشراف على المحتوى: وافق المدير ${l.user} على نشر الفعالية ${l.target}. تقييم التدقيق: الفعالية الآن مرئية للطلاب ومفتوحة للتسجيل وفق إعداداتها الخاصة.`,
+            'Rejected Event': `إشراف على المحتوى: رفض المدير ${l.user} الفعالية ${l.target}. تقييم التدقيق: تبقى الفعالية غير منشورة؛ تم إبلاغ الجهة بالسبب المذكور.`,
+            'Registered for Event': `تسجيل مشارك: سجّل ${l.user} في ${l.target}. تقييم التدقيق: سجل اعتيادي لدورة حياة المشاركة.`,
+            'Cancelled Registration': `إجراء من المشارك: ألغى ${l.user} تسجيله في ${l.target}. تقييم التدقيق: تم تحرير المقعد وإعادته إلى سعة الفعالية.`,
+            'Approved Applicant': `قرار على المتقدم: وافق ${l.user} على طلب التحق لـ ${l.target}. تقييم التدقيق: تم تأكيد مقعد المشارك.`,
+            'Rejected Applicant': `قرار على المتقدم: رفض ${l.user} طلب التحاق لـ ${l.target}. تقييم التدقيق: تم إبلاغ المشارك؛ المقعد لا يزال متاحًا.`,
+            'Submitted Team': `تسجيل فريق: قدّم ${l.user} فريقًا لـ ${l.target}. تقييم التدقيق: بانتظار مراجعة المنظّم.`,
+            'Approved Team': `قرار على الفريق: وافق ${l.user} على تسجيل فريق لـ ${l.target}. تقييم التدقيق: تم تأكيد جميع الأعضاء المدرجين للمشاركة.`,
+            'Rejected Team': `قرار على الفريق: رفض ${l.user} تسجيل فريق لـ ${l.target}. تقييم التدقيق: تم إبلاغ الفريق؛ المقاعد لا تزال متاحة.`,
+            'Activated User': `تغيير حالة الحساب: أعاد المدير ${l.user} تفعيل حساب ${l.target}. تقييم التدقيق: تمت استعادة الوصول الكامل إلى المنصة.`,
+            'Suspended User': `تقييد الحساب (حساس): علّق المدير ${l.user} حساب ${l.target}. تقييم التدقيق: تم إلغاء الوصول بانتظار المراجعة؛ تم إنهاء جميع الجلسات النشطة.`,
+            'Banned User': `تقييد الحساب (حساس): حظر المدير ${l.user} حساب ${l.target} بشكل دائم. تقييم التدقيق: تم إلغاء الوصول نهائيًا؛ تم إنهاء جميع الجلسات النشطة.`,
+            'Deleted User': `حذف بيانات / إزالة حساب (حساس): نفّذ المدير ${l.user} عملية حذف حساب على ${l.target}. تقييم التدقيق: عملية حساسة عالية المخاطر؛ تم تمييز سجلات المستخدم للامتثال لسياسة الاحتفاظ بالبيانات.`,
+            'Exported Audit Log': `استخراج بيانات (حساس): قام ${l.user} بتصدير سجل التدقيق. تقييم التدقيق: يتم تتبع التصدير لأغراض الامتثال ومنع التسريب.`,
+        } : {
             'Login': `Authentication event: The user initiated a session authentication request from ${l.ip} using ${l.browser} on ${l.os}. Outcome: ${l.status}. Audit assessment: ${l.status === 'Success' ? 'Standard user access granted.' : 'Authentication failure recorded; monitored for brute-force or credential abuse.'}`,
             'Logout': `Session termination: The authenticated session ${l.sessionId} was cleanly invalidated and closed. Audit assessment: Clean session closure; access tokens revoked.`,
             'Registered Account': `Account creation: A new participant account was registered for ${l.user}. Audit assessment: Standard onboarding event.`,
@@ -282,7 +306,9 @@ export function initAdminAuditLog() {
             'Deleted User': `Data deletion / Account removal (Sensitive): Administrator ${l.user} executed an account purge on ${l.target}. Audit assessment: High-risk privileged operation; user records flagged for retention policy compliance.`,
             'Exported Audit Log': `Data extraction (Sensitive): ${l.user} exported the audit log. Audit assessment: Export tracked for compliance and leak-prevention review.`,
         };
-        const fullExplanation = explanationMap[l.action] || `${l.details} Action executed on target "${l.target}" by user "${l.user}" (${l.role}) from IP ${l.ip} with status: ${l.status}.`;
+        const fullExplanation = explanationMap[l.action] || (isAr
+            ? `${l.details} تم تنفيذ الإجراء على الهدف "${l.target}" بواسطة المستخدم "${l.user}" (${l.role}) من عنوان IP ${l.ip} بالحالة: ${statusText(l.status)}.`
+            : `${l.details} Action executed on target "${l.target}" by user "${l.user}" (${l.role}) from IP ${l.ip} with status: ${l.status}.`);
         $('#audit-detail-notes').textContent = fullExplanation;
 
         const timeline = store.buildTimeline(l);
@@ -307,20 +333,6 @@ export function initAdminAuditLog() {
         openActivityDetails(row.dataset.id);
     });
 
-    /* --- export -------------------------------------------------------------- */
-    function exportAuditLogs(format) {
-        const list = visibleLogs();
-        if (format === 'csv') {
-            const headers = ['Date & Time', 'User', 'Role', 'Activity', 'Type', 'Target', 'Location', 'Status'];
-            const rows = list.map(l => [l.timestamp, l.user, l.role, l.action, l.type, l.target, l.location, l.status]);
-            const csv = [headers, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
-            triggerDownload('audit_log.csv', csv, 'text/csv');
-            showToast('Audit log file has been prepared for download');
-        } else {
-            showToast('Audit log file has been prepared for download');
-        }
-    }
-
     /* --- reset / loading ------------------------------------------------------- */
     function resetFilters() {
         state.query = ''; state.user = 'all'; state.type = 'all'; state.role = 'all';
@@ -337,7 +349,7 @@ export function initAdminAuditLog() {
         $('#audit-custom-range').hidden = true;
 
         renderAuditLogs();
-        showToast('Filters have been reset');
+        showToast(isAr ? 'تمت إعادة تعيين الفلاتر' : 'Filters have been reset');
     }
 
     function showLoading() {
@@ -347,7 +359,7 @@ export function initAdminAuditLog() {
         setTimeout(() => {
             skeleton.hidden = true;
             renderAuditLogs();
-            showToast('Audit log refreshed');
+            showToast(isAr ? 'تم تحديث سجل التدقيق' : 'Audit log refreshed');
         }, 600);
     }
 
@@ -389,16 +401,6 @@ export function initAdminAuditLog() {
     listen($('#btn-reset-filters'), 'click', resetFilters);
     listen($('#empty-reset-btn'), 'click', resetFilters);
     listen($('#btn-refresh'), 'click', showLoading);
-
-    const exportMenu = $('#export-menu');
-    listen($('#btn-export'), 'click', (e) => { e.stopPropagation(); exportMenu.hidden = !exportMenu.hidden; });
-    listen(exportMenu, 'click', (e) => {
-        const btn = e.target.closest('[data-format]');
-        if (!btn) return;
-        exportAuditLogs(btn.dataset.format);
-        exportMenu.hidden = true;
-    });
-    listen(document, 'click', (e) => { if (!e.target.closest('.row-menu')) exportMenu.hidden = true; });
 
     /* --- init ------------------------------------------------------------ */
     populateFilters();

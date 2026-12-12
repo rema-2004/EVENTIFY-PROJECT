@@ -71,6 +71,12 @@ const KIND_LOOK = {
         category: 'deadline', icon: 'event', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
         accent: 'bg-error', badge: { en: 'Event Update', ar: 'تحديث فعالية' }, badgeColor: 'text-error', target: 'event',
     },
+    // The organizer called the event off during registration; the event is deleted right
+    // after, so the card has no page to open (target 'none').
+    event_cancelled: {
+        category: 'application', icon: 'event_busy', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
+        accent: 'bg-error', badge: { en: 'Event Cancelled', ar: 'إلغاء فعالية' }, badgeColor: 'text-error', target: 'none',
+    },
 }
 const DEFAULT_LOOK = {
     category: null, icon: 'notifications', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
@@ -93,6 +99,8 @@ function toNotif(n) {
         ? `/app/team-dashboard?team=${data.team_id}`
         : look.target === 'event' && data.event_slug
         ? opportunityUrl(data.event_slug)
+        : look.target === 'none'
+        ? null
         : '/app/my-applications'
     return {
         id: n.id,
@@ -154,7 +162,7 @@ export default function Notifications() {
 
     const openNotif = (n, to, state) => {
         markRead(n)
-        navigate(to, { state })
+        if (to) navigate(to, { state })
     }
 
     const markAllRead = async () => {
@@ -175,7 +183,7 @@ export default function Notifications() {
             <div dir={ar ? 'rtl' : 'ltr'}>
                 {/* Header */}
                 <header className="sticky top-0 w-full z-50 glass-nav border-b border-outline-variant/30 shadow-sm flex items-center justify-between px-4 sm:px-6 h-16">
-                    <div className={`flex items-center gap-1 sm:gap-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                    <div className={`flex items-center gap-1 sm:gap-4`}>
                         <Link
                             className="material-symbols-outlined p-2 active:scale-95 transition-transform"
                             style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 0' }}
@@ -183,7 +191,7 @@ export default function Notifications() {
                         >
                             {ar ? 'arrow_forward' : 'arrow_back'}
                         </Link>
-                        <h1 className="font-headline-lg text-[22px] leading-7 sm:text-headline-lg text-on-surface whitespace-nowrap">
+                        <h1 className="font-headline-lg text-headline-lg text-on-surface whitespace-nowrap">
                             {ar ? 'الإشعارات' : 'Notifications'}
                         </h1>
                     </div>
@@ -215,7 +223,7 @@ export default function Notifications() {
                 <main className="max-w-[840px] mx-auto pb-40 px-4 sm:px-6">
                     {/* Filter Tabs */}
                     <section className="pt-4 pb-5">
-                        <div className={`flex gap-3 overflow-x-auto py-1 ${ar ? 'flex-row-reverse' : ''}`} role="group" aria-label={ar ? 'تصفية الإشعارات' : 'Filter notifications'}>
+                        <div className={`flex gap-3 overflow-x-auto py-1`} role="group" aria-label={ar ? 'تصفية الإشعارات' : 'Filter notifications'}>
                             {TABS.map(({ key, label }) => (
                                 <button
                                     key={key}
@@ -243,7 +251,7 @@ export default function Notifications() {
                                         n.unread
                                             ? 'bg-[color:var(--accent)]/[0.06] border-[color:var(--accent)]/40 shadow-sm'
                                             : 'bg-surface-container-lowest border-outline-variant/50'
-                                    } ${ar ? 'flex-row-reverse' : ''}`}
+                                    }`}
                                     style={{ '--stagger-idx': idx }}
                                     onClick={() => openNotif(n, n.action?.to || n.to, n.action?.state)}
                                 >
@@ -251,13 +259,13 @@ export default function Notifications() {
                                         <span className={`material-symbols-outlined ${n.iconColor}`} style={{ fontVariationSettings: '"FILL" 1' }}>{n.icon}</span>
                                     </div>
                                     <div className="flex-1 flex flex-col gap-1 min-w-0">
-                                        <div className={`flex justify-between items-start ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex justify-between items-start`}>
                                             {n.badge && (
                                                 <span className={`font-label-sm text-label-sm uppercase tracking-wider ${n.badgeColor}`}>
                                                     {ar ? n.badge.ar : n.badge.en}
                                                 </span>
                                             )}
-                                            <div className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <div className={`flex items-center gap-2`}>
                                                 <span className="text-on-surface-variant font-label-sm text-label-sm">{relativeTime(n.createdAt, ar)}</span>
                                                 {n.unread && (
                                                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: 'var(--accent)' }}>
@@ -268,7 +276,7 @@ export default function Notifications() {
                                         </div>
                                         {n.bodyJsx && n.bodyJsx(ar, n.unread)}
                                         {n.tags.length > 0 && (
-                                            <div className={`mt-2 flex gap-2 flex-wrap ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <div className={`mt-2 flex gap-2 flex-wrap`}>
                                                 {n.tags.map((tag, i) => (
                                                     <span key={i} className={`px-3 py-1 rounded-full text-label-sm font-label-sm ${tag.cls}`}>
                                                         {ar ? tag.label.ar : tag.label.en}
@@ -277,7 +285,7 @@ export default function Notifications() {
                                             </div>
                                         )}
                                         {n.action && (
-                                            <div className={`mt-3 flex ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <div className={`mt-3 flex`}>
                                                 <button
                                                     className="px-6 py-2 rounded-full font-label-md text-label-md active:scale-95 transition-transform"
                                                     style={{ backgroundColor: 'var(--accent)', color: '#fff' }}

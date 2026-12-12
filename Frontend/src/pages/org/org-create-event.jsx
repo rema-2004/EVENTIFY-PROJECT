@@ -249,7 +249,7 @@ export default function OrgCreateEvent() {
                 }
                 if (!cancelled) setLoaded({ id: editId, event: eventToForm(e, active), error: null })
             } catch (err) {
-                if (!cancelled) setLoaded({ id: editId, event: null, error: err?.message || 'Could not load this event.' })
+                if (!cancelled) setLoaded({ id: editId, event: null, error: err?.message || (isAr ? 'تعذّر تحميل هذه الفعالية.' : 'Could not load this event.') })
             }
         })()
         return () => { cancelled = true }
@@ -263,9 +263,18 @@ export default function OrgCreateEvent() {
                 <OrgMobileHeader />
                 <div className="flex min-h-screen bg-bg text-on-surface">
                     <OrgSidebar />
-                    <main className="flex-1 w-full px-4 md:px-12 pt-6 pb-24 lg:pb-8">
+                    <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                         <div className="org-topbar">
                             <h1 className="org-topbar__title font-headline-lg text-headline-lg">{isAr ? 'تعديل الفعالية' : 'Edit Event'}</h1>
+                            <div className="org-topbar__right">
+                                <OrgNotifMenu ar={isAr} accent />
+                                <LangToggleBtn />
+                                <button className="theme-toggle icon-btn" type="button" title={isAr ? 'تبديل المظهر' : 'Switch theme'} aria-label={isAr ? 'تبديل المظهر' : 'Switch theme'}>
+                                    <span className="material-symbols-outlined icon-dark">dark_mode</span>
+                                    <span className="material-symbols-outlined icon-light">light_mode</span>
+                                </button>
+                                <OrgProfileMenu ar={isAr} accent />
+                            </div>
                         </div>
                         <div className="org-page-header">
                             <p className="profile-page-desc">
@@ -842,7 +851,7 @@ function OrgEventForm({ editId, activeEditEvent }) {
             <div className="flex min-h-screen bg-bg text-on-surface">
                 <OrgSidebar />
 
-                <main className="flex-1 w-full px-4 md:px-12 pt-6 pb-24 lg:pb-8">
+                <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                     {/* Topbar */}
                     <div className="org-topbar">
                         <h1 className="org-topbar__title font-headline-lg text-headline-lg">
@@ -865,23 +874,8 @@ function OrgEventForm({ editId, activeEditEvent }) {
                         </div>
                     </div>
 
-                    {/* Page Header Breadcrumb */}
                     <div className="org-page-header">
                         <div className="flex items-center gap-2 text-sm mb-2 flex-wrap">
-                            <Link className="text-on-surface-variant hover:text-[#FF4D2E] transition-colors" to="/org/dashboard">
-                                {isAr ? 'لوحة التحكم' : 'Dashboard'}
-                            </Link>
-                            <span className="text-outline">/</span>
-                            <Link className="text-on-surface-variant hover:text-[#FF4D2E] transition-colors" to="/org/opportunities">
-                                {isAr ? 'فرصي وفعالياتي' : 'Opportunities'}
-                            </Link>
-                            <span className="text-outline">/</span>
-                            <span className="font-semibold text-[#FF4D2E]">
-                                {isEditMode
-                                    ? (isAr ? 'تعديل الفعالية' : 'Edit Event')
-                                    : (isAr ? 'إنشاء حدث' : 'Create Event')}
-                            </span>
-
                             {/* Badge لحالة الفعالية في وضع التعديل */}
                             {isEditMode && eventStatus && (
                                 <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold ms-2 ${
@@ -911,35 +905,6 @@ function OrgEventForm({ editId, activeEditEvent }) {
                             )}
                         </div>
 
-                        <p className="profile-page-desc">
-                            {isEnded ? (
-                                policy?.reason || (isAr ? 'هذه الفعالية منتهية.' : 'This event has concluded.')
-                            ) : isLiveWithApplicants ? (
-                                isAr
-                                    ? `فعالية مباشرة تضم (${applicantsCount}) متقدم.`
-                                    : `Live event with (${applicantsCount}) applicants.`
-                            ) : hasApplicantLocks ? (
-                                isAr
-                                    ? `فعالية قادمة تضم (${applicantsCount}) متقدم.`
-                                    : `Upcoming event with (${applicantsCount}) applicants.`
-                            ) : isUpcoming ? (
-                                isAr
-                                    ? 'فعالية في مرحلة "قادم" — جميع الحقول متاحة للتعديل بحرية دون أي قيود قبل انطلاق الفعالية.'
-                                    : 'Upcoming event — All fields are freely editable prior to the official launch.'
-                            ) : isPending ? (
-                                isAr
-                                    ? 'فعالية في مرحلة "معلق" — يمكنك تعديل كافة التفاصيل بحرية قبل الاعتماد النهائي.'
-                                    : 'Pending event — You can freely edit all details before final approval.'
-                            ) : isRejected ? (
-                                isAr
-                                    ? 'فعالية مرفوضة — صحّح ما طلبته الإدارة ثم احفظ لإعادة إرسالها للمراجعة.'
-                                    : 'Rejected event — fix what the review team asked for, then save to resubmit it for review.'
-                            ) : (
-                                isAr
-                                    ? 'يتم مراجعة الفعاليات المنشأة من قبل فريق EVENTIFY قبل اعتمادها ونشرها للمتسابقين.'
-                                    : 'Submitted events are reviewed by our team before they go live for participants.'
-                            )}
-                        </p>
                     </div>
 
                     <div className="mx-auto w-full max-w-4xl">
@@ -1032,6 +997,7 @@ function OrgEventForm({ editId, activeEditEvent }) {
                                             id="ev-title"
                                             name="title"
                                             type="text"
+                                            maxLength={200}
                                             disabled={isFieldLocked('title')}
                                             readOnly={isFieldLocked('title')}
                                             value={formData.title}
@@ -1141,6 +1107,7 @@ function OrgEventForm({ editId, activeEditEvent }) {
                                             id="ev-location"
                                             name="location"
                                             type="text"
+                                            maxLength={255}
                                             disabled={isEnded}
                                             readOnly={isEnded}
                                             value={formData.location}
@@ -1453,6 +1420,7 @@ function OrgEventForm({ editId, activeEditEvent }) {
                                                 id="ev-prize"
                                                 name="prize"
                                                 type="text"
+                                                maxLength={255}
                                                 disabled={isEnded}
                                                 readOnly={isEnded}
                                                 value={formData.prize}

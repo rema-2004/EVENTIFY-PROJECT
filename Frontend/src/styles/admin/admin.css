@@ -214,7 +214,7 @@
 .icon-btn__dot {
     position: absolute;
     top: 8px;
-    right: 9px;
+    inset-inline-end: 9px;
     width: 8px;
     height: 8px;
     border-radius: 50%;
@@ -292,9 +292,9 @@
 }
 
 /* --- page header (below the global top bar) ------------------------------
-   Breadcrumb, title, description and page-specific actions. This is where
-   per-page buttons (Manage profile, Create Event, Refresh, Accept, ...)
-   belong — never inside .org-topbar. See org-profile.html for reference. */
+   Title, description and page-specific actions. This is where per-page
+   buttons (Manage profile, Create Event, Refresh, Accept, ...) belong —
+   never inside .org-topbar. See org-profile.html for reference. */
 .org-page-header {
     display: flex;
     flex-direction: column;
@@ -920,25 +920,41 @@ html.dark .btn-danger-outline {
 
 /* Card highlight states */
 .section-card--approved {
-    border-left: 4px solid #1e7a4f !important;
+    border-inline-start: 4px solid #1e7a4f !important;
     background: linear-gradient(to right, rgba(30, 122, 79, 0.05), transparent 40%) !important;
     transition: border-color 0.3s ease, background 0.3s ease;
 }
 
 html.dark .section-card--approved {
-    border-left-color: #6ddba4 !important;
+    border-inline-start-color: #6ddba4 !important;
     background: linear-gradient(to right, rgba(109, 219, 164, 0.08), transparent 40%) !important;
 }
 
 .section-card--rejected {
-    border-left: 4px solid #b3261e !important;
+    border-inline-start: 4px solid #b3261e !important;
     background: linear-gradient(to right, rgba(179, 38, 30, 0.05), transparent 40%) !important;
     transition: border-color 0.3s ease, background 0.3s ease;
 }
 
 html.dark .section-card--rejected {
-    border-left-color: #ff9c92 !important;
+    border-inline-start-color: #ff9c92 !important;
     background: linear-gradient(to right, rgba(255, 156, 146, 0.08), transparent 40%) !important;
+}
+
+/* Arabic: the coloured edge sits on the right, so the tint fades from the right too. */
+[dir="rtl"] .section-card--approved {
+    background: linear-gradient(to left, rgba(30, 122, 79, 0.05), transparent 40%) !important;
+}
+html.dark[dir="rtl"] .section-card--approved,
+html.dark [dir="rtl"] .section-card--approved {
+    background: linear-gradient(to left, rgba(109, 219, 164, 0.08), transparent 40%) !important;
+}
+[dir="rtl"] .section-card--rejected {
+    background: linear-gradient(to left, rgba(179, 38, 30, 0.05), transparent 40%) !important;
+}
+html.dark[dir="rtl"] .section-card--rejected,
+html.dark [dir="rtl"] .section-card--rejected {
+    background: linear-gradient(to left, rgba(255, 156, 146, 0.08), transparent 40%) !important;
 }
 
 /* Inline action confirmation banner inside card */
@@ -1103,7 +1119,7 @@ html.dark .event-action-banner--rejected {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-weight: 700;
-    text-align: right;
+    text-align: end;
 }
 
 .meter {
@@ -1150,7 +1166,7 @@ html.dark .event-action-banner--rejected {
     font-family: var(--font-mono);
     font-size: 12px;
     color: var(--text-muted);
-    margin-right: 6px;
+    margin-inline-end: 6px;
 }
 
 .funnel-step__value {
@@ -1168,7 +1184,7 @@ html.dark .event-action-banner--rejected {
 .funnel-step__conv {
     font-size: 12px;
     color: var(--text-muted);
-    text-align: right;
+    text-align: end;
     margin-top: 6px;
     display: flex;
     align-items: center;
@@ -1179,6 +1195,11 @@ html.dark .event-action-banner--rejected {
 .funnel-step__conv .material-symbols-outlined {
     font-size: 14px;
     color: var(--accent);
+}
+
+/* Arabic: the "of previous" arrow points the other way. */
+[dir="rtl"] .funnel-step__conv .material-symbols-outlined {
+    transform: scaleX(-1);
 }
 
 .event-row {
@@ -1220,13 +1241,13 @@ html.dark .event-action-banner--rejected {
 
 .timeline {
     position: relative;
-    padding-left: 32px;
+    padding-inline-start: 32px;
 }
 
 .timeline::before {
     content: "";
     position: absolute;
-    left: 9px;
+    inset-inline-start: 9px;
     top: 8px;
     bottom: 6px;
     width: 2px;
@@ -1245,7 +1266,7 @@ html.dark .event-action-banner--rejected {
 .timeline__item::before {
     content: "";
     position: absolute;
-    left: -29px;
+    inset-inline-start: -29px;
     top: 4px;
     width: 12px;
     height: 12px;
@@ -1282,7 +1303,7 @@ html.dark .event-action-banner--rejected {
 }
 
 .dash-table th {
-    text-align: left;
+    text-align: start;
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.08em;
@@ -1388,7 +1409,7 @@ html.dark .event-action-banner--rejected {
     background: var(--surface);
     font-size: 14px;
     font-weight: 600;
-    text-align: left;
+    text-align: start;
     transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition), background var(--transition);
 }
 
@@ -1611,6 +1632,24 @@ html.dark .admin-dash-glass .stat-card__icon {
     background: rgba(255, 255, 255, 0.12);
 }
 
+/* Full-bleed topbar: the page's own side padding (px-4 / md:px-10) otherwise
+   leaves the gradient background peeking through as bare strips at the
+   left/right edges of the topbar. Stretch it to the true edge instead and
+   re-add that same padding so its contents keep their normal inset. */
+.admin-dash-glass .admin-topbar {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    margin-top: -1.5rem;
+    padding-top: 1.5rem;
+}
+
+@media (min-width: 768px) {
+    .admin-dash-glass .admin-topbar {
+        margin-inline: -2.5rem;
+        padding-inline: 2.5rem;
+    }
+}
+
 /* ===== Mobile navigation drawer ----------------------------------------- */
 .mobile-nav-overlay {
     position: fixed;
@@ -1631,12 +1670,12 @@ html.dark .admin-dash-glass .stat-card__icon {
 .mobile-nav-drawer {
     position: fixed;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 50;
     width: min(300px, 86vw);
     height: 100dvh;
     background: var(--surface);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     box-shadow: 4px 0 32px -8px rgba(14, 17, 22, 0.28);
     display: flex;
     flex-direction: column;
@@ -1645,6 +1684,10 @@ html.dark .admin-dash-glass .stat-card__icon {
     transform: translateX(-100%);
     transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1);
     overflow-y: auto;
+}
+
+[dir="rtl"] .mobile-nav-drawer {
+    transform: translateX(100%);
 }
 
 .mobile-nav-drawer.open {
@@ -1676,6 +1719,12 @@ html.dark .admin-dash-glass .stat-card__icon {
     place-items: center;
     cursor: pointer;
     transition: color var(--transition), border-color var(--transition);
+}
+
+/* Arabic: the logo sits on the right, so the close button goes to the left corner. */
+[dir="rtl"] .admin-layout .mobile-nav-close {
+    right: auto;
+    left: 16px;
 }
 
 .mobile-nav-close:hover {
@@ -1728,7 +1777,7 @@ aside.h-screen::-webkit-scrollbar-thumb {
     margin-top: 18px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
 }
 
 .nav-group:first-of-type {
@@ -1749,7 +1798,7 @@ aside.h-screen::-webkit-scrollbar-thumb {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 12px;
+    padding: 11px 12px;
     border-radius: var(--radius-sm);
     font-size: 13.5px;
     font-weight: 500;
@@ -1793,7 +1842,7 @@ aside.h-screen::-webkit-scrollbar-thumb {
 }
 
 .soon-chip {
-    margin-left: auto;
+    margin-inline-start: auto;
     font-size: 9px;
     font-weight: 700;
     letter-spacing: 0.06em;
@@ -1887,7 +1936,6 @@ dialog[open].confirm-dialog::backdrop {
     display: flex;
     align-items: center;
     justify-content: center;
-    direction: ltr !important;
     gap: 6px;
     padding: 16px;
     flex-wrap: wrap;

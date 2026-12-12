@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 // Chart with the app's language plugin registered (loaded only by chart pages)
 import Chart from '../../i18n/chartLocalization'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { toast } from '../../utils/toast.js'
 import { downloadReport } from '../../utils/reportDownload.js'
@@ -119,7 +119,7 @@ function getLocalizedPeriod(r, isAr) {
 // لا حسابات هنا: كل رقم جاهز من الخادم (النسب بخانة عشرية واحدة، والمقارنة والترتيب محسوبان).
 function buildPreview(type, snap, isAr = false) {
     const s = snap || {}
-    const num = v => Number(v || 0).toLocaleString()
+    const num = v => Number(v || 0).toLocaleString('en-US')
     const rate = v => (Number(v) || 0) + '%'
     const title = row => row.event?.title || ''
     const L = {
@@ -835,10 +835,10 @@ export default function OrgReportCenter() {
             <OrgMobileHeader />
             <div className="flex min-h-screen" dir={isAr ? 'rtl' : 'ltr'}>
                 <OrgSidebar />
-                <main className="flex-1 w-full px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-8">
+                <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                     {/* Topbar */}
                     <div className="org-topbar">
-                        <h1 className="org-topbar__title">{isAr ? 'مركز التقارير والإحصائيات' : 'Reports & Analytics'}</h1>
+                        <h1 className="org-topbar__title">{isAr ? 'التقارير' : 'Reports'}</h1>
                         <div className="org-topbar__right">
                             <OrgNotifMenu />
                             <LangToggleBtn />
@@ -846,21 +846,6 @@ export default function OrgReportCenter() {
                                 <span className="material-symbols-outlined icon-dark">dark_mode</span><span className="material-symbols-outlined icon-light">light_mode</span>
                             </button>
                             <OrgProfileMenu />
-                        </div>
-                    </div>
-
-                    {/* Toolbar */}
-                    <div className="org-report-toolbar">
-                        <p className="org-report-toolbar__description">
-                            {isAr
-                                ? 'إنشاء وتوليد ومعاينة تقارير الفعاليات وأداء المنظمة وتصديرها بصيغ PDF و Excel.'
-                                : 'Create, preview, and download reports for your events and organization.'}
-                        </p>
-                        <div className="org-report-toolbar__actions">
-                            <button type="button" className="btn-secondary" onClick={handleRefresh}>
-                                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>refresh</span>
-                                <span>{isAr ? 'تحديث' : 'Refresh'}</span>
-                            </button>
                         </div>
                     </div>
 
@@ -949,6 +934,10 @@ export default function OrgReportCenter() {
                                     <option key={name} value={name}>{getLocalizedEvent(name, isAr)}</option>
                                 ))}
                             </select>
+                            <button type="button" className="btn-secondary" onClick={handleRefresh}>
+                                <span className="material-symbols-outlined" style={{ fontSize: 18 }}>refresh</span>
+                                <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+                            </button>
                         </div>
 
                         {(refreshing || loading) && (
@@ -1077,6 +1066,7 @@ export default function OrgReportCenter() {
                                         placeholder={isAr ? 'مثال: تقرير الأداء الشهري لفعاليات الابتكار' : 'e.g. Monthly Event Performance'}
                                         required
                                         autoFocus
+                                        maxLength={150}
                                         value={createForm.name}
                                         onInvalid={e => e.target.setCustomValidity(isAr ? 'اكتب اسم التقرير.' : 'Please enter a report name.')}
                                         onInput={e => e.target.setCustomValidity('')}
@@ -1109,6 +1099,7 @@ export default function OrgReportCenter() {
                                         className="input-primary"
                                         value={createForm.event}
                                         disabled={createForm.type === 'Overall Organization Report'}
+                                        style={createForm.type === 'Overall Organization Report' ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
                                         onChange={e => setCreateForm(f => ({ ...f, event: e.target.value }))}
                                     >
                                         {createForm.type !== 'Event Performance' && (
@@ -1118,6 +1109,11 @@ export default function OrgReportCenter() {
                                             <option key={ev.slug} value={ev.slug}>{ev.title}</option>
                                         ))}
                                     </select>
+                                    {createForm.type === 'Overall Organization Report' && (
+                                        <small style={{ display: 'block', marginTop: 6, opacity: 0.75 }}>
+                                            {isAr ? 'التقرير الشامل يغطي كل فعاليات المنظمة.' : 'The overall report covers all events.'}
+                                        </small>
+                                    )}
                                 </label>
                             </div>
                             <div className="form-row">
@@ -1199,7 +1195,8 @@ export default function OrgReportCenter() {
                                         autoFocus
                                         onInvalid={e => e.target.setCustomValidity(isAr ? 'اكتب اسم التقرير.' : 'Please enter a report name.')}
                                         onInput={e => e.target.setCustomValidity('')}
-                                        value={renameModal.value}
+                                        maxLength={150}
+                                    value={renameModal.value}
                                         onChange={e => setRenameModal(m => ({ ...m, value: e.target.value }))}
                                     />
                                 </label>

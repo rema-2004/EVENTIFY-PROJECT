@@ -20,6 +20,14 @@ html.dark {
     --color-on-surface: #f5f4f1;
     --color-on-surface-variant: #a8a49c;
     --color-outline-variant: rgba(255, 255, 255, 0.14);
+    /* Components written with dark:bg-slate-* (wizard, CV upload, team modals) were a
+       blue-tinted grey next to the theme's neutral surfaces. Point the dark slate
+       shades at the theme's own greys so every dark surface is the same family. */
+    --color-slate-950: #0b0c0e;
+    --color-slate-900: #16181c;
+    --color-slate-800: #1c1f24;
+    --color-slate-700: #2b2f36;
+    --color-slate-600: #3a4049;
 }
 
 html.dark body { background-color: #0b0c0e !important; color: #f5f4f1 !important; }

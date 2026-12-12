@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import { useLanguage } from '../../hooks/useLanguage'
-import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
 import { eventToCard, closedReasonOf, fetchAllPages, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
@@ -22,6 +21,19 @@ const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
         </button>
     )
 })
+
+// The uploaded cover, or the type's icon on a gradient when there is none or it fails to load.
+function CardCover({ card }) {
+    const [broken, setBroken] = useState(false)
+    if (card.img && !broken) {
+        return <img className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" alt={card.imgAlt} src={card.img} onError={() => setBroken(true)} />
+    }
+    return (
+        <div className={`w-full h-full ${card.bgClass} flex items-center justify-center`}>
+            <span className={`material-symbols-outlined ${card.iconColor} text-5xl transition-transform duration-300 group-hover:scale-110`}>{card.icon}</span>
+        </div>
+    )
+}
 
 export default function Explore() {
     const navigate = useNavigate()
@@ -155,11 +167,6 @@ export default function Explore() {
                         <h1 className="font-headline-lg text-headline-lg">
                             {ar ? 'استكشف الفرص' : 'Explore Opportunities'}
                         </h1>
-                        <p className="font-body-lg text-body-lg text-on-surface-variant mt-1">
-                            {ar
-                                ? 'تصفّح كل المسابقات والفعاليات وورش العمل والدورات — مصنّفة لك بالذكاء الاصطناعي.'
-                                : 'Browse every competition, event, workshop, and course — matched to you by AI.'}
-                        </p>
                     </div>
 
                     {/* Main Search Input */}
@@ -179,7 +186,7 @@ export default function Explore() {
 
                     {/* Categories Tabs */}
                     <div className="space-y-4">
-                        <div className={`flex gap-3 overflow-x-auto pb-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex gap-3 overflow-x-auto pb-1`}>
                             {TABS.map(({ value, label }) => (
                                 <button
                                     key={value}
@@ -202,7 +209,7 @@ export default function Explore() {
                                     </span>
                                 </div>
 
-                                <div className={`flex flex-wrap gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex flex-wrap gap-2`}>
                                     {PARTICIPATION_FILTERS.map((f) => {
                                         const active = participationFilter === f.value
                                         const count = getParticipationCount(f.value)
@@ -245,22 +252,14 @@ export default function Explore() {
                             onClick={() => openOpportunity(card)}
                         >
                             <div>
-                                <div className={`h-40 relative overflow-hidden ${!card.img ? `${card.bgClass} flex items-center justify-center` : ''}`}>
-                                    {card.img
-                                        ? <img className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" alt={card.imgAlt} src={card.img} />
-                                        : <span className={`material-symbols-outlined ${card.iconColor} text-5xl transition-transform duration-300 group-hover:scale-110`}>{card.icon}</span>
-                                    }
+                                <div className="h-40 relative overflow-hidden">
+                                    <CardCover card={card} />
 
-                                    {/* AI Match Badge */}
-                                    <div className={`absolute top-3 ${ar ? 'left-3' : 'right-3'} px-3 py-1 ${card.badgeColor} text-white rounded-lg font-label-sm flex items-center gap-1 shadow-lg`} data-count>
-                                        <span className="material-symbols-outlined text-[14px]">bolt</span>
-                                        <AnimatedCounter value={card.match} suffix="%" duration={600} />
-                                    </div>
                                     <SaveBtn id={card.id} isSaved={saved.has(card.id)} ar={ar} onToggle={toggleSave} />
                                 </div>
 
                                 <div className="p-5 space-y-2">
-                                    <div className={`flex items-center justify-between gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex items-center justify-between gap-2`}>
                                         <span className={`font-label-sm text-label-sm uppercase font-bold ${card.typeColor}`}>
                                             {card.type}
                                         </span>

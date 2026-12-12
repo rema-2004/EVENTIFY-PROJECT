@@ -375,7 +375,7 @@ html.dark .date-group__icon {
     background: transparent;
     border: none;
     cursor: pointer;
-    text-align: left;
+    text-align: start;
     transition: background-color var(--transition), color var(--transition);
 }
 

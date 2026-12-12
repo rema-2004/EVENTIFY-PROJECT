@@ -3,11 +3,10 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
 import {
-    eventToCard, closedReasonOf, rememberSelected, readSelected, opportunityUrl,
+    eventToCard, closedReasonOf, rememberSelected, readSelected, opportunityUrl, organizationUrl,
     formatDateRange, apiErrorMessage, typeMeta, fetchAllPages, daysUntil,
 } from './studentApi.js'
 
@@ -292,7 +291,7 @@ export default function Opportunity() {
             const res = await eventService.cancelRegistration(comp.slug)
             setMyRegistration(res?.data || { ...myRegistration, status: 'cancelled' })
             setConfirmingCancel(false)
-            showToast(ar ? 'تم إلغاء تسجيلك' : 'Your registration was cancelled')
+            showToast(ar ? 'تم انسحابك بنجاح' : 'You withdrew successfully')
         } catch (err) {
             showToast(apiErrorMessage(err, ar), 'error')
         } finally {
@@ -356,7 +355,7 @@ export default function Opportunity() {
                 dir={ar ? 'rtl' : 'ltr'}
             >
                 {/* Breadcrumb */}
-                <div className={`flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                <div className={`flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant mb-4`}>
                     <Link className="hover:text-primary transition-colors" to="/app/explore">
                         {ar ? 'استكشاف' : 'Explore'}
                     </Link>
@@ -380,15 +379,11 @@ export default function Opportunity() {
                                 />
                             ) : (
                                 <div className={`w-full h-full ${comp.bgClass || 'bg-gradient-to-br from-amber-500/20 to-orange-500/10'} flex items-center justify-center`}>
-                                    <span className={`material-symbols-outlined ${comp.iconColor || 'text-amber-500'} text-7xl`}>
+                                    <span className={`material-symbols-outlined ${comp.iconColor || 'text-amber-500'}`} style={{ fontSize: 72 }}>
                                         {comp.icon || 'terminal'}
                                     </span>
                                 </div>
                             )}
-                            <div className={`absolute top-4 ${ar ? 'left-4' : 'right-4'} px-3 py-1.5 bg-secondary text-white rounded-lg font-label-sm flex items-center gap-1 shadow-lg backdrop-blur-sm fade-in`}>
-                                <span className="material-symbols-outlined text-[16px]">bolt</span>
-                                {ar ? 'تطابق ' : ''}<AnimatedCounter value={comp.match || 98} suffix="%" />{ar ? '' : ' Match for you'}
-                            </div>
                         </div>
 
                         {/* Title block */}
@@ -440,9 +435,16 @@ export default function Opportunity() {
                                 {comp.title}
                             </h1>
                             <p className="font-body-md text-body-md text-on-surface-variant mt-2">
-                                {comp.org ? (ar ? `بواسطة ${comp.org}` : `By ${comp.org}`) : comp.sub}
+                                {comp.org ? (
+                                    <>
+                                        {ar ? 'بواسطة ' : 'By '}
+                                        {comp.orgSlug ? (
+                                            <Link className="font-semibold text-on-surface hover:text-primary hover:underline" to={organizationUrl(comp.orgSlug)}>{comp.org}</Link>
+                                        ) : comp.org}
+                                    </>
+                                ) : comp.sub}
                             </p>
-                            <div className={`flex flex-wrap items-center gap-4 mt-4 text-on-surface-variant font-label-sm ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex flex-wrap items-center gap-4 mt-4 text-on-surface-variant font-label-sm`}>
                                 <span className="flex items-center gap-1">
                                     <span className="material-symbols-outlined text-[18px]">calendar_month</span>
                                     {ar ? info.dates.ar : info.dates.en}
@@ -483,7 +485,7 @@ export default function Opportunity() {
                             </h2>
                             <ul className="space-y-2 font-body-md text-body-md text-on-surface-variant">
                                 {info.requirements.map((req, i) => (
-                                    <li key={req.en} className={`row-animated flex items-start gap-2 ${ar ? 'flex-row-reverse text-right' : ''} hover:translate-x-1 transition-transform duration-200`} style={{ '--stagger-idx': i }}>
+                                    <li key={req.en} className={`row-animated flex items-start gap-2 ${ar ? 'text-right' : ''} hover:translate-x-1 transition-transform duration-200`} style={{ '--stagger-idx': i }}>
                                         <span className="material-symbols-outlined text-tertiary text-[20px] shrink-0" style={{ fontVariationSettings: '"FILL" 1' }}>check_circle</span>
                                         {ar ? req.ar : req.en}
                                     </li>
@@ -496,7 +498,7 @@ export default function Opportunity() {
                             <h2 className="font-headline-md text-headline-md">
                                 {ar ? 'المهارات والمجالات المستفادة' : 'Skills & Topics Covered'}
                             </h2>
-                            <div className={`flex flex-wrap gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex flex-wrap gap-2`}>
                                 {info.skills.map((skill, i) => {
                                     const label = typeof skill.label === 'string' ? skill.label : (ar ? skill.label.ar : skill.label.en)
                                     return (
@@ -519,7 +521,7 @@ export default function Opportunity() {
                     <div className="ev-fade-up ev-stagger-1 space-y-6">
 
                         {/* Apply card */}
-                        <div className="ev-card spotlight bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-4 sticky top-24">
+                        <div className="ev-card spotlight bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-4 sticky top-0">
                             
                             {/* Notice Banner when registration is closed with specific reason */}
                             {registrationClosedReason && (
@@ -530,7 +532,7 @@ export default function Opportunity() {
                                         ? 'bg-rose-500/10 border-rose-500/30 text-rose-900 dark:text-rose-200'
                                         : 'bg-slate-500/10 border-slate-500/30 text-slate-800 dark:text-slate-200'
                                 }`}>
-                                    <div className={`flex items-center gap-2 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                    <div className={`flex items-center gap-2 font-bold text-sm ${ar ? 'text-right' : ''}`}>
                                         <span className="material-symbols-outlined text-[20px]">
                                             {isNotOpenYet
                                                 ? 'hourglass_top'
@@ -578,7 +580,7 @@ export default function Opportunity() {
                                 </div>
                             )}
 
-                            <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center justify-between`}>
                                 <span className="font-label-sm text-label-sm text-on-surface-variant">
                                     {loadState !== 'ready' || isRegistered || isRejected
                                         ? (ar ? 'حالة التسجيل' : 'Registration status')
@@ -670,7 +672,7 @@ export default function Opportunity() {
                             )}
                             {isRegistered && !registeredTeamId && withdrawClosed && (
                                 <p className={`text-xs text-on-surface-variant ${ar ? 'text-right' : ''}`}>
-                                    {ar ? 'أُغلق التسجيل، لذلك لم يعد بإمكانك إلغاء تسجيلك.' : 'Registration has closed, so you can no longer cancel.'}
+                                    {ar ? 'أُغلق التسجيل، لذلك لم يعد بإمكانك الانسحاب.' : 'Registration has closed, so you can no longer withdraw.'}
                                 </p>
                             )}
                             {isRegistered && !registeredTeamId && !withdrawClosed && !confirmingCancel && (
@@ -680,22 +682,22 @@ export default function Opportunity() {
                                     onClick={() => setConfirmingCancel(true)}
                                 >
                                     <span className="material-symbols-outlined text-[18px]">event_busy</span>
-                                    {ar ? 'إلغاء التسجيل' : 'Cancel registration'}
+                                    {ar ? 'انسحاب' : 'Withdraw'}
                                 </button>
                             )}
                             {isRegistered && !registeredTeamId && confirmingCancel && (
                                 <div className="rounded-lg border border-error/30 bg-error/5 p-3 space-y-2.5">
                                     <p className={`text-sm text-on-surface ${ar ? 'text-right' : ''}`}>
-                                        {ar ? 'هل تريد إلغاء تسجيلك في هذه الفرصة؟' : 'Cancel your registration for this opportunity?'}
+                                        {ar ? 'هل تريد الانسحاب من هذه الفرصة؟' : 'Withdraw from this opportunity?'}
                                     </p>
-                                    <div className={`flex gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex gap-2`}>
                                         <button
                                             type="button"
                                             disabled={cancelling}
                                             className="flex-1 py-2 rounded-lg font-label-md text-white bg-error disabled:opacity-60"
                                             onClick={handleCancelRegistration}
                                         >
-                                            {cancelling ? (ar ? 'جارٍ الإلغاء...' : 'Cancelling...') : (ar ? 'نعم، ألغِ التسجيل' : 'Yes, cancel')}
+                                            {cancelling ? (ar ? 'جارٍ الانسحاب...' : 'Withdrawing...') : (ar ? 'نعم، انسحب' : 'Yes, withdraw')}
                                         </button>
                                         <button
                                             type="button"
@@ -721,7 +723,7 @@ export default function Opportunity() {
                                 >
                                     {saved ? 'bookmark_added' : 'bookmark'}
                                 </span>
-                                {ar ? 'حفظ لوقت لاحق' : 'Save for later'}
+                                {saved ? (ar ? 'محفوظ' : 'Saved') : (ar ? 'حفظ لوقت لاحق' : 'Save for later')}
                             </button>
                             <button
                                 type="button"
@@ -731,7 +733,7 @@ export default function Opportunity() {
                                 <span className="material-symbols-outlined text-[18px]">share</span>
                                 {ar ? 'مشاركة الفرصة' : 'Share'}
                             </button>
-                            <div className={`border-t border-outline-variant/30 pt-4 flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`border-t border-outline-variant/30 pt-4 flex items-center gap-3`}>
                                 <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
                                     <span className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: '"FILL" 1' }}>smart_toy</span>
                                 </div>
@@ -746,38 +748,38 @@ export default function Opportunity() {
                         {/* Category Specific Context Card */}
                         {comp.cat === 'course' ? (
                             <div className="ev-card bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-3">
-                                <div className={`flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                <div className={`flex items-center gap-2 text-purple-600 dark:text-purple-400 font-bold text-sm ${ar ? 'text-right' : ''}`}>
                                     <span className="material-symbols-outlined text-[20px]">workspace_premium</span>
                                     <span>{ar ? 'مزايا الدورة التدريبية' : 'Course Inclusions'}</span>
                                 </div>
                                 <ul className={`text-xs text-on-surface-variant space-y-2 ${ar ? 'text-right' : ''}`}>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'شهادة إتمام معتمدة قابلة للمشاركة' : 'Verified completion certificate'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'وصول دائم وشامل لمواد الدورة' : 'Lifetime access to materials'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'تمارين ومختبرات عملية تطبيقية' : 'Hands-on practical labs'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'شهادة إتمام معتمدة قابلة للمشاركة' : 'Verified completion certificate'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'وصول دائم وشامل لمواد الدورة' : 'Lifetime access to materials'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-purple-500 text-[16px]">check_circle</span>{ar ? 'تمارين ومختبرات عملية تطبيقية' : 'Hands-on practical labs'}</li>
                                 </ul>
                             </div>
                         ) : comp.cat === 'workshop' ? (
                             <div className="ev-card bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-3">
-                                <div className={`flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                <div className={`flex items-center gap-2 text-blue-600 dark:text-blue-400 font-bold text-sm ${ar ? 'text-right' : ''}`}>
                                     <span className="material-symbols-outlined text-[20px]">terminal</span>
                                     <span>{ar ? 'مخرجات ورشة العمل' : 'Workshop Takeaways'}</span>
                                 </div>
                                 <ul className={`text-xs text-on-surface-variant space-y-2 ${ar ? 'text-right' : ''}`}>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'جلسة تدريبية تفاعلية ومباشرة' : 'Live interactive session'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'بناء نموذج عملي وتطبيقي' : 'Real-world project building'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'شهادة حضور وتفاعل معتمدة' : 'Verified attendance certificate'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'جلسة تدريبية تفاعلية ومباشرة' : 'Live interactive session'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'بناء نموذج عملي وتطبيقي' : 'Real-world project building'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-blue-500 text-[16px]">check_circle</span>{ar ? 'شهادة حضور وتفاعل معتمدة' : 'Verified attendance certificate'}</li>
                                 </ul>
                             </div>
                         ) : comp.cat === 'event' ? (
                             <div className="ev-card bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-3">
-                                <div className={`flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                <div className={`flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-bold text-sm ${ar ? 'text-right' : ''}`}>
                                     <span className="material-symbols-outlined text-[20px]">campaign</span>
                                     <span>{ar ? 'تفاصيل الحضور والمشاركة' : 'Event Details'}</span>
                                 </div>
                                 <ul className={`text-xs text-on-surface-variant space-y-2 ${ar ? 'text-right' : ''}`}>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'دخول مجاني بالكامل وبث حي عالي الدقة' : '100% Free pass & HD stream'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'جلسات حوارية مع قادة التكنولوجيا' : 'Keynotes from tech leaders'}</li>
-                                    <li className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'فرص بناء شبكة علاقات مهنية' : 'Networking opportunities'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'دخول مجاني بالكامل وبث حي عالي الدقة' : '100% Free pass & HD stream'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'جلسات حوارية مع قادة التكنولوجيا' : 'Keynotes from tech leaders'}</li>
+                                    <li className={`flex items-center gap-2`}><span className="material-symbols-outlined text-emerald-500 text-[16px]">check_circle</span>{ar ? 'فرص بناء شبكة علاقات مهنية' : 'Networking opportunities'}</li>
                                 </ul>
                             </div>
                         ) : comp.participationType !== 'solo' ? (
@@ -797,7 +799,7 @@ export default function Opportunity() {
                             </div>
                         ) : (
                             <div className="ev-card bg-surface-container-lowest border border-outline-variant/30 rounded-xl p-6 shadow-sm space-y-2">
-                                <div className={`flex items-center gap-2 text-amber-600 font-bold text-sm ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                <div className={`flex items-center gap-2 text-amber-600 font-bold text-sm ${ar ? 'text-right' : ''}`}>
                                     <span className="material-symbols-outlined text-[20px]">person</span>
                                     <span>{ar ? 'مشاركة فردية فقط' : 'Solo Participation Only'}</span>
                                 </div>
@@ -814,7 +816,7 @@ export default function Opportunity() {
                                 const meta = typeMeta(ev.type)
                                 const card = eventToCard(ev, ar)
                                 return (
-                                    <Link key={ev.slug} className={`row-animated flex items-center gap-3 group p-2 rounded-lg hover:bg-surface-container-low transition-all duration-200 ${ar ? 'flex-row-reverse' : ''}`} to={opportunityUrl(ev.slug)} state={{ competition: card }} style={{ '--stagger-idx': i }}>
+                                    <Link key={ev.slug} className={`row-animated flex items-center gap-3 group p-2 rounded-lg hover:bg-surface-container-low transition-all duration-200`} to={opportunityUrl(ev.slug)} state={{ competition: card }} style={{ '--stagger-idx': i }}>
                                         <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
                                             <span className={`material-symbols-outlined ${meta.iconColor}`}>{meta.icon}</span>
                                         </div>

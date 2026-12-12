@@ -398,7 +398,7 @@ export default function UploadCV() {
                             </p>
                         </div>
                         <span className="hidden sm:inline-block px-3 py-1 rounded-full bg-green-500/10 border border-green-500/30 text-green-600 dark:text-green-400 text-xs font-semibold">
-                            ✔ 100% Parsed
+                            {ar ? '✔ تم التحليل 100%' : '✔ 100% Parsed'}
                         </span>
                     </div>
 
@@ -465,7 +465,7 @@ export default function UploadCV() {
                                     value={formData.location}
                                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                                     className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
-                                    placeholder="e.g. Amman, Jordan"
+                                    placeholder={ar ? 'مثال: عمّان، الأردن' : 'e.g. Amman, Jordan'}
                                 />
                             </div>
 
@@ -706,7 +706,7 @@ export default function UploadCV() {
 
             {/* Bottom Footer */}
             <div className="max-w-5xl w-full mx-auto text-center text-[11px] text-gray-500 pt-4">
-                EVENTIFY AI Opportunity Matching Engine
+                {ar ? 'محرك EVENTIFY الذكي لمطابقة الفرص' : 'EVENTIFY AI Opportunity Matching Engine'}
             </div>
         </div>
     )

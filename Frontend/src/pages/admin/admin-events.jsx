@@ -73,6 +73,7 @@ export default function AdminEvents() {
     const [loadError, setLoadError] = useState(null)
     const [busySlug, setBusySlug] = useState(null)
     const [activeFilter, setActiveFilter] = useState('pending')
+    const [search, setSearch] = useState('')
     // لو الأدمن اختار تبويب بإيده ما نغيّره تلقائياً
     const pickedTab = useRef(false)
     const [rejectModalOpen, setRejectModalOpen] = useState(false)
@@ -144,6 +145,18 @@ export default function AdminEvents() {
         setRejectionReason('')
     }
 
+    // Escape closes the top window: the reject dialog first, then the details window.
+    useEffect(() => {
+        if (!rejectModalOpen && !viewingDetailsEvent) return
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return
+            if (rejectModalOpen) handleCloseRejectModal()
+            else setViewingDetailsEvent(null)
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [rejectModalOpen, viewingDetailsEvent])
+
     const handleConfirmReject = () => {
         const reason = rejectionReason.trim()
         if (!selectedEvent) return
@@ -187,26 +200,33 @@ export default function AdminEvents() {
         if (counts) return counts[status === 'pending' ? 'pending_review' : status] ?? 0
         return events.filter((e) => e.status === status).length
     }
-    const visibleEvents = events
+    // Search runs over the events already loaded for this tab (the API list has no search yet).
+    const query = search.trim().toLowerCase()
+    const visibleEvents = query
+        ? events.filter((e) => [e.title, e.organizer, e.location].some((v) => String(v || '').toLowerCase().includes(query)))
+        : events
 
     return (
         <>
-            <AppPageHead title="Review Events | EVENTIFY" />
+            <AppPageHead title={ar ? 'مراجعة الفعاليات | EVENTIFY' : 'Review Events | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
                 <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
-                    <AdminTopbar title="Review Events" />
-                    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-                        <div>
-                            <p className="text-on-surface-variant font-body-md mt-1">
-                                Approve or reject events submitted by organizers before they go
-                                live.
-                            </p>
-                        </div>
+                    <AdminTopbar title={{ en: 'Review Events', ar: 'مراجعة الفعاليات' }} />
+                    <div className="flex flex-col md:flex-row gap-4 mb-6">
+                    <div className="flex-1 relative">
+                        <span className="material-symbols-outlined absolute start-4 top-1/2 -translate-y-1/2 text-outline">search</span>
+                        <input
+                            className="w-full ps-12 pe-4 py-3 rounded-2xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none text-body-md"
+                            placeholder={ar ? 'ابحث باسم الفعالية أو الجهة المنظمة...' : 'Search by event or organizer...'}
+                            type="text"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                        />
                     </div>
                     <div
-                        className="flex flex-wrap gap-2 mb-6"
+                        className="flex flex-wrap gap-2"
                         role="tablist"
                         aria-label="Filter events by status"
                     >
@@ -228,6 +248,7 @@ export default function AdminEvents() {
                                 </button>
                             )
                         })}
+                    </div>
                     </div>
                     {/* id is a styling hook only (staggered entrance in admin.css) */}
                     <div className="space-y-4" id="events-list">
@@ -338,8 +359,8 @@ export default function AdminEvents() {
                                         event_busy
                                     </span>
                                 </span>
-                                <h3>{ar ? 'لا توجد فعاليات في هذه الحالة' : 'No events in this status'}</h3>
-                                <p>{ar ? 'لا توجد أي فعاليات مطابقة لهذا الفلتر حالياً.' : 'No events match this filter right now.'}</p>
+                                <h3>{query ? (ar ? 'لا توجد نتائج' : 'No results') : (ar ? 'لا توجد فعاليات في هذه الحالة' : 'No events in this status')}</h3>
+                                <p>{query ? (ar ? 'لا توجد فعاليات مطابقة للبحث.' : 'No events match your search.') : (ar ? 'لا توجد أي فعاليات مطابقة لهذا الفلتر حالياً.' : 'No events match this filter right now.')}</p>
                             </div>
                         )}
                         {!loading && !loadError && page < lastPage && (
@@ -362,7 +383,7 @@ export default function AdminEvents() {
                             onClick={handleCloseRejectModal}
                         >
                             <div
-                                className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 p-6 md:p-8 space-y-6 animate-in zoom-in-95 duration-200"
+                                className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 dark:border-white/10 p-6 md:p-8 space-y-6 max-h-[calc(100dvh-2rem)] overflow-y-auto animate-in zoom-in-95 duration-200"
                                 onClick={(e) => e.stopPropagation()}
                             >
                                 {/* Modal Header */}

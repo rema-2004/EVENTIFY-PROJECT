@@ -59,17 +59,17 @@ export default function RafeeqVoice() {
 
     return (
         <div className="flex min-h-screen flex-col bg-surface text-on-surface" dir={ar ? 'rtl' : 'ltr'}>
-            <AppPageHead title="Rafeeq Voice | EVENTIFY" />
+            <AppPageHead title={ar ? 'رفيق الصوتي | EVENTIFY' : 'Rafeeq Voice | EVENTIFY'} />
             {/* Header */}
             <header className="sticky top-0 z-50 flex h-16 w-full items-center border-b border-outline-variant/30 bg-surface/90 px-container-margin-mobile backdrop-blur-md md:px-container-margin-desktop">
-                <div className="mx-auto flex w-full max-w-[900px] flex-wrap items-center justify-between gap-x-5 gap-y-2">
+                <div className="mx-auto flex w-full max-w-[900px] items-center justify-between gap-3 sm:gap-5">
                     <button
                         className="flex items-center gap-2 text-on-surface-variant transition-colors hover:text-on-surface"
                         type="button"
                         onClick={returnToText}
                     >
                         <span className="material-symbols-outlined">{ar ? 'arrow_forward' : 'arrow_back'}</span>
-                        <span className="font-label-md text-label-md">{ar ? 'رجوع' : 'Back'}</span>
+                        <span className="sr-only sm:not-sr-only font-label-md text-label-md">{ar ? 'رجوع' : 'Back'}</span>
                     </button>
 
                     <div className="flex items-center gap-2">
@@ -79,18 +79,18 @@ export default function RafeeqVoice() {
                         <span className="font-title-md text-title-md">{ar ? 'رفيق' : 'Rafeeq'}</span>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3">
 <AppLangToggle />
 <div className="flex rounded-full bg-surface-container p-1">
                         <button
-                            className="rounded-full px-4 py-1.5 font-label-sm text-label-sm text-on-surface-variant transition-all hover:text-on-surface"
+                            className="rounded-full px-3 sm:px-4 py-1.5 font-label-sm text-label-sm text-on-surface-variant transition-all hover:text-on-surface"
                             type="button"
                             onClick={() => navigate('/app/rafeeq')}
                         >
                             {ar ? 'نص' : 'Text'}
                         </button>
                         <button
-                            className="rounded-full px-4 py-1.5 font-label-sm text-label-sm shadow-sm transition-all"
+                            className="rounded-full px-3 sm:px-4 py-1.5 font-label-sm text-label-sm shadow-sm transition-all"
                             style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                             type="button"
                             aria-current="page"
@@ -103,7 +103,7 @@ export default function RafeeqVoice() {
             </header>
 
             {/* Voice UI */}
-            <section className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+            <section className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
                 <h1 className="sr-only">{ar ? 'واجهة رفيق الصوتية' : 'Rafeeq voice interface'}</h1>
                 <div className="flex w-full max-w-sm flex-col items-center gap-6">
                     <div className="relative mb-8">

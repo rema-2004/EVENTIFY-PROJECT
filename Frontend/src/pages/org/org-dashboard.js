@@ -60,7 +60,7 @@ import { ammanDateIso } from '../../utils/dateTime.js'
             const progress = Math.min((now - startTime) / duration, 1);
             const ease = 1 - Math.pow(1 - progress, 3);
             const current = String(targetText).includes('.') ? (num * ease).toFixed(1) : Math.round(num * ease);
-            el.textContent = `${prefix}${Number(current).toLocaleString()}${suffix}`;
+            el.textContent = `${prefix}${Number(current).toLocaleString('en-US')}${suffix}`;
             if (progress < 1) requestAnimationFrame(tick);
         }
         requestAnimationFrame(tick);
