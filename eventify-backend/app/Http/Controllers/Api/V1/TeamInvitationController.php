@@ -202,6 +202,7 @@ class TeamInvitationController extends Controller
     {
         $invitations = TeamInvitation::where('invited_user_id', Auth::id())
             ->where('status', TeamInvitation::STATUS_PENDING)
+            ->whereHas('team.event')
             ->with(['team.event', 'inviter'])
             ->latest()
             ->get();

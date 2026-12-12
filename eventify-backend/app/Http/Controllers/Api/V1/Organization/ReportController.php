@@ -245,6 +245,7 @@ class ReportController extends Controller
             'events_with_reports' => [
                 'count' => (int) Report::where('organization_id', $organizationId)
                     ->whereNotNull('event_id')
+                    ->whereHas('event')
                     ->distinct()
                     ->count('event_id'),
                 'total' => Event::where('organization_id', $organizationId)->count(),

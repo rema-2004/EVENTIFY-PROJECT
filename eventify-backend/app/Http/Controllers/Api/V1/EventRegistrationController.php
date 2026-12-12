@@ -274,7 +274,9 @@ class EventRegistrationController extends Controller
             return $this->notStudent();
         }
 
+        // A deleted event takes its registrations out of the list.
         $query = EventRegistration::where('user_id', $user->id)
+            ->whereHas('event')
             ->with(['event.organization', 'team']);
 
         if ($status = $request->query('status')) {

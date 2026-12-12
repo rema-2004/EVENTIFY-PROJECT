@@ -14,6 +14,7 @@ use App\Models\Organization;
 use App\Models\Team;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
+use App\Support\EventDeletion;
 use App\Support\EventEditPolicy;
 use App\Traits\ApiResponse;
 use Illuminate\Support\Arr;
@@ -471,6 +472,13 @@ class EventController extends Controller
         }
     }
 
+    /**
+     * DELETE /api/v1/org/events/{event}
+     * - a draft is deleted quietly (nobody can be registered in it);
+     * - a published event that has not ended is deleted after its
+     *   registered students are told ("cancelled_event");
+     * - an ended event stays as a record, and so does any other status.
+     */
     public function destroy(Event $event): JsonResponse
     {
         $organization = Auth::guard('organization')->user();
@@ -479,8 +487,27 @@ class EventController extends Controller
             return $this->error('Forbidden. This event does not belong to your organization.', 403);
         }
 
+        if ($event->status === Event::STATUS_PUBLISHED) {
+            if ($event->end_date && $event->end_date->lessThan(now())) {
+                return $this->error('This event has already ended and is kept as a record, so it cannot be deleted.', 422);
+            }
+
+            $notified = EventDeletion::delete($event);
+
+            AuditLog::record(
+                type: AuditLog::TYPE_DELETE,
+                action: 'Deleted Event',
+                location: AuditLog::LOCATION_EVENTS,
+                actor: $organization,
+                target: $event,
+                details: 'A published event was deleted by the organization.',
+            );
+
+            return $this->success(['students_notified' => $notified], 'Event deleted. The registered students were notified.');
+        }
+
         if ($event->status !== Event::STATUS_DRAFT) {
-            return $this->error('Only draft events can be deleted.', 422);
+            return $this->error('Only draft or published events can be deleted.', 422);
         }
 
         if ($event->cover_image && Storage::disk('public')->exists($event->cover_image)) {
