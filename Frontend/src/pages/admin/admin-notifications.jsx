@@ -15,9 +15,7 @@ const FILTERS = [
     { key: 'all', en: 'All', ar: 'الكل' },
     { key: 'unread', en: 'Unread', ar: 'غير المقروءة' },
     { key: 'verification', en: 'Verification', ar: 'التحقق' },
-    { key: 'events', en: 'Events', ar: 'الفعاليات' },
-    { key: 'users', en: 'Users', ar: 'المستخدمين' },
-]
+    { key: 'events', en: 'Events', ar: 'الفعاليات' },]
 
 export default function AdminNotifications() {
     const { isRtl: ar } = useLanguage()

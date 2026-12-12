@@ -5,7 +5,6 @@ import { useSyncExternalStore } from 'react'
 // read state is kept in localStorage so both stay in step.
 export const ADMIN_NOTIFICATIONS = [
     { id: 'n1', kind: 'verification', to: '/admin/verify-organizations', icon: 'verified', text: { en: 'DesignHub Amman is awaiting verification', ar: 'DesignHub Amman بانتظار التحقق' }, time: { en: '1 hour ago', ar: 'قبل ساعة' } },
-    { id: 'n4', kind: 'users', to: '/admin/users', icon: 'person_remove', text: { en: 'A student requested to delete their account (deleted after 14 days)', ar: 'طالب طلب حذف حسابه (يُحذف نهائياً بعد 14 يوماً)' }, time: { en: '3 hours ago', ar: 'قبل 3 ساعات' } },
     { id: 'n2', kind: 'security', to: '/admin/audit-log', icon: 'gpp_maybe', text: { en: 'Sensitive operation: account suspended by Sara Al-Khatib', ar: 'عملية حساسة: تم تعليق حساب بواسطة سارة الخطيب' }, time: { en: 'Yesterday', ar: 'أمس' } },
     { id: 'n3', kind: 'events', to: '/admin/events', icon: 'event_available', text: { en: 'A new event was submitted for review', ar: 'تم إرسال فعالية جديدة للمراجعة' }, time: { en: '2 days ago', ar: 'قبل يومين' } },
 ]
