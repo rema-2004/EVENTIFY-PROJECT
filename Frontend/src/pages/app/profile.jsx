@@ -44,16 +44,6 @@ const BG_LIST = [
     { key: 'mint', light: '#86cc7e', dark: '#17502c', ar: 'أخضر', en: 'Green' },
     { key: 'lavender', light: '#bd95ea', dark: '#4a2a8a', ar: 'بنفسجي', en: 'Purple' },
     { key: 'rose', light: '#f4a3bf', dark: '#7a2a55', ar: 'وردي', en: 'Rose' },
-    { key: 'sand', light: '#eccb4a', dark: '#5e4c0a', ar: 'أصفر', en: 'Yellow' },
-    { key: 'red', light: '#ea7467', dark: '#6a1818', ar: 'أحمر', en: 'Red' },
-    { key: 'orange', light: '#ee9a55', dark: '#6a360a', ar: 'برتقالي', en: 'Orange' },
-    { key: 'teal', light: '#5fc2b8', dark: '#0d4f52', ar: 'تركوازي', en: 'Teal' },
-    { key: 'slate', light: '#9aa6b6', dark: '#2d3440', ar: 'رمادي', en: 'Slate' },
-    { key: 'brown', light: '#bf966f', dark: '#4a3224', ar: 'بني', en: 'Brown' },
-    { key: 'maroon', light: '#b04e66', dark: '#3a0c1a', ar: 'عنابي', en: 'Maroon' },
-    { key: 'lime', light: '#c4dc5a', dark: '#445a10', ar: 'ليموني', en: 'Lime' },
-    { key: 'indigo', light: '#6168cc', dark: '#2230a8', ar: 'نيلي', en: 'Indigo' },
-    { key: 'fuchsia', light: '#d878c6', dark: '#6a1c6a', ar: 'فوشيا', en: 'Fuchsia' },
 ]
 
 export default function Profile() {

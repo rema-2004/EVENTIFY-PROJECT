@@ -26,7 +26,7 @@ function applyThemeToDocument(theme) {
 }
 
 // Profile page background preset ('default' keeps the original neutral surfaces).
-export const BACKGROUNDS = ['default', 'sky', 'mint', 'lavender', 'rose', 'sand', 'red', 'orange', 'teal', 'slate', 'brown', 'maroon', 'lime', 'indigo', 'fuchsia']
+export const BACKGROUNDS = ['default', 'sky', 'mint', 'lavender', 'rose']
 const BG_KEY = 'eventify-bg'
 
 function readInitialBg() {
