@@ -15,20 +15,16 @@ const STATUS_TO_TAB = { pending: 'pending', confirmed: 'accepted', rejected: 're
 
 const STATUS_LOOK = {
     pending: {
-        badge: { en: 'Pending Review', ar: 'قيد المراجعة' }, badgeCls: 'bg-tertiary/10 text-tertiary',
-        iconBg: 'bg-primary/10', iconColor: 'text-primary',
+        badge: { en: 'Pending Review', ar: 'قيد المراجعة' }, badgeCls: 'bg-amber-500/10 text-amber-600',
     },
     accepted: {
         badge: { en: 'Accepted', ar: 'مقبول' }, badgeCls: 'bg-success/10 text-success',
-        icon: 'check_circle', iconBg: 'bg-success/10', iconColor: 'text-success', iconFill: true,
     },
     rejected: {
-        badge: { en: 'Not Selected', ar: 'لم يتم الاختيار' }, badgeCls: 'bg-error/10 text-error',
-        icon: 'cancel', iconBg: 'bg-error/10', iconColor: 'text-error', dim: true,
+        badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
     },
     cancelled: {
-        badge: { en: 'Cancelled', ar: 'تم الإلغاء' }, badgeCls: 'bg-outline-variant/30 text-outline',
-        icon: 'event_busy', iconBg: 'bg-outline-variant/20', iconColor: 'text-outline', dim: true,
+        badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
     },
 }
 
@@ -73,34 +69,29 @@ function registrationToApp(reg, teamsById, currentUserId) {
         else if (team.submission_status === 'draft') teamStage = 'forming'
     }
     const stageLook = TEAM_STAGE_LOOK[teamStage]
-    // A cancelled registration on a cancelled EVENT: the organization called it off
-    // (not the student withdrawing), so it gets its own badge and wording.
-    const eventCancelled = status === 'cancelled' && ev.status === 'cancelled'
     return {
         id: reg.id,
         eventId: ev.id,
         slug: ev.slug,
         status,
-        eventCancelled,
         teamStage,
         // DELETE /events/{slug}/register is refused once registration has closed;
         // a finished or cancelled event has no registration window at all.
         registrationClosed: ev.registration_status === 'closed' || ['completed', 'cancelled'].includes(ev.status),
         isCompetition: ev.type === 'competition',
         category: ev.type,
-        icon: look.icon || TYPE_ICONS[ev.type] || 'event',
-        iconBg: look.iconBg,
-        iconColor: look.iconColor,
-        iconFill: look.iconFill,
+        // The icon always shows the opportunity type; the badge shows the status.
+        icon: TYPE_ICONS[ev.type] || 'event',
+        iconBg: look.dim ? 'bg-outline-variant/20' : 'bg-[color:var(--accent)]/10',
+        iconColor: look.dim ? 'text-outline' : 'text-[color:var(--accent)]',
         dim: look.dim,
         title: { en: ev.title || '', ar: ev.title || '' },
+        rejectionReason: reg.status === 'rejected' ? (reg.rejection_reason || '') : '',
         sub: {
             en: `${org} • Applied ${appliedEn}${rejection}`,
             ar: `${org} • تقدّمت في ${appliedAr}${rejection}`,
         },
-        badge: eventCancelled
-            ? { en: 'Event cancelled', ar: 'أُلغيت الفعالية' }
-            : (stageLook?.badge || look.badge),
+        badge: stageLook?.badge || look.badge,
         badgeCls: stageLook?.badgeCls || look.badgeCls,
         competitionDetails: team ? {
             competitionName: { en: ev.title || '', ar: ev.title || '' },
@@ -124,9 +115,13 @@ const TABS = [
     { key: 'all',          labelEn: 'All',           labelAr: 'الكل' },
     { key: 'pending',      labelEn: 'Pending',       labelAr: 'قيد المراجعة' },
     { key: 'accepted',     labelEn: 'Accepted',      labelAr: 'المقبولة' },
-    { key: 'rejected',     labelEn: 'Not Selected',  labelAr: 'غير المختارة' },
-    { key: 'cancelled',    labelEn: 'Cancelled',     labelAr: 'الملغية' },
+    // "Rejected" groups both not-selected and cancelled registrations.
+    { key: 'rejected',     labelEn: 'Rejected',      labelAr: 'المرفوضة' },
 ]
+
+const inTab = (app, tab) => tab === 'all'
+    || app.status === tab
+    || (tab === 'rejected' && app.status === 'cancelled')
 
 export default function MyApplications() {
     const { language } = useLanguage()
@@ -172,15 +167,33 @@ export default function MyApplications() {
     })
     const [detailsModal, setDetailsModal] = useState({ open: false, app: null })
 
+    // While any of this page's modals is open, the page behind it must not
+    // scroll, and Escape closes whichever one is open.
+    useEffect(() => {
+        const anyOpen = detailsModal.open || leaderTransferModal.open || confirmModal.open
+        if (!anyOpen) return undefined
+        document.body.style.overflow = 'hidden'
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return
+            if (confirmModal.open) { if (!confirmModal.loading) setConfirmModal({ open: false, app: null, loading: false }) }
+            else if (leaderTransferModal.open) { if (!leaderTransferModal.loading) setLeaderTransferModal({ open: false, app: null, teamName: '', members: [], selectedLeaderId: null, loading: false }) }
+            else if (detailsModal.open) setDetailsModal({ open: false, app: null })
+        }
+        window.addEventListener('keydown', onKey)
+        return () => {
+            document.body.style.overflow = ''
+            window.removeEventListener('keydown', onKey)
+        }
+    }, [detailsModal.open, leaderTransferModal.open, leaderTransferModal.loading, confirmModal.open, confirmModal.loading])
+
     const counts = {
         all: applications.length,
         pending: applications.filter(a => a.status === 'pending').length,
         accepted: applications.filter(a => a.status === 'accepted').length,
-        rejected: applications.filter(a => a.status === 'rejected').length,
-        cancelled: applications.filter(a => a.status === 'cancelled').length,
+        rejected: applications.filter(a => inTab(a, 'rejected')).length,
     }
 
-    const visible = applications.filter(a => activeFilter === 'all' || a.status === activeFilter)
+    const visible = applications.filter(a => inTab(a, activeFilter))
 
     // Leader Unregister Validation check (Requirement 2 & 3: In-Modal Transfer & Direct Unregister)
     const handleCancelClick = (app) => {
@@ -228,8 +241,8 @@ export default function MyApplications() {
             await eventService.cancelRegistration(app.slug)
             toast(
                 ar
-                    ? `تم نقل قيادة الفريق إلى "${selectedMemberName}" وإلغاء تسجيلك بنجاح.`
-                    : `Leadership transferred to "${selectedMemberName}" and your registration cancelled.`,
+                    ? `تم نقل قيادة الفريق إلى "${selectedMemberName}" وانسحابك بنجاح.`
+                    : `Leadership transferred to "${selectedMemberName}" and you were withdrawn successfully.`,
                 'success'
             )
         } catch (err) {
@@ -258,8 +271,8 @@ export default function MyApplications() {
                 app.teamStage === 'join_request'
                     ? (ar ? 'تم سحب طلب الانضمام.' : 'Your join request was withdrawn.')
                     : ar
-                    ? `تم إلغاء التسجيل في "${app.title.ar}" بنجاح.`
-                    : `Successfully cancelled registration for "${app.title.en}".`,
+                    ? `تم انسحابك من "${app.title.ar}" بنجاح.`
+                    : `Successfully withdrew from "${app.title.en}".`,
                 'success'
             )
         } catch (err) {
@@ -279,25 +292,12 @@ export default function MyApplications() {
                 dir={ar ? 'rtl' : 'ltr'}
             >
                 {/* Page header */}
-                <section className="bg-surface-container-lowest rounded-2xl p-6 md:p-8 premium-shadow border border-outline-variant/50">
-                    <div className="flex items-center gap-2 mb-2">
-                        <span className="material-symbols-outlined text-[color:var(--accent)]">assignment_turned_in</span>
-                        <span className="text-xs font-bold text-[color:var(--accent)] uppercase tracking-wider">
-                            {ar ? 'سجل الطلبات والمشاركات' : 'Applications & Registrations'}
-                        </span>
-                    </div>
-                    <h1 className="font-headline-lg text-headline-lg mb-1">
-                        {ar ? 'طلباتي' : 'My Applications'}
-                    </h1>
-                    <p className="font-body-md text-body-md text-on-surface-variant">
-                        {ar
-                            ? 'كل فرصة ومسابقة وفعالية تقدّمت إليها في مكان واحد — تابع حالة طلبك أو انسحب عند الحاجة.'
-                            : "Every competition, opportunity, and event you've applied to in one place — track status or withdraw when needed."}
-                    </p>
-                </section>
+                <h1 className="font-headline-lg text-headline-lg">
+                    {ar ? 'طلباتي' : 'My Applications'}
+                </h1>
 
                 {/* Filter Tabs */}
-                <div className={`flex gap-stack_gap_md overflow-x-auto no-scrollbar ${ar ? 'flex-row-reverse' : ''}`}>
+                <div className={`flex gap-stack_gap_md overflow-x-auto no-scrollbar`}>
                     {TABS.map(({ key, labelEn, labelAr }) => (
                         <button
                             key={key}
@@ -328,34 +328,28 @@ export default function MyApplications() {
                         return (
                             <div
                                 key={app.id}
-                                className={`bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant/50 flex flex-col sm:flex-row sm:items-center gap-4 row-animated transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${app.dim ? 'opacity-75' : ''} ${ar ? 'sm:flex-row-reverse' : ''}`}
+                                className={`bg-surface-container-lowest p-5 rounded-2xl border border-outline-variant/50 flex flex-col sm:flex-row sm:items-center gap-4 row-animated transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${app.dim ? 'opacity-75' : ''}`}
                                 style={{ '--stagger-idx': idx }}
                             >
                                 <div className={`w-12 h-12 rounded-2xl ${app.iconBg} flex items-center justify-center flex-shrink-0`}>
-                                    <span
-                                        className={`material-symbols-outlined ${app.iconColor}`}
-                                        style={app.iconFill ? { fontVariationSettings: '"FILL" 1' } : undefined}
-                                    >
+                                    <span className={`material-symbols-outlined ${app.iconColor}`}>
                                         {app.icon}
                                     </span>
                                 </div>
 
                                 <div className={`flex-1 min-w-0 ${ar ? 'text-right' : ''}`}>
-                                    <div className={`flex items-center gap-2 flex-wrap mb-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex items-center gap-2 flex-wrap mb-1`}>
                                         <p className="font-title-md text-title-md font-bold truncate">
                                             {ar ? app.title.ar : app.title.en}
                                         </p>
-                                        {app.isCompetition && (
-                                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20">
-                                                <span className="material-symbols-outlined text-[13px]">emoji_events</span>
-                                                <span>{ar ? 'مسابقة' : 'Competition'}</span>
-                                            </span>
-                                        )}
+                                        <span className={`ev-badge whitespace-nowrap ${app.badgeCls}`} style={{ fontSize: 12.5, padding: '4px 12px' }}>
+                                            {ar ? app.badge.ar : app.badge.en}
+                                        </span>
                                     </div>
 
                                     {/* Competition Track & Team Subtitle */}
                                     {app.isCompetition && app.competitionDetails && (
-                                        <div className={`flex items-center gap-2 text-xs text-on-surface-variant font-medium mb-1.5 flex-wrap ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex items-center gap-2 text-xs text-on-surface-variant font-medium mb-1.5 flex-wrap`}>
                                             <span className="text-[color:var(--accent)] font-bold">
                                                 {typeof app.competitionDetails.track === 'object' ? (ar ? app.competitionDetails.track.ar : app.competitionDetails.track.en) : app.competitionDetails.track}
                                             </span>
@@ -368,16 +362,12 @@ export default function MyApplications() {
                                         </div>
                                     )}
 
-                                    <p className="font-label-sm text-label-sm text-outline">
-                                        {ar ? app.sub.ar : app.sub.en}
-                                    </p>
+                                    {app.rejectionReason && (
+                                        <p className="font-label-sm text-label-sm text-outline">{app.rejectionReason}</p>
+                                    )}
                                 </div>
 
-                                <span className={`ev-badge whitespace-nowrap ${app.badgeCls}`}>
-                                    {ar ? app.badge.ar : app.badge.en}
-                                </span>
-
-                                <div className={`flex items-center gap-2 flex-wrap sm:flex-nowrap ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex items-center gap-2 flex-wrap sm:flex-nowrap`}>
                                     <button
                                         type="button"
                                         onClick={() => setDetailsModal({ open: true, app })}
@@ -390,13 +380,15 @@ export default function MyApplications() {
                                         <button
                                             type="button"
                                             onClick={() => handleCancelClick(app)}
-                                            className="px-3.5 py-2 rounded-full border border-error/30 text-error hover:bg-error hover:text-white font-label-sm text-label-sm transition-all whitespace-nowrap flex items-center gap-1.5 shadow-sm active:scale-95"
+                                            className="h-9 w-9 shrink-0 flex items-center justify-center rounded-full border border-error/30 bg-error/10 text-error hover:bg-error/20 hover:border-error/50 transition-colors active:scale-95"
+                                            aria-label={isJoinRequest
+                                                ? (ar ? 'سحب طلب الانضمام' : 'Withdraw request')
+                                                : (ar ? 'انسحاب' : 'Withdraw')}
                                             title={isJoinRequest
                                                 ? (ar ? 'سحب طلب الانضمام إلى هذا الفريق' : 'Withdraw your request to join this team')
-                                                : (ar ? 'إلغاء التسجيل في هذه الفعالية أو المسابقة' : 'Unregister / Withdraw')}
+                                                : (ar ? 'الانسحاب من هذه الفعالية أو المسابقة' : 'Withdraw from this event or competition')}
                                         >
-                                            <span className="material-symbols-outlined text-[16px]">cancel</span>
-                                            <span>{isJoinRequest ? (ar ? 'سحب طلب الانضمام' : 'Withdraw request') : (ar ? 'إلغاء التسجيل' : 'Unregister')}</span>
+                                            <span className="material-symbols-outlined text-[20px]">close</span>
                                         </button>
                                     )}
                                     {frozen && !app.registrationClosed && (
@@ -437,6 +429,8 @@ export default function MyApplications() {
             {detailsModal.open && detailsModal.app && (
                 <div
                     className="fixed inset-0 z-[99999] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto animate-fade-in"
+                    role="dialog"
+                    aria-modal="true"
                     onClick={() => setDetailsModal({ open: false, app: null })}
                 >
                     <div
@@ -496,9 +490,11 @@ export default function MyApplications() {
                                     <p className="font-bold text-on-surface">{ar ? 'حالة الطلب:' : 'Application Status:'}</p>
                                     <p className="text-xs">{ar ? detailsModal.app.sub.ar : detailsModal.app.sub.en}</p>
                                 </div>
-                                <span className={`ev-badge ${detailsModal.app.badgeCls}`}>
-                                    {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
-                                </span>
+                                {detailsModal.app.status !== 'cancelled' && (
+                                    <span className={`ev-badge ${detailsModal.app.badgeCls}`}>
+                                        {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
+                                    </span>
+                                )}
                             </div>
                         </div>
 
@@ -515,15 +511,6 @@ export default function MyApplications() {
                                     <span className="material-symbols-outlined text-sm">dashboard</span>
                                     <span>{ar ? 'الانتقال للوحة تحكم الفريق' : 'Go to Team Dashboard'}</span>
                                 </button>
-                            ) : detailsModal.app.status === 'cancelled' ? (
-                                <div className="flex-1 p-2.5 rounded-xl bg-error/10 border border-error/20 text-error text-xs flex items-center gap-2">
-                                    <span className="material-symbols-outlined text-base shrink-0">block</span>
-                                    <span className="leading-tight">
-                                        {detailsModal.app.eventCancelled
-                                            ? (ar ? 'ألغت الجهة المنظمة هذه الفعالية، فتم إلغاء تسجيلك تلقائياً.' : 'The organizer cancelled this event, so your registration was cancelled automatically.')
-                                            : (ar ? 'تم إلغاء التسجيل والانسحاب (غير مصرح بالدخول للوحة التحكم)' : 'Registration cancelled. Dashboard access is forbidden.')}
-                                    </span>
-                                </div>
                             ) : null}
                             <button
                                 onClick={() => setDetailsModal({ open: false, app: null })}
@@ -553,20 +540,20 @@ export default function MyApplications() {
                             <span className="material-symbols-outlined text-3xl">how_to_reg</span>
                         </div>
                         <h3 className="font-headline-sm text-headline-sm text-center font-black text-on-surface mb-2">
-                            {ar ? 'تعيين قائد جديد وإلغاء التسجيل' : 'Transfer Leadership & Unregister'}
+                            {ar ? 'تعيين قائد جديد والانسحاب' : 'Transfer Leadership & Withdraw'}
                         </h3>
                         <p className="font-body-sm text-body-sm text-center text-on-surface-variant mb-3 leading-relaxed">
                             {ar
-                                ? `بصفتك قائداً لفريق (${leaderTransferModal.teamName})، يرجى اختيار عضو ليتولى قيادة الفريق قبل إتمام إلغاء تسجيلك.`
-                                : `As leader of (${leaderTransferModal.teamName}), please select a member to take over leadership before unregistering.`}
+                                ? `بصفتك قائداً لفريق (${leaderTransferModal.teamName})، يرجى اختيار عضو ليتولى قيادة الفريق قبل إتمام انسحابك.`
+                                : `As leader of (${leaderTransferModal.teamName}), please select a member to take over leadership before withdrawing.`}
                         </p>
 
                         <div className="p-3 bg-amber-500/10 rounded-2xl border border-amber-500/20 text-xs text-amber-600 dark:text-amber-400 mb-4 leading-relaxed flex items-center gap-2">
                             <span className="material-symbols-outlined text-base shrink-0">info</span>
                             <span>
                                 {ar
-                                    ? 'ستتم عملية نقل القيادة وإلغاء تسجيلك فوراً وبشكل متزامن وستبقى في هذه الصفحة.'
-                                    : 'Leadership transfer and unregister will execute simultaneously without leaving this page.'}
+                                    ? 'ستتم عملية نقل القيادة وانسحابك فوراً وبشكل متزامن وستبقى في هذه الصفحة.'
+                                    : 'Leadership transfer and withdrawal will execute simultaneously without leaving this page.'}
                             </span>
                         </div>
 
@@ -575,7 +562,7 @@ export default function MyApplications() {
                             <label className="block text-xs font-bold text-on-surface mb-2">
                                 {ar ? 'اختر القائد الجديد للفريق:' : 'Select the new team leader:'}
                             </label>
-                            <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                            <div className="space-y-2 max-h-56 overflow-y-auto pe-1">
                                 {leaderTransferModal.members && leaderTransferModal.members.length > 0 ? (
                                     leaderTransferModal.members.map((member) => {
                                         const isSelected = String(leaderTransferModal.selectedLeaderId) === String(member.id)
@@ -598,7 +585,7 @@ export default function MyApplications() {
                                                         className="w-10 h-10 rounded-full object-cover border border-outline-variant/30"
                                                     />
                                                     {isSelected && (
-                                                        <span className="absolute -bottom-1 -right-1 w-4 h-4 bg-primary text-on-primary rounded-full flex items-center justify-center text-[10px]">
+                                                        <span className="absolute -bottom-1 -end-1 w-4 h-4 bg-primary text-on-primary rounded-full flex items-center justify-center text-[10px]">
                                                             ✓
                                                         </span>
                                                     )}
@@ -635,12 +622,12 @@ export default function MyApplications() {
                                 {leaderTransferModal.loading ? (
                                     <>
                                         <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                                        <span>{ar ? 'جارٍ نقل القيادة وإلغاء التسجيل...' : 'Transferring & Unregistering...'}</span>
+                                        <span>{ar ? 'جارٍ نقل القيادة والانسحاب...' : 'Transferring & Withdrawing...'}</span>
                                     </>
                                 ) : (
                                     <>
                                         <span className="material-symbols-outlined text-base">how_to_reg</span>
-                                        <span>{ar ? 'تأكيد نقل القيادة وإلغاء التسجيل' : 'Confirm Transfer & Unregister'}</span>
+                                        <span>{ar ? 'تأكيد نقل القيادة والانسحاب' : 'Confirm Transfer & Withdrawal'}</span>
                                     </>
                                 )}
                             </button>
@@ -676,7 +663,7 @@ export default function MyApplications() {
                         <h3 className="font-headline-sm text-headline-sm text-center font-bold text-on-surface mb-2">
                             {confirmModal.app?.teamStage === 'join_request'
                                 ? (ar ? 'سحب طلب الانضمام' : 'Withdraw Join Request')
-                                : (ar ? 'تأكيد إلغاء التسجيل' : 'Confirm Registration Cancellation')}
+                                : (ar ? 'تأكيد الانسحاب' : 'Confirm Withdrawal')}
                         </h3>
                         <p className="font-body-md text-body-md text-center text-on-surface-variant mb-4">
                             {confirmModal.app?.teamStage === 'join_request'
@@ -684,8 +671,8 @@ export default function MyApplications() {
                                     ? `هل تريد سحب طلب انضمامك إلى فريق "${confirmModal.app.competitionDetails.team.name.ar}"؟`
                                     : `Withdraw your request to join "${confirmModal.app.competitionDetails.team.name.en}"?`)
                                 : (ar
-                                    ? 'هل أنت متأكد من رغبتك في إلغاء تسجيلك والانسحاب من هذه الفعالية؟'
-                                    : 'Are you sure you want to cancel your registration for this event?')}
+                                    ? 'هل أنت متأكد من رغبتك في الانسحاب من هذه الفعالية؟'
+                                    : 'Are you sure you want to withdraw from this event?')}
                         </p>
 
                         {confirmModal.app && (
@@ -707,7 +694,7 @@ export default function MyApplications() {
                                 : '💡 Note: Your seat will be vacated. You can register again later as long as seats remain available.'}
                         </p>
 
-                        <div className={`flex gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex gap-3`}>
                             <button
                                 type="button"
                                 disabled={confirmModal.loading}
@@ -729,10 +716,10 @@ export default function MyApplications() {
                                 )}
                                 <span>
                                     {confirmModal.loading
-                                        ? (ar ? 'جاري الإلغاء...' : 'Cancelling...')
+                                        ? (ar ? 'جارٍ الانسحاب...' : 'Withdrawing...')
                                         : confirmModal.app?.teamStage === 'join_request'
                                             ? (ar ? 'نعم، اسحب الطلب' : 'Yes, withdraw')
-                                            : (ar ? 'نعم، إلغاء التسجيل' : 'Yes, Cancel')}
+                                            : (ar ? 'نعم، انسحب' : 'Yes, withdraw')}
                                 </span>
                             </button>
                         </div>

@@ -7,19 +7,19 @@ import { useOnboarding } from '../../context/OnboardingContext'
 import WelcomeOnboarding from '../../components/app/onboarding/WelcomeOnboarding'
 import { useSavedSlugs } from './savedItems'
 import { eventService } from '../../services/user/eventService.js'
-import { eventToCard, fetchAllPages, rememberSelected, opportunityUrl, formatDate, apiErrorMessage } from './studentApi.js'
+import { eventToCard, fetchAllPages, rememberSelected, opportunityUrl, organizationUrl, formatDate, apiErrorMessage } from './studentApi.js'
 
 const PARTICIPATION_BADGES = {
     solo: { icon: 'person', cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30', label: { en: 'Solo Only', ar: 'فردي فقط' } },
     team: { icon: 'groups', cls: 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/30', label: { en: 'Team Only', ar: 'جماعي فقط' } },
     both: { icon: 'join_inner', cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30', label: { en: 'Solo & Team', ar: 'متاح للإثنين' } },
 }
-const BORDER_ACCENTS = ['border-l-secondary', 'border-l-primary', 'border-l-secondary']
 
 // Card media: the uploaded cover, or the type's icon on a gradient (no cover uploaded).
 function CardMedia({ card, className = 'ev-card-img w-full h-full object-cover' }) {
-    return card.img
-        ? <img className={className} alt={card.title} src={card.img} />
+    const [broken, setBroken] = useState(false)
+    return card.img && !broken
+        ? <img className={className} alt={card.title} src={card.img} onError={() => setBroken(true)} />
         : (
             <div className={`w-full h-full ${card.bgClass} flex items-center justify-center`}>
                 <span className={`material-symbols-outlined ${card.iconColor} text-6xl`}>{card.icon}</span>
@@ -110,6 +110,8 @@ export default function AppHome() {
             ? 'text-primary border-b-2 border-primary'
             : 'text-on-surface-variant dark:text-[#c3c6d7] hover:text-primary'}`
     useEffect(() => {
+        // On phones the popup would cover the hero, so it only opens by itself on wider screens.
+        if (window.innerWidth < 768) return undefined
         const timer = setTimeout(() => setIsRafeeqOpen(true), 3000)
         return () => clearTimeout(timer)
     }, [])
@@ -118,7 +120,7 @@ export default function AppHome() {
     if (!isProfileComplete) {
         return (
             <>
-                <AppPageHead title="EVENTIFY | Welcome & Profile Setup" />
+                <AppPageHead title={ar ? 'مرحباً وإعداد الملف | EVENTIFY' : 'Welcome & Profile Setup | EVENTIFY'} />
                 <main className="pt-20 pb-16 px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto">
                     <WelcomeOnboarding />
                 </main>
@@ -129,7 +131,7 @@ export default function AppHome() {
 
     return (
         <>
-            <AppPageHead title="EVENTIFY | AI-Powered Opportunity Hub" />
+            <AppPageHead title={ar ? 'الرئيسية | EVENTIFY' : 'Home | EVENTIFY'} />
             {/* Toast notification — bottom of screen */}
             {toast && (
                 <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[9999] flex items-center gap-2 px-5 py-3 rounded-full shadow-xl font-label-md text-white transition-all animate-bounce ${toast.tone === 'success' ? 'bg-[#1e7a4f]' : 'bg-red-600'}`}>
@@ -148,9 +150,9 @@ export default function AppHome() {
                             <span className="material-symbols-outlined text-[22px]">verified</span>
                         </div>
                         <div>
-                            <div className="font-bold text-white text-sm flex items-center gap-2">
+                            <div className="font-bold text-white text-sm flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span>{ar ? 'تم اكتمال الملف الشخصي بنجاح' : 'Profile Complete'}</span>
-                                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">
+                                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 whitespace-nowrap">
                                     {userProfile.fullName}
                                 </span>
                             </div>
@@ -244,7 +246,7 @@ export default function AppHome() {
             {ar ? 'بحث' : 'SEARCH'}
         </button>
     </div>
-    <div className={`flex items-center gap-2 mt-3 flex-wrap ${ar ? 'flex-row-reverse' : ''}`}>
+    <div className={`flex items-center gap-2 mt-3 flex-wrap`}>
         <span className="font-label-sm text-label-sm text-white/50">
             {ar ? 'عمليات البحث الشائعة:' : 'Trending Searches'}
         </span>
@@ -298,12 +300,9 @@ export default function AppHome() {
     const badge = PARTICIPATION_BADGES[card.participationType] || PARTICIPATION_BADGES.both
     const skill = [skill1, skill2, skill3][i] || skill1
     return (
-<div key={card.slug} className={`ev-fade-up ev-stagger-2 ev-card spotlight bg-surface-container-lowest dark:bg-slate-900/80 border border-outline-variant/30 dark:border-white/10 rounded-xl overflow-hidden shadow-sm group border-l-4 ${BORDER_ACCENTS[i % BORDER_ACCENTS.length]} cursor-pointer`} onClick={() => openOpportunity(card)}>
+<div key={card.slug} className={`ev-fade-up ev-stagger-2 ev-card spotlight bg-surface-container-lowest dark:bg-slate-900/80 border border-outline-variant/30 dark:border-white/10 rounded-xl overflow-hidden shadow-sm group home-card cursor-pointer`} role="button" tabIndex={0} onClick={() => openOpportunity(card)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOpportunity(card) } }}>
     <div className="h-48 home-card-media relative overflow-hidden">
         <CardMedia card={card} />
-        <div className="absolute top-3 right-3 px-3 py-1 bg-secondary text-white rounded-lg font-label-sm flex items-center gap-1 shadow-lg" data-count>
-            <span className="material-symbols-outlined text-[14px]">bolt</span> {card.match}% Match
-        </div>
     </div>
     <div className="p-6 space-y-4 home-card-body">
         <div>
@@ -319,7 +318,14 @@ export default function AppHome() {
             <h3 className="font-title-md text-title-md text-on-background dark:text-white line-clamp-1 mt-1 hover:text-primary transition-colors">
                 {card.title}
             </h3>
-            <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-gray-300">{card.org ? (ar ? `بواسطة ${card.org}` : `By ${card.org}`) : ''}</p>
+            <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-gray-300">{card.org ? (
+                <>
+                    {ar ? 'بواسطة ' : 'By '}
+                    {card.orgSlug ? (
+                        <Link className="font-semibold hover:text-primary hover:underline" to={organizationUrl(card.orgSlug)} onClick={(e) => e.stopPropagation()}>{card.org}</Link>
+                    ) : card.org}
+                </>
+            ) : ''}</p>
             <div className="flex flex-wrap gap-1.5 pt-2">
                 <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{ar ? `من مهاراتك: ${skill}` : `From your skills: ${skill}`}</span>
                 {card.prize && (
@@ -391,7 +397,7 @@ export default function AppHome() {
             <span className="max-w-full px-3 py-1 bg-primary/5 text-primary font-label-sm text-label-sm rounded">
                 {card.location || (ar ? 'عن بُعد' : 'Remote')}
             </span>
-            <span className="min-w-0 text-right text-tertiary font-bold break-words">{card.prize}</span>
+            <span className={`min-w-0 text-tertiary font-bold break-words ${ar ? 'text-left' : 'text-right'}`}>{card.prize}</span>
         </div>
     </div>
     )
@@ -421,7 +427,7 @@ export default function AppHome() {
 </div>
 <div key={eventFilter} className="grid grid-cols-1 md:grid-cols-12 gap-gutter fade-in">
 {(eventFilter === 'all' || eventFilter === 'event') && featuredEvent && (
-    <div className="md:col-span-8 bg-surface-container-lowest dark:bg-slate-900/60 border border-outline-variant/30 dark:border-white/10 rounded-xl overflow-hidden shadow-sm flex flex-col md:flex-row md:min-h-[22rem] ev-card spotlight cursor-pointer row-animated transition-all duration-300 hover:-translate-y-1 hover:shadow-lg" style={{ '--stagger-idx': 0 }} onClick={() => openOpportunity(featuredEvent)}>
+    <div className="md:col-span-8 bg-surface-container-lowest dark:bg-slate-900/60 border border-outline-variant/30 dark:border-white/10 rounded-xl overflow-hidden shadow-sm flex flex-col md:flex-row md:min-h-[22rem] ev-card spotlight cursor-pointer row-animated transition-all duration-300 hover:-translate-y-1 hover:shadow-lg" style={{ '--stagger-idx': 0 }} role="button" tabIndex={0} onClick={() => openOpportunity(featuredEvent)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOpportunity(featuredEvent) } }}>
         <div className="md:w-1/2 overflow-hidden">
             <CardMedia card={featuredEvent} className="w-full h-full object-cover" />
         </div>
@@ -455,7 +461,7 @@ export default function AppHome() {
 )}
 <div className={`space-y-gutter ${(eventFilter === 'all' || eventFilter === 'event') && featuredEvent ? 'md:col-span-4' : 'md:col-span-12'}`}>
     {sideItems.map((card, i) => (
-        <div key={card.slug} className="bg-surface-container-lowest dark:bg-slate-900/60 border border-outline-variant/30 dark:border-white/10 rounded-xl p-6 flex gap-4 items-center cursor-pointer hover:border-primary/50 transition-colors" onClick={() => openOpportunity(card)}>
+        <div key={card.slug} className="bg-surface-container-lowest dark:bg-slate-900/60 border border-outline-variant/30 dark:border-white/10 rounded-xl p-6 flex gap-4 items-center cursor-pointer hover:border-primary/50 transition-colors" role="button" tabIndex={0} onClick={() => openOpportunity(card)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOpportunity(card) } }}>
             <div className={`w-16 h-16 rounded-xl ${['bg-primary-container/20 text-primary', 'bg-secondary-container/20 dark:bg-white/10 text-secondary dark:text-white', 'bg-tertiary-container/20 dark:bg-white/10 text-tertiary dark:text-gray-200'][i % 3]} flex flex-col items-center justify-center flex-shrink-0`}>
                 <span className="font-bold text-headline-lg-mobile">{formatDate(card.startIso, false, { day: '2-digit' })}</span>
                 <span className="font-label-sm text-label-sm uppercase">{formatDate(card.startIso, false, { month: 'short' })}</span>
@@ -478,7 +484,8 @@ export default function AppHome() {
             <AppFooter />
 
 {/* ── Rafeeq AI Assistant ───────────────────────────────────── */}
-<div className="fixed bottom-8 right-8 z-[60] flex flex-col items-end pointer-events-none">
+{/* dir="ltr" keeps the button in its corner in Arabic too; the panel sets its own direction. */}
+<div dir="ltr" className="fixed bottom-24 right-4 md:bottom-8 md:right-8 z-[60] flex flex-col items-end pointer-events-none">
     <div
         className={`mb-4 w-72 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-xl shadow-2xl border border-outline-variant/50 dark:border-white/15 overflow-hidden pointer-events-auto transition-all duration-500 ${isRafeeqOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}
         dir={ar ? 'rtl' : 'ltr'}
@@ -486,9 +493,9 @@ export default function AppHome() {
         <div className="p-4 flex items-center justify-between" style={{ background: 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)' }}>
             <div className="flex items-center gap-2">
                 <span className="material-symbols-outlined text-white">smart_toy</span>
-                <span className="text-white font-bold font-label-md">{ar ? 'رفيق AI' : 'My News AI'}</span>
+                <span className="text-white font-bold font-label-md">{ar ? 'رفيق AI' : 'Rafeeq AI'}</span>
             </div>
-            <button className="text-white/80 hover:text-white" onClick={toggleRafeeq} aria-label="Close">
+            <button className="text-white/80 hover:text-white" onClick={toggleRafeeq} aria-label={ar ? 'إغلاق' : 'Close'}>
                 <span className="material-symbols-outlined">close</span>
             </button>
         </div>
@@ -499,7 +506,7 @@ export default function AppHome() {
                         ? 'ما هي أحدث توصيات الذكاء الاصطناعي والفرص المنشورة مؤخراً لك؟'
                         : 'What are the latest AI recommendations & recently posted opportunities for you?'}
                 </p>
-                <div className="voice-wave-container ml-2 flex-shrink-0">
+                <div className="voice-wave-container ms-2 flex-shrink-0">
                     <span className="voice-bar"></span>
                     <span className="voice-bar"></span>
                     <span className="voice-bar"></span>
@@ -514,7 +521,7 @@ export default function AppHome() {
                     { icon: 'update',            color: 'text-tertiary',  label: ar ? 'تحديث'          : 'Update' },
                     { icon: 'description',       color: 'text-primary',   label: ar ? 'السيرة الذاتية' : 'Resume' },
                 ].map(({ icon, color, label }) => (
-                    <button key={label} className="p-2.5 text-left bg-surface dark:bg-slate-800 hover:bg-surface-container dark:hover:bg-slate-700/80 rounded-lg border border-outline-variant/30 dark:border-white/10 transition-colors">
+                    <button key={label} className={`p-2.5 bg-surface dark:bg-slate-800 hover:bg-surface-container dark:hover:bg-slate-700/80 rounded-lg border border-outline-variant/30 dark:border-white/10 transition-colors ${ar ? 'text-right' : 'text-left'}`}>
                         <span className={`material-symbols-outlined ${color} text-[18px] block mb-1`}>{icon}</span>
                         <span className="font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{label}</span>
                     </button>
@@ -540,29 +547,6 @@ export default function AppHome() {
     </button>
 </div>
 
-{/* ── Mobile Bottom Nav ─────────────────────────────────────── */}
-<nav className="fixed bottom-0 w-full rounded-t-xl z-50 md:hidden flex justify-around items-center px-4 py-2 pb-safe bg-surface dark:bg-slate-900 border-t border-outline-variant/30 dark:border-white/10 shadow-[0_-4px_12px_rgba(59,130,246,0.08)]">
-    <Link className="flex flex-col items-center justify-center text-secondary bg-secondary-container/20 rounded-xl px-3 py-1 transition-transform active:scale-90" to="/app">
-        <span className="material-symbols-outlined">home</span>
-        <span className="font-label-sm text-label-sm">{ar ? 'الرئيسية' : 'Home'}</span>
-    </Link>
-    <Link className="flex flex-col items-center justify-center text-on-surface-variant dark:text-gray-400 transition-transform active:scale-90" to="/app/explore">
-        <span className="material-symbols-outlined">emoji_events</span>
-        <span className="font-label-sm text-label-sm">{ar ? 'استكشف' : 'Explore'}</span>
-    </Link>
-    <Link className="flex flex-col items-center justify-center text-on-surface-variant dark:text-gray-400 transition-transform active:scale-90" to="/app/posts">
-        <span className="material-symbols-outlined">campaign</span>
-        <span className="font-label-sm text-label-sm">{ar ? 'المنشورات' : 'Posts'}</span>
-    </Link>
-    <Link className="flex flex-col items-center justify-center text-on-surface-variant dark:text-gray-400 transition-transform active:scale-90" to="/app/rafeeq">
-        <span className="material-symbols-outlined">smart_toy</span>
-        <span className="font-label-sm text-label-sm">{ar ? 'رفيق' : 'Rafeeq'}</span>
-    </Link>
-    <Link className="flex flex-col items-center justify-center text-on-surface-variant dark:text-gray-400 transition-transform active:scale-90" to="/app/profile">
-        <span className="material-symbols-outlined">person</span>
-        <span className="font-label-sm text-label-sm">{ar ? 'الملف' : 'Profile'}</span>
-    </Link>
-</nav>
         </>
     )
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
@@ -38,7 +38,7 @@ export default function OrgNotifications() {
     const setFilter = feed.setActive
     const visible = feed.items
     const unread = feed.unreadCount
-    const state = { loading: feed.loading, error: feed.error ? (feed.error.message || 'Could not load notifications.') : null }
+    const state = { loading: feed.loading, error: feed.error ? (feed.error.message || (ar ? 'تعذّر تحميل الإشعارات.' : 'Could not load notifications.')) : null }
 
     const open = (n) => {
         feed.markRead(n).catch(() => {})
@@ -74,19 +74,6 @@ export default function OrgNotifications() {
                             </button>
                             <OrgProfileMenu />
                         </div>
-                    </div>
-
-                    <div className="org-page-header">
-                        <div className="flex items-center gap-2 text-sm mb-2">
-                            <Link className="text-on-surface-variant hover:text-primary transition-colors" to="/org/dashboard">{ar ? 'لوحة التحكم' : 'Dashboard'}</Link>
-                            <span className="text-outline">/</span>
-                            <span className="font-semibold text-on-surface">{ar ? 'الإشعارات' : 'Notifications'}</span>
-                        </div>
-                        <p className="text-on-surface-variant text-sm">
-                            {ar
-                                ? 'تحديثات الفرق والتسجيلات في فعالياتك. اضغط على أي إشعار لفتح متقدمي الفعالية.'
-                                : 'Updates about the teams and registrations of your events. Open a notification to see that event’s applicants.'}
-                        </p>
                     </div>
 
                     <div className="max-w-3xl">

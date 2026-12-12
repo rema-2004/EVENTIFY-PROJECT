@@ -79,7 +79,7 @@ export default function AdminCategories() {
 
     return (
         <>
-            <AppPageHead title="Categories Management | EVENTIFY" />
+            <AppPageHead title={ar ? 'إدارة الفئات | EVENTIFY' : 'Categories Management | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />

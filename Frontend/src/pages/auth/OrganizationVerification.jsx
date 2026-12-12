@@ -9,7 +9,8 @@ import '../../styles/auth/auth.css'
 import { errorText } from '../../utils/errorText'
 
 export default function OrganizationVerification() {
-    const { t } = useTranslation()
+    const { t, i18n } = useTranslation()
+    const isAr = Boolean(i18n.language?.startsWith('ar'))
     const navigate = useNavigate()
     useMotion([])
 
@@ -180,17 +181,17 @@ export default function OrganizationVerification() {
                                 </div>
                                 <div>
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.website')}</label>
-                                    <input type="url" placeholder="https://organization.com" {...optionalProps('website')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="url" placeholder="https://organization.com" maxLength={255} {...optionalProps('website')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('website')}
                                 </div>
                                 <div>
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.country')}</label>
-                                    <input type="text" placeholder="Jordan" {...optionalProps('country')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="text" placeholder={isAr ? 'الأردن' : 'Jordan'} maxLength={100} {...optionalProps('country')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('country')}
                                 </div>
                                 <div>
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.city')}</label>
-                                    <input type="text" placeholder="Amman" {...optionalProps('city')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="text" placeholder={isAr ? 'عمّان' : 'Amman'} maxLength={100} {...optionalProps('city')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('city')}
                                 </div>
                             </div>
@@ -199,17 +200,17 @@ export default function OrganizationVerification() {
                             <div className="grid md:grid-cols-2 gap-6">
                                 <div>
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.repName')} *</label>
-                                    <input type="text" placeholder="John Smith" {...fieldProps('repName')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="text" placeholder={isAr ? 'محمد أحمد' : 'John Smith'} maxLength={150} {...fieldProps('repName')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('repName')}
                                 </div>
                                 <div>
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.jobTitle')}</label>
-                                    <input type="text" placeholder="CEO" {...optionalProps('jobTitle')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="text" placeholder={isAr ? 'المدير التنفيذي' : 'CEO'} maxLength={150} {...optionalProps('jobTitle')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('jobTitle')}
                                 </div>
                                 <div className="md:col-span-2">
                                     <label className="font-label-md text-label-md text-on-surface block mb-2">{t('auth.orgVerification.phone')} *</label>
-                                    <input type="tel" placeholder="+962 7XXXXXXXX" {...fieldProps('phone')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
+                                    <input type="tel" placeholder="+962 7XXXXXXXX" maxLength={30} {...fieldProps('phone')} className="ev-input w-full h-12 px-4 bg-surface-container-lowest border border-outline-variant rounded-md transition-all text-on-surface" />
                                     {fieldError('phone')}
                                 </div>
                             </div>

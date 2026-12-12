@@ -82,7 +82,7 @@
 /* ===== Stat Grid ===== */
 .opp-stat-grid {
     display: grid;
-    grid-template-columns: repeat(8, minmax(0, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 24px;
 }
@@ -121,9 +121,10 @@
 }
 
 .stat-card:hover {
-    transform: translateY(-2px);
+    transform: translateY(-2px) scale(1.04);
     box-shadow: var(--shadow-card-hover);
     border-color: var(--border-strong);
+    z-index: 1;
 }
 
 .stat-card[aria-pressed="true"] {
@@ -345,6 +346,7 @@ html.dark .opp-filter-btn .filter-count {
     background: var(--surface-2);
     border-bottom: 1px solid var(--border-strong);
     white-space: nowrap;
+    text-align: start;
 }
 
 .opp-table td {
@@ -367,7 +369,8 @@ html.dark .opp-filter-btn .filter-count {
 }
 
 .opp-table .mono {
-    font-family: var(--font-mono);
+    /* Dates and counts sit in prose cells: body font, aligned digits */
+    font-family: var(--font-body);
     font-variant-numeric: tabular-nums;
     font-size: 13px;
     color: var(--text);
@@ -540,18 +543,22 @@ html.dark .opp-empty__icon {
 .mobile-nav-drawer {
     position: fixed;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 100;
     width: min(300px, 85vw);
     height: 100dvh;
     background: var(--surface);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     padding: 24px 20px;
     display: flex;
     flex-direction: column;
     transform: translateX(-100%);
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: var(--shadow-elevated);
+}
+
+[dir="rtl"] .mobile-nav-drawer {
+    transform: translateX(100%);
 }
 
 .mobile-nav-drawer.open {
@@ -561,7 +568,7 @@ html.dark .opp-empty__icon {
 .mobile-nav-close {
     position: absolute;
     top: 18px;
-    right: 18px;
+    inset-inline-end: 18px;
     display: grid;
     place-items: center;
     width: 36px;

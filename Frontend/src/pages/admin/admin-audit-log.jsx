@@ -4,79 +4,23 @@ import './admin-audit-log-data.js'
 import { initAdminAuditLog } from './admin-audit-log.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
+import { useLanguage } from '../../hooks/useLanguage'
 import '../../styles/admin/admin.css'
 import '../../styles/admin/admin-audit-log.css'
 
 export default function AdminAuditLog() {
+    const { language } = useLanguage()
+    const ar = language === 'ar'
     useEffect(() => initAdminAuditLog(), [])
 
     return (
         <>
-            <AppPageHead title="Audit Log | EVENTIFY" />
+            <AppPageHead title={ar ? 'سجل العمليات | EVENTIFY' : 'Audit Log | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
                 <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-10 lg:pb-8">
-                    <AdminTopbar title="Audit Log" />
-                    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end relative z-50">
-                        <div>
-                            <p className="mt-1 text-on-surface-variant">
-                                Monitor and audit every important activity and operation happening
-                                on the platform.
-                            </p>
-                        </div>
-                        <div className="flex gap-3">
-                            <button type="button" id="btn-refresh" className="btn-secondary">
-                                <span
-                                    className="material-symbols-outlined"
-                                    style={{ fontSize: 18 }}
-                                >
-                                    refresh
-                                </span>{" "}
-                                Refresh
-                            </button>
-                            <div className="row-menu">
-                                <button type="button" id="btn-export" className="btn-primary">
-                                    <span
-                                        className="material-symbols-outlined"
-                                        style={{ fontSize: 18 }}
-                                    >
-                                        download
-                                    </span>{" "}
-                                    Export Log
-                                </button>
-                                <div className="row-menu__panel" id="export-menu" hidden={true}>
-                                    <button type="button" data-format="csv">
-                                        <span
-                                            className="material-symbols-outlined"
-                                            style={{ fontSize: 16 }}
-                                        >
-                                            description
-                                        </span>{" "}
-                                        CSV
-                                    </button>
-                                    <button type="button" data-format="excel">
-                                        <span
-                                            className="material-symbols-outlined"
-                                            style={{ fontSize: 16 }}
-                                        >
-                                            grid_on
-                                        </span>{" "}
-                                        Excel
-                                    </button>
-                                    <button type="button" data-format="pdf">
-                                        <span
-                                            className="material-symbols-outlined"
-                                            style={{ fontSize: 16 }}
-                                        >
-                                            picture_as_pdf
-                                        </span>{" "}
-                                        PDF
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                    <AdminTopbar title={{ en: 'Audit Log', ar: 'سجل التدقيق' }} />
                     <div className="stat-grid mb-8">
                         <div className="stat-card">
                             <div className="stat-card__top">
@@ -87,7 +31,7 @@ export default function AdminAuditLog() {
                             <p className="stat-card__value" id="audit-stat-total">
                                 0
                             </p>
-                            <p className="stat-card__label">Total Activities</p>
+                            <p className="stat-card__label">{ar ? 'إجمالي النشاطات' : 'Total Activities'}</p>
                         </div>
                         <div className="stat-card">
                             <div className="stat-card__top">
@@ -98,7 +42,7 @@ export default function AdminAuditLog() {
                             <p className="stat-card__value" id="audit-stat-today">
                                 0
                             </p>
-                            <p className="stat-card__label">Today's Activities</p>
+                            <p className="stat-card__label">{ar ? 'نشاطات اليوم' : "Today's Activities"}</p>
                         </div>
                         <div className="stat-card">
                             <div className="stat-card__top">
@@ -109,7 +53,7 @@ export default function AdminAuditLog() {
                             <p className="stat-card__value" id="audit-stat-sensitive">
                                 0
                             </p>
-                            <p className="stat-card__label">Sensitive Operations</p>
+                            <p className="stat-card__label">{ar ? 'العمليات الحساسة' : 'Sensitive Operations'}</p>
                         </div>
                         <div className="stat-card">
                             <div className="stat-card__top">
@@ -120,7 +64,7 @@ export default function AdminAuditLog() {
                             <p className="stat-card__value" id="audit-stat-failed">
                                 0
                             </p>
-                            <p className="stat-card__label">Failed Activities</p>
+                            <p className="stat-card__label">{ar ? 'النشاطات الفاشلة' : 'Failed Activities'}</p>
                         </div>
                     </div>
                     <section className="mb-8" data-no-reveal="">
@@ -130,35 +74,35 @@ export default function AdminAuditLog() {
                                     type="text"
                                     id="audit-search"
                                     className="input-primary"
-                                    placeholder="Search the audit log..."
+                                    placeholder={ar ? 'ابحث في سجل التدقيق...' : 'Search the audit log...'}
                                 />
                                 <select
                                     id="audit-filter-type"
                                     className="input-primary"
-                                    aria-label="Activity type"
+                                    aria-label={ar ? 'نوع النشاط' : 'Activity type'}
                                 >
-                                    <option value="all">All — Activity Type</option>
+                                    <option value="all">{ar ? 'الكل — نوع النشاط' : 'All — Activity Type'}</option>
                                 </select>
                                 <select
                                     id="audit-filter-role"
                                     className="input-primary"
-                                    aria-label="Role"
+                                    aria-label={ar ? 'الدور' : 'Role'}
                                 >
-                                    <option value="all">All — Role</option>
+                                    <option value="all">{ar ? 'الكل — الدور' : 'All — Role'}</option>
                                 </select>
                                 <select
                                     id="audit-filter-status"
                                     className="input-primary"
-                                    aria-label="Status"
+                                    aria-label={ar ? 'الحالة' : 'Status'}
                                 >
-                                    <option value="all">All — Status</option>
+                                    <option value="all">{ar ? 'الكل — الحالة' : 'All — Status'}</option>
                                 </select>
                                 <select
                                     id="audit-filter-location"
                                     className="input-primary"
-                                    aria-label="Location"
+                                    aria-label={ar ? 'الموقع' : 'Location'}
                                 >
-                                    <option value="all">All — Location</option>
+                                    <option value="all">{ar ? 'الكل — الموقع' : 'All — Location'}</option>
                                 </select>
                             </div>
                             <div className="audit-filter-row">
@@ -166,14 +110,14 @@ export default function AdminAuditLog() {
                                     id="audit-filter-range"
                                     className="input-primary"
                                     style={{ maxWidth: 180 }}
-                                    aria-label="Time period"
+                                    aria-label={ar ? 'الفترة الزمنية' : 'Time period'}
                                 >
-                                    <option value="all">All Time</option>
-                                    <option value="today">Today</option>
-                                    <option value="yesterday">Yesterday</option>
-                                    <option value="7d">Last 7 Days</option>
-                                    <option value="30d">Last 30 Days</option>
-                                    <option value="custom">Custom Range</option>
+                                    <option value="all">{ar ? 'كل الأوقات' : 'All Time'}</option>
+                                    <option value="today">{ar ? 'اليوم' : 'Today'}</option>
+                                    <option value="yesterday">{ar ? 'أمس' : 'Yesterday'}</option>
+                                    <option value="7d">{ar ? 'آخر 7 أيام' : 'Last 7 Days'}</option>
+                                    <option value="30d">{ar ? 'آخر 30 يوم' : 'Last 30 Days'}</option>
+                                    <option value="custom">{ar ? 'نطاق مخصص' : 'Custom Range'}</option>
                                 </select>
                                 <div
                                     className="audit-custom-range"
@@ -184,14 +128,14 @@ export default function AdminAuditLog() {
                                         type="date"
                                         id="audit-range-start"
                                         className="input-primary"
-                                        aria-label="Start date"
+                                        aria-label={ar ? 'تاريخ البداية' : 'Start date'}
                                     />
                                     <span className="text-on-surface-variant">–</span>
                                     <input
                                         type="date"
                                         id="audit-range-end"
                                         className="input-primary"
-                                        aria-label="End date"
+                                        aria-label={ar ? 'تاريخ النهاية' : 'End date'}
                                     />
                                 </div>
                                 <button
@@ -205,19 +149,28 @@ export default function AdminAuditLog() {
                                     >
                                         filter_alt_off
                                     </span>{" "}
-                                    Clear Filters
+                                    {ar ? 'مسح الفلاتر' : 'Clear Filters'}
+                                </button>
+                                <button type="button" id="btn-refresh" className="btn-secondary">
+                                    <span
+                                        className="material-symbols-outlined"
+                                        style={{ fontSize: 18 }}
+                                    >
+                                        refresh
+                                    </span>{" "}
+                                    {ar ? 'تحديث' : 'Refresh'}
                                 </button>
                             </div>
                         </div>
                         <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-title-lg font-semibold">Activity Log</h2>
+                            <h2 className="text-title-lg font-semibold">{ar ? 'سجل النشاطات' : 'Activity Log'}</h2>
                             <span className="live-dot-wrap">
-                                <span className="live-dot" /> Live
+                                <span className="live-dot" /> {ar ? 'مباشر' : 'Live'}
                             </span>
                         </div>
                         <div id="audit-skeleton" className="panel" hidden={true} style={{ display: "none" }}>
                             <p className="mb-4 text-on-surface-variant">
-                                Refreshing audit log...
+                                {ar ? 'جارٍ تحديث سجل التدقيق...' : 'Refreshing audit log...'}
                             </p>
                             <div className="skeleton skeleton-line" />
                             <div className="skeleton skeleton-line" />
@@ -229,36 +182,36 @@ export default function AdminAuditLog() {
                                     history_toggle_off
                                 </span>
                             </span>
-                            <h3>No activities found</h3>
-                            <p>No activity matches the current filters.</p>
+                            <h3>{ar ? 'لا توجد نشاطات' : 'No activities found'}</h3>
+                            <p>{ar ? 'لا يوجد نشاط مطابق للفلاتر الحالية.' : 'No activity matches the current filters.'}</p>
                             <button type="button" id="empty-reset-btn" className="btn-primary">
-                                Clear Filters
+                                {ar ? 'مسح الفلاتر' : 'Clear Filters'}
                             </button>
                         </div>
                         <article className="panel panel--flush" id="audit-table-wrap">
                             <div className="table-scroll">
                                 <table className="dash-table">
-                                    <caption className="sr-only">Audit Log</caption>
+                                    <caption className="sr-only">{ar ? 'سجل التدقيق' : 'Audit Log'}</caption>
                                     <thead>
                                         <tr>
                                             <th data-sort="timestamp" data-dir="desc">
-                                                Date &amp; Time <span className="sort-arrow" />
+                                                {ar ? 'التاريخ والوقت' : 'Date & Time'} <span className="sort-arrow" />
                                             </th>
                                             <th data-sort="user">
-                                                User <span className="sort-arrow" />
+                                                {ar ? 'المستخدم' : 'User'} <span className="sort-arrow" />
                                             </th>
                                             <th data-sort="action">
-                                                Activity <span className="sort-arrow" />
+                                                {ar ? 'النشاط' : 'Activity'} <span className="sort-arrow" />
                                             </th>
                                             <th data-sort="type">
-                                                Type <span className="sort-arrow" />
+                                                {ar ? 'النوع' : 'Type'} <span className="sort-arrow" />
                                             </th>
-                                            <th>Target</th>
-                                            <th>Location</th>
+                                            <th>{ar ? 'الهدف' : 'Target'}</th>
+                                            <th>{ar ? 'الموقع' : 'Location'}</th>
                                             <th data-sort="status">
-                                                Status <span className="sort-arrow" />
+                                                {ar ? 'الحالة' : 'Status'} <span className="sort-arrow" />
                                             </th>
-                                            <th style={{ textAlign: "right" }}>Actions</th>
+                                            <th style={{ textAlign: "right" }}>{ar ? 'الإجراءات' : 'Actions'}</th>
                                         </tr>
                                     </thead>
                                     <tbody id="audit-tbody" />
@@ -270,7 +223,7 @@ export default function AdminAuditLog() {
                                 className="flex items-center gap-2 text-label-sm text-on-surface-variant"
                                 style={{ whiteSpace: "nowrap" }}
                             >
-                                Rows per page
+                                {ar ? 'عدد الصفوف لكل صفحة' : 'Rows per page'}
                                 <select
                                     id="audit-rows-per-page"
                                     className="input-primary"
@@ -306,7 +259,7 @@ export default function AdminAuditLog() {
                     }}
                 >
                     <div>
-                        <h3>Activity Details</h3>
+                        <h3>{ar ? 'تفاصيل النشاط' : 'Activity Details'}</h3>
                         <p
                             id="audit-detail-id"
                             style={{ color: "var(--text-muted)", fontSize: 13, marginTop: 2 }}
@@ -317,7 +270,7 @@ export default function AdminAuditLog() {
                         type="button"
                         id="btn-details-close"
                         className="rounded-full p-2"
-                        aria-label="Close details"
+                        aria-label={ar ? 'إغلاق التفاصيل' : 'Close details'}
                     >
                         <span className="material-symbols-outlined">close</span>
                     </button>
@@ -331,7 +284,7 @@ export default function AdminAuditLog() {
                     }}
                 >
                     <div>
-                        <p className="stat-card__label">Date &amp; Time</p>
+                        <p className="stat-card__label">{ar ? 'التاريخ والوقت' : 'Date & Time'}</p>
                         <p
                             id="audit-detail-time"
                             className="mono"
@@ -339,7 +292,7 @@ export default function AdminAuditLog() {
                         />
                     </div>
                     <div>
-                        <p className="stat-card__label">User</p>
+                        <p className="stat-card__label">{ar ? 'المستخدم' : 'User'}</p>
                         <div
                             id="audit-detail-user"
                             style={{
@@ -351,44 +304,44 @@ export default function AdminAuditLog() {
                         />
                     </div>
                     <div>
-                        <p className="stat-card__label">Action</p>
+                        <p className="stat-card__label">{ar ? 'الإجراء' : 'Action'}</p>
                         <p id="audit-detail-action" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Target</p>
+                        <p className="stat-card__label">{ar ? 'الهدف' : 'Target'}</p>
                         <p id="audit-detail-target" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Location</p>
+                        <p className="stat-card__label">{ar ? 'الموقع' : 'Location'}</p>
                         <p id="audit-detail-location" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Status</p>
+                        <p className="stat-card__label">{ar ? 'الحالة' : 'Status'}</p>
                         <div id="audit-detail-status" style={{ marginTop: 4 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">IP Address</p>
+                        <p className="stat-card__label">{ar ? 'عنوان IP' : 'IP Address'}</p>
                         <p id="audit-detail-ip" className="mono" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Session ID</p>
+                        <p className="stat-card__label">{ar ? 'معرّف الجلسة' : 'Session ID'}</p>
                         <p id="audit-detail-session" className="mono" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Device / Browser</p>
+                        <p className="stat-card__label">{ar ? 'الجهاز / المتصفح' : 'Device / Browser'}</p>
                         <p id="audit-detail-device" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">Operating System</p>
+                        <p className="stat-card__label">{ar ? 'نظام التشغيل' : 'Operating System'}</p>
                         <p id="audit-detail-os" style={{ marginTop: 2 }} />
                     </div>
                 </div>
                 <div style={{ marginBottom: 18, padding: 14, background: "var(--surface-container-high, rgba(0,0,0,0.03))", borderRadius: 8 }}>
-                    <p className="stat-card__label" style={{ fontWeight: 600 }}>Operation Explanation &amp; Audit Impact</p>
+                    <p className="stat-card__label" style={{ fontWeight: 600 }}>{ar ? 'شرح العملية وتأثيرها على التدقيق' : 'Operation Explanation & Audit Impact'}</p>
                     <p id="audit-detail-notes" style={{ marginTop: 6, fontSize: 14, lineHeight: 1.6 }} />
                 </div>
                 <p className="stat-card__label" style={{ marginBottom: 6 }}>
-                    Activity Timeline
+                    {ar ? 'الجدول الزمني للنشاط' : 'Activity Timeline'}
                 </p>
                 <div className="timeline" id="audit-detail-timeline" />
             </dialog>

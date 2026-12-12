@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import AdminPager from '../../components/admin/AdminPager'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast'
@@ -10,6 +11,13 @@ import AdminTopbar from '../../components/admin/AdminTopbar'
 import '../../styles/admin/admin.css'
 
 const STATUS_ORDER = { pending: 0, approved: 1, rejected: 2 }
+const PAGE_SIZE = 8
+const STATUS_TABS = [
+    { status: 'all', en: 'All', ar: 'الكل' },
+    { status: 'pending', en: 'Pending', ar: 'بانتظار المراجعة' },
+    { status: 'accepted', en: 'Verified', ar: 'موثّقة' },
+    { status: 'rejected', en: 'Rejected', ar: 'مرفوضة' },
+]
 
 const formatDate = (iso, ar) => (iso ? new Date(iso).toLocaleDateString(ar ? 'ar-JO' : 'en-GB') : '—')
 const formatSize = (bytes) => {
@@ -58,6 +66,9 @@ export default function AdminVerifyOrganizations() {
     const [downloadingLicense, setDownloadingLicense] = useState(false)
     const [rejectingOrg, setRejectingOrg] = useState(null)
     const [rejectReason, setRejectReason] = useState('')
+    const [statusFilter, setStatusFilter] = useState('all')
+    const [search, setSearch] = useState('')
+    const [page, setPage] = useState(1)
 
     // All organizations that finished registration, pending first.
     const loadOrganizations = useCallback(async () => {
@@ -74,6 +85,18 @@ export default function AdminVerifyOrganizations() {
     }, [ar])
 
     useEffect(() => { loadOrganizations() }, [loadOrganizations])
+
+    // Escape closes the top window: the reject dialog first, then the license window.
+    useEffect(() => {
+        if (!viewingOrg && !rejectingOrg) return
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return
+            if (rejectingOrg) setRejectingOrg(null)
+            else setViewingOrg(null)
+        }
+        document.addEventListener('keydown', onKey)
+        return () => document.removeEventListener('keydown', onKey)
+    }, [viewingOrg, rejectingOrg])
 
     const retryLoad = () => {
         setLoading(true)
@@ -142,43 +165,88 @@ export default function AdminVerifyOrganizations() {
         }
     }
 
+    const query = search.trim().toLowerCase()
+    const matching = organizations.filter((o) =>
+        (statusFilter === 'all' || o.status === statusFilter) &&
+        (!query || [o.name, o.email, o.city, o.country].some((v) => String(v || '').toLowerCase().includes(query))))
+    const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE))
+    const currentPage = Math.min(page, totalPages)
+    const visibleOrgs = matching.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
+    const countFor = (status) => (status === 'all' ? organizations.length : organizations.filter((o) => o.status === status).length)
+    const changePage = (p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
+
     const pendingCount = summary.pending
     const acceptedCount = summary.approved
     const rejectedCount = summary.rejected
 
     return (
         <>
-            <AppPageHead title="Verify Organizations | EVENTIFY" />
+            <AppPageHead title={ar ? 'توثيق الجهات المنظمة | EVENTIFY' : 'Verify Organizations | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
-                <main className="w-full flex-1 px-4 pt-6 pb-8 md:px-10">
+                <main className="w-full flex-1 px-4 pt-6 pb-24 md:px-10 lg:pb-8">
                     <AdminTopbar title={ar ? 'توثيق المنظمات' : 'Verify Organizations'} />
-
-                    <div className="mb-8">
-                        <p className="mt-1 text-on-surface-variant">
-                            {ar
-                                ? 'قدمت المنظمات تفاصيل التوثيق هذه عند إنشاء الحساب. راجع الرخص والوثائق الرسمية، ثم اتخذ قرار القبول أو الرفض.'
-                                : 'Organizations submitted these verification details when they created their account. Review the documents, then accept or reject each application.'}
-                        </p>
-                    </div>
 
                     {/* Stats Grid */}
                     <div className="stat-grid stat-grid--3 mb-6">
                         <div className="stat-card">
+                            <div className="stat-card__top">
+                                <span className="stat-card__icon"><span className="material-symbols-outlined">hourglass_top</span></span>
+                            </div>
                             <p className="stat-card__value"><AnimatedCounter value={pendingCount} /></p>
                             <p className="stat-card__label">{ar ? 'بانتظار المراجعة' : 'Pending review'}</p>
                             <p className="stat-card__hint">{ar ? 'الإجمالي حالياً' : 'Right now'}</p>
                         </div>
                         <div className="stat-card">
+                            <div className="stat-card__top">
+                                <span className="stat-card__icon"><span className="material-symbols-outlined">verified</span></span>
+                            </div>
                             <p className="stat-card__value"><AnimatedCounter value={acceptedCount} /></p>
                             <p className="stat-card__label">{ar ? 'منظمات تم توثيقها' : 'Verified organizations'}</p>
                             <p className="stat-card__hint">{ar ? 'الإجمالي' : 'All time'}</p>
                         </div>
                         <div className="stat-card">
+                            <div className="stat-card__top">
+                                <span className="stat-card__icon"><span className="material-symbols-outlined">block</span></span>
+                            </div>
                             <p className="stat-card__value"><AnimatedCounter value={rejectedCount} /></p>
                             <p className="stat-card__label">{ar ? 'طلبات مرفوضة' : 'Rejected requests'}</p>
                             <p className="stat-card__hint">{ar ? 'الإجمالي' : 'All time'}</p>
+                        </div>
+                    </div>
+
+                    {/* Search + status tabs */}
+                    <div className="flex flex-col md:flex-row gap-4 mb-6">
+                        <div className="flex-1 relative">
+                            <span className="material-symbols-outlined absolute start-4 top-1/2 -translate-y-1/2 text-outline">search</span>
+                            <input
+                                className="w-full ps-12 pe-4 py-3 rounded-2xl border border-outline-variant bg-surface-container-lowest focus:ring-2 focus:ring-primary focus:border-transparent transition-all outline-none text-body-md"
+                                placeholder={ar ? 'ابحث باسم المنظمة أو البريد أو المدينة...' : 'Search by name, email or city...'}
+                                type="text"
+                                value={search}
+                                onChange={(e) => { setSearch(e.target.value); setPage(1) }}
+                            />
+                        </div>
+                        <div className="flex flex-wrap gap-2" role="tablist" aria-label={ar ? 'تصفية المنظمات حسب الحالة' : 'Filter organizations by status'}>
+                            {STATUS_TABS.map((tab) => {
+                                const active = tab.status === statusFilter
+                                return (
+                                    <button
+                                        key={tab.status}
+                                        type="button"
+                                        className={`px-5 py-2 rounded-full font-label-md text-label-md whitespace-nowrap ${
+                                            active
+                                                ? 'bg-primary text-on-primary'
+                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors'
+                                        }`}
+                                        aria-pressed={active}
+                                        onClick={() => { setStatusFilter(tab.status); setPage(1) }}
+                                    >
+                                        {ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span>
+                                    </button>
+                                )
+                            })}
                         </div>
                     </div>
 
@@ -196,7 +264,10 @@ export default function AdminVerifyOrganizations() {
                         {!loading && !loadError && organizations.length === 0 && (
                             <p className="py-10 text-center text-on-surface-variant">{ar ? 'لا توجد طلبات توثيق حالياً' : 'No verification requests yet'}</p>
                         )}
-                        {!loading && !loadError && organizations.map((org, idx) => (
+                        {!loading && !loadError && organizations.length > 0 && matching.length === 0 && (
+                            <p className="py-10 text-center text-on-surface-variant">{ar ? 'لا توجد منظمات مطابقة للبحث أو الفلتر.' : 'No organizations match your search or filter.'}</p>
+                        )}
+                        {!loading && !loadError && visibleOrgs.map((org, idx) => (
                             <article 
                                 key={org.id} 
                                 className="section-card row-animated transition-all duration-200 hover:shadow-md"
@@ -246,8 +317,8 @@ export default function AdminVerifyOrganizations() {
                                             onClick={() => setViewingOrg(org)}
                                             title={ar ? 'معاينة رخصة ووثيقة التوثيق الرسمية' : 'View official license / document'}
                                         >
-                                            <span className="material-symbols-outlined text-[18px]">verified</span>
-                                            <span>{ar ? 'عرض الرخصة' : 'View License'}</span>
+                                            <span className="material-symbols-outlined text-[18px]">{org.hasLicense ? 'verified' : 'info'}</span>
+                                            <span>{org.hasLicense ? (ar ? 'عرض الرخصة' : 'View License') : (ar ? 'عرض التفاصيل' : 'View details')}</span>
                                         </button>
 
                                         {org.status === 'pending' ? (
@@ -277,6 +348,7 @@ export default function AdminVerifyOrganizations() {
                                 </div>
                             </article>
                         ))}
+                        {!loading && !loadError && <AdminPager page={currentPage} totalPages={totalPages} onChange={changePage} ar={ar} />}
                     </section>
                 </main>
             </div>
@@ -337,7 +409,7 @@ export default function AdminVerifyOrganizations() {
                                         {viewingOrg.file?.name || (ar ? 'وثيقة الترخيص' : 'License document')}
                                     </h4>
                                 </div>
-                                <div className="text-right flex-shrink-0">
+                                <div className="text-end flex-shrink-0">
                                     <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold border ${
                                         viewingOrg.status === 'accepted'
                                             ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30'
@@ -433,7 +505,7 @@ export default function AdminVerifyOrganizations() {
                                 <button
                                     type="button"
                                     onClick={() => setViewingOrg(null)}
-                                    className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                                    className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10 transition-colors cursor-pointer"
                                 >
                                     {ar ? 'إغلاق' : 'Close'}
                                 </button>
@@ -479,7 +551,7 @@ export default function AdminVerifyOrganizations() {
                             <button
                                 type="button"
                                 onClick={() => setRejectingOrg(null)}
-                                className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                                className="px-4 py-2.5 rounded-2xl text-xs font-semibold text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/10 transition-colors cursor-pointer"
                             >
                                 {ar ? 'إلغاء' : 'Cancel'}
                             </button>

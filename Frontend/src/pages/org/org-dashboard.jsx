@@ -25,32 +25,28 @@ export default function OrgDashboard() {
     useEffect(() => window.initOrgDashboard(), [])
 
     return (
-        <>
-            <AppPageHead title="Organizer Dashboard | EVENTIFY" />
+        <div className="org-glass-page">
+            <AppPageHead title={isAr ? 'لوحة تحكم المنظم | EVENTIFY' : 'Organizer Dashboard | EVENTIFY'} />
             <OrgMobileHeader />
             <div className="flex min-h-screen">
                 <OrgSidebar />
-                <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8 org-dash-glass mesh-glow-bg">
+                <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8 org-dash-glass">
                     {/* Global Top Header */}
                     <div className="org-topbar">
-                        <h1 className="org-topbar__title">Dashboard</h1>
+                        <h1 className="org-topbar__title">{isAr ? 'لوحة التحكم' : 'Dashboard'}</h1>
                         <div className="org-topbar__right">
                             <OrgNotifMenu />
                             <LangToggleBtn />
                             <button
                                 className="theme-toggle icon-btn"
                                 type="button"
-                                title="Switch theme"
-                                aria-label="Switch theme"
+                                title={isAr ? 'تبديل المظهر' : 'Switch theme'}
+                                aria-label={isAr ? 'تبديل المظهر' : 'Switch theme'}
                             >
                                 <span className="material-symbols-outlined icon-dark">dark_mode</span><span className="material-symbols-outlined icon-light">light_mode</span>
                             </button>
                             <OrgProfileMenu />
                         </div>
-                    </div>
-                    {/* Page Header */}
-                    <div className="org-page-header">
-                        <p className="profile-page-desc">Here's how your events are performing.</p>
                     </div>
                     {/* 1. KPI Cards */}
                     <section id="org-stat-grid" className="stat-grid" aria-live="polite" />
@@ -144,7 +140,6 @@ export default function OrgDashboard() {
                     </section>
                 </main>
             </div>
-            {/* Mobile Navigation Drawer */}
-            </>
+        </div>
     )
 }

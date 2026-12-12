@@ -2,6 +2,8 @@
    at the top of Frontend-Eventifiy/auth/*.html (material-symbols font-face and
    base rule already live globally in icons.css, so they're not repeated here). */
 
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap');
+
 .page-shell {
     background:
         radial-gradient(circle at top left, rgba(255, 77, 46, 0.08), transparent 28%),
@@ -20,24 +22,36 @@
 }
 html.dark .page-shell { background: #0b0c0e; }
 
-.page-shell--signup {
-    background:
-        radial-gradient(circle at top left, rgba(255, 77, 46, 0.08), transparent 28%),
-        radial-gradient(circle at bottom right, rgba(14, 17, 22, 0.08), transparent 24%),
-        linear-gradient(180deg, #faf8ff 0%, #f7f5ff 100%);
+/* Outfit / Inter have no Arabic glyphs, so Arabic text fell back to whatever
+   system font the browser picked. Adding an Arabic face after them keeps Latin
+   text exactly as before and gives Arabic one consistent font. */
+.page-shell {
+    --font-headline-lg: 'Outfit', 'IBM Plex Sans Arabic', sans-serif;
+    --font-headline-md: 'Outfit', 'IBM Plex Sans Arabic', sans-serif;
+    --font-title-lg: 'Outfit', 'IBM Plex Sans Arabic', sans-serif;
+    --font-body-md: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    --font-body-sm: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    --font-label-lg: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    --font-label-md: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    --font-label-sm: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
 }
-html.dark .page-shell--signup { background: #0b0c0e; }
+/* Negative tracking breaks the joins between Arabic letters. */
+html[dir="rtl"] .page-shell h1,
+html[dir="rtl"] .page-shell h2 {
+    letter-spacing: 0;
+    line-height: 1.3;
+}
 
 .auth-card {
-    background: rgba(255, 255, 255, 0.82);
-    backdrop-filter: blur(16px);
+    background: #ffffff;
     box-shadow: 0 24px 80px rgba(25, 27, 35, 0.12);
     border-color: rgba(14, 17, 22, 0.08) !important;
     animation: authCardEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
     will-change: opacity, transform;
 }
 html.dark .auth-card {
-    background: rgba(22, 24, 28, 0.88);
+    background: #16181c;
     border-color: rgba(255, 255, 255, 0.08) !important;
     box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
 }
@@ -95,10 +109,12 @@ html.dark .auth-card {
     z-index: -1;
     pointer-events: none;
 }
+/* Kept within ±20% so the warm centre never drifts fully off the panel and
+   leaves it flat black for half the cycle. */
 @keyframes eventifyGlowPan {
-    0% { transform: translate3d(35%, -15%, 0) scale(1); }
-    50% { transform: translate3d(0%, 5%, 0) scale(1.3); }
-    100% { transform: translate3d(-35%, -15%, 0) scale(1.1); }
+    0% { transform: translate3d(20%, -12%, 0) scale(1); }
+    50% { transform: translate3d(-5%, 8%, 0) scale(1.15); }
+    100% { transform: translate3d(-20%, -8%, 0) scale(1.05); }
 }
 
 .ev-input:-webkit-autofill {
@@ -133,6 +149,142 @@ html.dark .auth-card {
 
 @media (prefers-reduced-motion: reduce) {
     .success-circle, .side-gradient::before { animation: none !important; }
+}
+
+/* Login <-> Create account (AuthGate.jsx): one merged page, switching mode is
+   a local state change, never a route navigation.
+
+   1. Split-screen swap (lg and up, where both halves show): the form and the
+      gradient panel slide across the full width and trade places. The panel
+      sits above the form (z-index 1 from .side-gradient), so it visibly sweeps
+      over it. The grid uses overflow-x: clip, not hidden: hidden would make the
+      grid a scroll container and break the panel's position: sticky. */
+@media (min-width: 64rem) {
+    .auth-split__form,
+    .auth-split__visual {
+        transition: transform 700ms cubic-bezier(0.77, 0, 0.175, 1);
+    }
+    .auth-split[data-swapped="true"] .auth-split__form { transform: translateX(100%); }
+    .auth-split[data-swapped="true"] .auth-split__visual { transform: translateX(-100%); }
+    html[dir="rtl"] .auth-split[data-swapped="true"] .auth-split__form { transform: translateX(-100%); }
+    html[dir="rtl"] .auth-split[data-swapped="true"] .auth-split__visual { transform: translateX(100%); }
+}
+
+/* 2. While crossing, the panel's leading edge bulges into a liquid curve, it
+      swells and glows, then on arrival the edge snaps straight, wobbles back
+      once on the trailing side and the scale bounces a touch before settling.
+      Logical corner radii make one pair of keyframes right in LTR and RTL:
+      toward signup the panel always travels toward the inline-start side.
+      `scale` is a separate property, so it composes with the sliding
+      transform instead of replacing it; it never drops below 1, so the bounce
+      can't open a gap at the panel's edges. Runs linear: the easing is in the
+      keyframe spacing, timed against the 700ms slide. */
+@keyframes authPanelSweepStart {
+    0% { scale: 1; box-shadow: 0 0 0 rgba(255, 77, 46, 0); }
+    45% {
+        scale: 1.045;
+        border-start-start-radius: 29% 50%;
+        border-end-start-radius: 29% 50%;
+        box-shadow: 0 35px 115px rgba(255, 77, 46, 0.5);
+    }
+    72% { scale: 1; border-start-start-radius: 0; border-end-start-radius: 0; }
+    86% { scale: 1.018; border-start-end-radius: 9% 50%; border-end-end-radius: 9% 50%; }
+    100% { scale: 1; border-start-end-radius: 0; border-end-end-radius: 0; box-shadow: 0 0 0 rgba(255, 77, 46, 0); }
+}
+@keyframes authPanelSweepEnd {
+    0% { scale: 1; box-shadow: 0 0 0 rgba(255, 77, 46, 0); }
+    45% {
+        scale: 1.045;
+        border-start-end-radius: 29% 50%;
+        border-end-end-radius: 29% 50%;
+        box-shadow: 0 35px 115px rgba(255, 77, 46, 0.5);
+    }
+    72% { scale: 1; border-start-end-radius: 0; border-end-end-radius: 0; }
+    86% { scale: 1.018; border-start-start-radius: 9% 50%; border-end-start-radius: 9% 50%; }
+    100% { scale: 1; border-start-start-radius: 0; border-end-start-radius: 0; box-shadow: 0 0 0 rgba(255, 77, 46, 0); }
+}
+
+/* Inertia: the panel's glow trails behind it while it moves, then catches up.
+   Uses `translate`, separate from the `transform` that eventifyGlowPan
+   drives, so the two run together. Heading to `start` the panel moves toward
+   inline-start, so the glow lags toward inline-end: +x in LTR, -x in RTL. */
+.auth-split__visual[data-sweep="start"]::before {
+    animation: authGlowLagStart 700ms cubic-bezier(0.33, 0, 0.2, 1), eventifyGlowPan 9s ease-in-out infinite alternate;
+}
+.auth-split__visual[data-sweep="end"]::before {
+    animation: authGlowLagEnd 700ms cubic-bezier(0.33, 0, 0.2, 1), eventifyGlowPan 9s ease-in-out infinite alternate;
+}
+html[dir="rtl"] .auth-split__visual[data-sweep="start"]::before { animation-name: authGlowLagEnd, eventifyGlowPan; }
+html[dir="rtl"] .auth-split__visual[data-sweep="end"]::before { animation-name: authGlowLagStart, eventifyGlowPan; }
+@keyframes authGlowLagStart {
+    0%, 100% { translate: 0 0; }
+    45% { translate: 24% 0; }
+}
+@keyframes authGlowLagEnd {
+    0%, 100% { translate: 0 0; }
+    45% { translate: -24% 0; }
+}
+
+/* The logo turns once per toggle. A/B are identical; AuthLayout alternates
+   the name so the spin restarts every time. */
+@keyframes authLogoSpinA { from { rotate: 0deg; } to { rotate: 360deg; } }
+@keyframes authLogoSpinB { from { rotate: 0deg; } to { rotate: 360deg; } }
+
+/* 3. New content: the card fades in (it remounts, keyed by mode), and its
+      children — and the panel's text and cards — slide + fade in one after
+      another instead of appearing all at once. */
+.auth-mode-slide {
+    animation: authVisualFade 300ms ease-out both;
+}
+.auth-stagger > * {
+    animation: authStaggerIn 550ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation-delay: calc(var(--stagger-base, 100ms) + var(--stagger-i, 0) * 60ms);
+}
+.auth-stagger--late { --stagger-base: 320ms; }
+.auth-stagger > :nth-child(2) { --stagger-i: 1; }
+.auth-stagger > :nth-child(3) { --stagger-i: 2; }
+.auth-stagger > :nth-child(4) { --stagger-i: 3; }
+.auth-stagger > :nth-child(5) { --stagger-i: 4; }
+.auth-stagger > :nth-child(6) { --stagger-i: 5; }
+.auth-stagger > :nth-child(7) { --stagger-i: 6; }
+.auth-stagger > :nth-child(n+8) { --stagger-i: 7; }
+@keyframes authStaggerIn {
+    from { opacity: 0; transform: translateX(38px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+html[dir="rtl"] .auth-stagger > * { animation-name: authStaggerInRtl; }
+@keyframes authStaggerInRtl {
+    from { opacity: 0; transform: translateX(-38px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+/* Opacity only, on purpose: a transform (or will-change: transform) here makes
+   this wrapper the containing block for anything absolutely positioned inside
+   it, which clipped the banner's lighting to this padded inner box — it showed
+   up as a translucent rectangle with a hard edge over the panel's glow. */
+.auth-visual-fade {
+    width: 100%;
+    height: 100%;
+    animation: authVisualFade 400ms ease-out forwards;
+}
+@keyframes authVisualFade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .auth-mode-slide, .auth-visual-fade, .auth-stagger > *,
+    .auth-split__form, .auth-split__visual, .auth-logo > * { animation: none !important; transition: none !important; }
+}
+
+/* EVENTIFY logo on the auth pages: pinned to the top-start corner, mirroring
+   the EN/AR toggle pinned to the top-end corner, instead of scrolling away
+   with the form content. */
+.auth-logo {
+    position: absolute;
+    top: 16px;
+    inset-inline-start: 16px;
+    z-index: 20;
 }
 
 /* Language switch on the auth pages (login / signup / forgot-password) */

@@ -2,8 +2,6 @@ import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import LangToggleBtn from './LangToggleBtn'
 import CreateEventLink from './CreateEventLink'
-import { useAuth } from '../../hooks/useAuth'
-import { orgStatusLine } from './orgFormat'
 
 export { LangToggleBtn }
 
@@ -120,7 +118,6 @@ export function OrgMobileHeader() {
 export default function OrgSidebar() {
     const { pathname } = useLocation()
     const { language } = useLanguage()
-    const { account } = useAuth()
     const ar = language === 'ar'
 
     const isCurrentActive = (item) => {
@@ -189,24 +186,13 @@ export default function OrgSidebar() {
                         })}
                     </div>
                 </nav>
-                <div className="mt-auto rounded-2xl bg-surface-container p-4">
-                    <p className="mb-2 text-label-sm font-label-sm text-on-surface-variant">
-                        {ar ? 'المنظمة' : 'ORGANIZATION'}
-                    </p>
-                    <p className="mb-1 font-label-md text-label-md text-on-surface font-semibold">
-                        {account?.name}
-                    </p>
-                    <p className={`text-label-sm font-label-sm ${account?.status === 'approved' ? 'text-success' : 'text-on-surface-variant'}`}>
-                        {orgStatusLine(account, ar)}
-                    </p>
-                </div>
             </aside>
 
             {/* Mobile Navigation Drawer */}
             <nav
                 className="mobile-nav-drawer"
                 id="org-mobile-drawer"
-                aria-label="Mobile organizer navigation"
+                aria-label={ar ? 'قائمة تنقل المنظم' : 'Mobile organizer navigation'}
                 aria-hidden="true"
             >
                 <button
@@ -265,17 +251,6 @@ export default function OrgSidebar() {
                             </Link>
                         )
                     })}
-                </div>
-                <div className="mt-auto rounded-2xl bg-surface-container p-4">
-                    <p className="mb-2 text-label-sm font-label-sm text-on-surface-variant">
-                        {ar ? 'المنظمة' : 'ORGANIZATION'}
-                    </p>
-                    <p className="mb-1 font-label-md text-label-md text-on-surface font-semibold">
-                        {account?.name}
-                    </p>
-                    <p className={`text-label-sm font-label-sm ${account?.status === 'approved' ? 'text-success' : 'text-on-surface-variant'}`}>
-                        {orgStatusLine(account, ar)}
-                    </p>
                 </div>
             </nav>
 

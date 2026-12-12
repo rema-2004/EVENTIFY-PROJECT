@@ -3,7 +3,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 
 /**
  * AppSidebar - Primary Navigation (Single Source of Truth)
- * Cleanly lists: 'Home', 'My Event', 'Posts', 'Notifications', 'Saved', 'Profile'
+ * Cleanly lists: 'Home', 'My Applications', 'Posts', 'Notifications', 'Saved', 'Profile'
  */
 export default function AppSidebar() {
     const { pathname } = useLocation()
@@ -12,7 +12,7 @@ export default function AppSidebar() {
 
     const NAV_ITEMS = [
         { to: '/app', icon: 'home', labelEn: 'Home', labelAr: 'الرئيسية' },
-        { to: '/app/my-applications', icon: 'assignment_turned_in', labelEn: 'My Event', labelAr: 'فعالياتي' },
+        { to: '/app/my-applications', icon: 'assignment_turned_in', labelEn: 'My Applications', labelAr: 'طلباتي' },
         { to: '/app/posts', icon: 'campaign', labelEn: 'Posts', labelAr: 'المنشورات' },
         { to: '/app/notifications', icon: 'notifications', labelEn: 'Notifications', labelAr: 'الإشعارات' },
         { to: '/app/saved', icon: 'bookmark', labelEn: 'Saved', labelAr: 'المحفوظات' },

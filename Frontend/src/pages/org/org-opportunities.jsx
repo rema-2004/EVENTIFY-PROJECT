@@ -25,14 +25,12 @@ const KPI_FILTERS = [
     { key: 'draft',    label: 'Draft',     labelAr: 'مسودة',   icon: 'edit_note' },
     { key: 'ended',    label: 'Ended',     labelAr: 'منتهي',   icon: 'task_alt' },
     { key: 'rejected', label: 'Rejected',  labelAr: 'مرفوض',   icon: 'cancel' },
-    { key: 'cancelled', label: 'Cancelled', labelAr: 'ملغاة',  icon: 'event_busy' },
 ]
 
-// Server drafts and cancelled events have no badge in the shared map.
+// Server drafts have no badge in the shared map. (Cancelled events are deleted, so they never show.)
 const STATUS_BADGE = {
     ...BASE_STATUS_BADGE,
     draft:     { cls: 'badge', label: 'Draft', labelAr: 'مسودة' },
-    cancelled: { cls: 'badge badge--cancelled', label: 'Cancelled', labelAr: 'ملغاة' },
 }
 
 // Real event titles/locations have one language: show them as they are.
@@ -94,7 +92,7 @@ export default function OrgOpportunities() {
                 setLoadState({ loading: false, error: null })
             })
             .catch((err) => {
-                if (!cancelled) setLoadState({ loading: false, error: err?.message || 'Could not load your events.' })
+                if (!cancelled) setLoadState({ loading: false, error: err?.message || (isRtl ? 'تعذّر تحميل فعالياتك.' : 'Could not load your events.') })
             })
         return () => { cancelled = true }
     }, [])
@@ -117,16 +115,17 @@ export default function OrgOpportunities() {
         }
     }
 
-    // PATCH /org/events/{slug}/cancel — cancels a published event; every registration
-    // on it is cancelled by the API and the participants are told.
+    // Cancel = while registration is still running, the organizer calls the event off:
+    // every registrant gets a "cancelled by the organizer" notification, then the event
+    // is deleted for good (nothing is kept). PATCH /org/events/{slug}/cancel (backend requested).
     const [cancelModal, setCancelModal] = useState({ open: false, id: null, name: '' })
     const [cancelling, setCancelling] = useState(false)
     async function handleCancelEvent() {
         const slug = cancelModal.id
         setCancelling(true)
         const markCancelled = () => {
-            setOpportunities((list) => list.map((o) => (o.id === slug ? { ...o, status: 'cancelled' } : o)))
-            toast(isRtl ? 'تم إلغاء الفعالية بنجاح' : 'Event cancelled successfully', 'success')
+            setOpportunities((list) => list.filter((o) => o.id !== slug))
+            toast(isRtl ? 'تم إلغاء الفعالية وإشعار جميع المسجّلين' : 'Event cancelled and all registrants notified', 'success')
         }
         try {
             await eventService.cancelEvent(slug)
@@ -134,7 +133,7 @@ export default function OrgOpportunities() {
             return true
         } catch (err) {
             // 404/405: the server has no cancel route yet. Until it does, the page behaves as
-            // designed (the event moves to "Cancelled" on screen) but nothing is saved — a reload
+            // designed (the event leaves the list on screen) but nothing is saved — a reload
             // brings it back. TODO: delete this branch once PATCH /org/events/{slug}/cancel exists.
             if (err?.status === 404 || err?.status === 405) {
                 markCancelled()
@@ -182,7 +181,6 @@ export default function OrgOpportunities() {
         pending:  opportunities.filter(o => o.status === 'pending').length,
         ended:    opportunities.filter(o => o.status === 'ended').length,
         rejected: opportunities.filter(o => o.status === 'rejected').length,
-        cancelled: opportunities.filter(o => o.status === 'cancelled').length,
     }), [opportunities])
 
     const visible = useMemo(() => opportunities.filter(o => {
@@ -210,7 +208,7 @@ export default function OrgOpportunities() {
                 <OrgSidebar />
                 <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                     <div className="org-topbar">
-                        <h1 className="org-topbar__title">{isRtl ? 'فرصي وفعالياتي' : 'My Opportunities'}</h1>
+                        <h1 className="org-topbar__title">{isRtl ? 'فعالياتي' : 'My Opportunities'}</h1>
                         <div className="org-topbar__right">
                             <OrgNotifMenu ar={isRtl} />
                             <LangToggleBtn />
@@ -219,23 +217,6 @@ export default function OrgOpportunities() {
                             </button>
                             <OrgProfileMenu ar={isRtl} />
                         </div>
-                    </div>
-
-                    <div className="org-page-header">
-                        <div className="flex items-center gap-2 text-sm mb-2 flex-wrap">
-                            <Link className="text-on-surface-variant hover:text-primary transition-colors" to="/org/dashboard">
-                                {isRtl ? 'لوحة التحكم' : 'Dashboard'}
-                            </Link>
-                            <span className="text-outline">/</span>
-                            <span className="font-semibold text-on-surface">
-                                {isRtl ? 'فرصي وفعالياتي' : 'My Opportunities'}
-                            </span>
-                        </div>
-                        <p className="profile-page-desc">
-                            {isRtl
-                                ? 'تتبع مسوداتك وطلبات الاعتماد والفعاليات المباشرة والمنتهية.'
-                                : 'Track every draft, submission, approval, and ended opportunity.'}
-                        </p>
                     </div>
 
                     {/* Draft Banner: unfinished "create opportunity" draft, saved to this device only */}
@@ -295,7 +276,7 @@ export default function OrgOpportunities() {
                                 onChange={e => setSearch(e.target.value)}
                             />
                             {search && (
-                                <button type="button" className="opp-search-clear" aria-label="Clear search" onClick={() => setSearch('')}>
+                                <button type="button" className="opp-search-clear" aria-label={isRtl ? 'مسح البحث' : 'Clear search'} onClick={() => setSearch('')}>
                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
                                 </button>
                             )}
@@ -337,7 +318,9 @@ export default function OrgOpportunities() {
                                             const isEnded = opp.status === 'ended'
                                             const isRejected = opp.status === 'rejected'
                                             const isDraft = opp.status === 'draft'
-                                            const isCancelled = opp.status === 'cancelled'
+                                            // Cancelling is allowed only while the registration period runs (open, or closed only because seats ran out).
+                                            const canCancel = ['live', 'upcoming'].includes(opp.status)
+                                                && (opp.registrationStatus === 'open' || opp.registrationClosedReason === 'full')
                                             const isUnpublished = ['pending', 'draft', 'rejected'].includes(opp.status)
                                             const rejectionText = opp.rejectionReason
                                             const isPulsing = pulseId === opp.id
@@ -448,11 +431,6 @@ export default function OrgOpportunities() {
                                                                 <Link to={`/org/report-center?event=${opp.id}`} className="org-action--primary" aria-label={isRtl ? `تقرير ${opp.name}` : `View report for ${opp.name}`}>
                                                                     {isRtl ? 'عرض التقرير' : 'View report'}
                                                                 </Link>
-                                                            ) : isCancelled ? (
-                                                                /* فعالية ملغاة: ما في تعديل ممكن، بس يفيد يشوف المتقدمين اللي سجّلوا قبل الإلغاء */
-                                                                <Link to={`/org/applicants?event=${opp.id}`} aria-label={isRtl ? `متقدمو ${opp.name}` : `View applicants for ${opp.name}`}>
-                                                                    {isRtl ? 'المتقدمون' : 'Applicants'}
-                                                                </Link>
                                                             ) : (
                                                                 /* Accepted live / upcoming events */
                                                                 <>
@@ -462,14 +440,16 @@ export default function OrgOpportunities() {
                                                                     <Link to={`/org/edit-opportunity/${opp.id}`} aria-label={isRtl ? `تعديل ${opp.name}` : `Edit ${opp.name}`}>
                                                                         {isRtl ? 'تعديل' : 'Edit'}
                                                                     </Link>
-                                                                    <button
-                                                                        type="button"
-                                                                        className="org-action--danger"
-                                                                        aria-label={isRtl ? `إلغاء ${opp.name}` : `Cancel ${opp.name}`}
-                                                                        onClick={() => setCancelModal({ open: true, id: opp.id, name: getDisplayName(opp, isRtl) })}
-                                                                    >
-                                                                        {isRtl ? 'إلغاء الفعالية' : 'Cancel event'}
-                                                                    </button>
+                                                                    {canCancel && (
+                                                                        <button
+                                                                            type="button"
+                                                                            className="org-action--danger"
+                                                                            aria-label={isRtl ? `حذف ${opp.name}` : `Delete ${opp.name}`}
+                                                                            onClick={() => setCancelModal({ open: true, id: opp.id, name: getDisplayName(opp, isRtl) })}
+                                                                        >
+                                                                            {isRtl ? 'حذف الفعالية' : 'Delete event'}
+                                                                        </button>
+                                                                    )}
                                                                 </>
                                                             )}
                                                         </div>
@@ -529,13 +509,13 @@ export default function OrgOpportunities() {
                 onCancel={() => setDeleteModal({ open: false, id: null, name: '' })}
             />
 
-            {/* Cancel a published event (optional reason, shown to the participants) */}
+            {/* Cancel an event during registration: registrants are notified, then it is deleted for good */}
             <ConfirmDialog
                 open={cancelModal.open}
                 title={isRtl ? 'هل أنت متأكد من إلغاء هذه الفعالية؟' : 'Are you sure you want to cancel this event?'}
                 message={`${cancelModal.name} — ${isRtl
-                    ? 'سيتم إلغاء تسجيل كل المشاركين (المقبولين والمنتظرين) وإشعارهم، ولا يمكن التراجع عن الإلغاء.'
-                    : 'Every registration (accepted and pending) will be cancelled and the participants notified. This cannot be undone.'}`}
+                    ? 'سيصل لكل المسجّلين (المقبولين والمنتظرين) إشعار بأن المنظّم ألغى الفعالية، وبعدها تُحذف الفعالية نهائياً من النظام ولا يمكن استرجاعها.'
+                    : 'Every registrant (accepted and pending) will be notified that the organizer cancelled the event. The event is then deleted permanently and cannot be restored.'}`}
                 confirmLabel={isRtl ? 'نعم، ألغِ الفعالية' : 'Yes, cancel the event'}
                 busy={cancelling}
                 onConfirm={handleCancelEvent}

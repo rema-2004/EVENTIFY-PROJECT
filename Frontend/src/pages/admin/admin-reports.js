@@ -136,7 +136,7 @@ export function initAdminReports() {
         for (let p = 1; p <= totalPages; p++) {
             html += `<button type="button" data-page="${p}" aria-current="${p === state.page}">${p}</button>`;
         }
-        html += `<button type="button" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>Next</button>`;
+        html += `<button type="button" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>${(document.documentElement.lang || '').startsWith('ar') ? 'التالي' : 'Next'}</button>`;
         pagination.innerHTML = html;
     }
 

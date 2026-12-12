@@ -1,6 +1,6 @@
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import '../../styles/org/sidebar.css'
 import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
@@ -469,11 +469,6 @@ export default function OrgApplicants() {
                     </div>
                     {/* Page Header */}
                     <div className="org-page-header">
-                        <nav className="breadcrumb-nav" aria-label={isRtl ? 'مسار التنقل' : 'Breadcrumb'}>
-                            <Link to="/org/dashboard">{isRtl ? 'لوحة التحكم' : 'Dashboard'}</Link>
-                            <span className="breadcrumb-sep">/</span>
-                            <span className="breadcrumb-current">{isRtl ? 'المتقدمون' : 'Applicants'}</span>
-                        </nav>
                         <div className="org-page-header__actions">
                             <div className="org-event-dropdown">
                                 <button
@@ -506,7 +501,6 @@ export default function OrgApplicants() {
                                     ))}
                                 </div>
                             </div>
-                            <span className="badge badge--pending" style={{ fontSize: 12 }}>{isRtl ? 'راجع المتقدمين' : 'Review applicants'}</span>
                         </div>
                     </div>
                     {/* تنبيه: الفعالية انطلقت والروستر النهائي صار مجمّداً */}
@@ -525,25 +519,6 @@ export default function OrgApplicants() {
                                         ? 'قائمة المتقدمين النهائية مجمّدة الآن، ولا يمكن تعديل قرارات القبول أو الرفض.'
                                         : 'The final applicant roster is now frozen — accept/reject decisions can no longer be changed.'}
                                 </p>
-                            </div>
-                        </div>
-                    )}
-                    {/* المقاعد: كم مقبول من السعة وكم بقي — وتنبيه إذا الفعالية ممتلئة */}
-                    {currentEvent.opp && capacity > 0 && (
-                        <div
-                            className={`rounded-xl border p-3.5 flex items-center gap-3 mb-4 ${isFull ? 'border-error/30 bg-error/10' : 'border-outline-variant/50 bg-surface-container-lowest'}`}
-                            role="status"
-                        >
-                            <span className={`material-symbols-outlined text-[20px] flex-shrink-0 ${isFull ? 'text-error' : 'text-primary'}`}>{isFull ? 'event_busy' : 'event_seat'}</span>
-                            <div className="text-xs text-on-surface-variant flex-1 min-w-0">
-                                <span className={`font-bold ${isFull ? 'text-error' : 'text-on-surface'}`}>
-                                    {isFull
-                                        ? (isRtl ? 'الفعالية ممتلئة — لا يمكن قبول متقدمين جدد' : 'This event is full — no more applicants can be accepted')
-                                        : (isRtl ? `متبقٍ ${seatsLeft} من ${capacity} مقعداً` : `${seatsLeft} of ${capacity} seats left`)}
-                                </span>
-                                <div className="mt-1.5 h-1.5 rounded-full bg-surface-container overflow-hidden" aria-hidden="true">
-                                    <div className={`h-full rounded-full ${isFull ? 'bg-error' : 'bg-primary'}`} style={{ width: `${Math.min(100, Math.round(((capacity - (seatsLeft ?? 0)) / capacity) * 100))}%` }} />
-                                </div>
                             </div>
                         </div>
                     )}
@@ -609,7 +584,6 @@ export default function OrgApplicants() {
                                     <thead>
                                         <tr>
                                             <th>{isRtl ? 'المتقدم' : 'Applicant'}</th>
-                                            <th>{isRtl ? 'التوافق' : 'AI Match'}</th>
                                             <th>{isRtl ? 'المهارات' : 'Skills'}</th>
                                             <th>{isRtl ? 'الحالة' : 'Status'}</th>
                                             <th style={{ textAlign: 'end' }}>{isRtl ? 'القرار' : 'Decision'}</th>
@@ -637,10 +611,6 @@ export default function OrgApplicants() {
                                                             <p className="applicant-headline">{a.headline}</p>
                                                         </div>
                                                     </div>
-                                                </td>
-                                                <td>
-                                                    {/* No AI match score in the API yet */}
-                                                    <span className="match-score match-score--neutral" title={isRtl ? 'درجة التوافق غير متاحة بعد' : 'AI match score not available yet'}>—</span>
                                                 </td>
                                                 <td>
                                                     <div className="skills-list">
@@ -710,7 +680,7 @@ export default function OrgApplicants() {
                             <div className="org-page-header" style={{ marginTop: isTeamOnly ? 0 : 32 }}>
                                 <h2 className="org-topbar__title" style={{ fontSize: 18 }}>{isRtl ? 'الفرق' : 'Teams'}</h2>
                             </div>
-                            <div className="applicants-filters" role="group" aria-label="Filter teams by review status">
+                            <div className="applicants-filters" role="group" aria-label={isRtl ? 'تصفية الفرق حسب حالة المراجعة' : 'Filter teams by review status'}>
                                 {TEAM_TABS.map(tab => (
                                     <button
                                         key={tab.key}
@@ -726,7 +696,7 @@ export default function OrgApplicants() {
                             </div>
                             <section className="applicants-panel">
                                 {teamsLoading ? (
-                                    <div className="table-skeleton" aria-label="Loading teams" aria-busy="true">
+                                    <div className="table-skeleton" aria-label={isRtl ? 'جارٍ تحميل الفرق' : 'Loading teams'} aria-busy="true">
                                         {Array.from({ length: 2 }).map((_, i) => (
                                             <div key={i} className="skeleton-row" style={{ animationDelay: `${i * 60}ms` }}>
                                                 <div className="skeleton-avatar" />

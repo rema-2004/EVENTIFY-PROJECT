@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../hooks/useLanguage';
 
 export default function TeamSettingsModal({
@@ -18,6 +18,23 @@ export default function TeamSettingsModal({
   const [selectedMemberId, setSelectedMemberId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmLeaveOpen, setConfirmLeaveOpen] = useState(false);
+
+  // While open, the page behind it must not scroll; Escape closes the
+  // nested confirm dialog first, then the modal itself.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      if (confirmLeaveOpen) setConfirmLeaveOpen(false);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [isOpen, confirmLeaveOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -95,7 +112,7 @@ export default function TeamSettingsModal({
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-            aria-label="Close"
+            aria-label={ar ? 'إغلاق' : 'Close'}
           >
             <span className="material-symbols-outlined text-xl">close</span>
           </button>
@@ -125,7 +142,7 @@ export default function TeamSettingsModal({
             }`}
           >
             <span className="material-symbols-outlined text-lg">logout</span>
-            <span>{ar ? 'إلغاء التسجيل / المغادرة' : 'Unregister / Leave'}</span>
+            <span>{ar ? 'الانسحاب / المغادرة' : 'Withdraw / Leave'}</span>
           </button>
         </div>
 
@@ -260,7 +277,7 @@ export default function TeamSettingsModal({
                   </span>
                   <div>
                     <h4 className="text-sm font-bold text-rose-900 dark:text-rose-200 mb-1">
-                      {ar ? 'تنبيه: لا يمكنك إلغاء التسجيل أو المغادرة كقائد!' : 'Blocked: You cannot leave as leader!'}
+                      {ar ? 'تنبيه: لا يمكنك الانسحاب أو المغادرة كقائد!' : 'Blocked: You cannot withdraw or leave as leader!'}
                     </h4>
                     <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed mb-3">
                       {ar
@@ -282,8 +299,8 @@ export default function TeamSettingsModal({
               <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs text-slate-600 dark:text-slate-300">
                 <p className="leading-relaxed mb-3">
                   {ar
-                    ? `أنت العضو الوحيد في الفريق حالياً (${members.length} عضو). عند تأكيد إلغاء التسجيل، سيتم حذف الفريق وإلغاء تسجيلك في هذه المسابقة بشكل طبيعي.`
-                    : `You are the sole member in this team (${members.length} member). Confirming unregistration will cancel your registration.`}
+                    ? `أنت العضو الوحيد في الفريق حالياً (${members.length} عضو). عند تأكيد الانسحاب، سيتم حذف الفريق وانسحابك من هذه المسابقة بشكل طبيعي.`
+                    : `You are the sole member in this team (${members.length} member). Confirming withdrawal will withdraw your registration.`}
                 </p>
                 <button
                   type="button"
@@ -291,7 +308,7 @@ export default function TeamSettingsModal({
                   className="w-full py-3 px-4 rounded-xl font-bold text-sm text-white bg-rose-600 hover:bg-rose-700 transition-all shadow-md flex items-center justify-center gap-2"
                 >
                   <span className="material-symbols-outlined text-base">delete_forever</span>
-                  <span>{ar ? 'تأكيد إلغاء تسجيل الفريق' : 'Confirm Team Unregistration'}</span>
+                  <span>{ar ? 'تأكيد انسحاب الفريق' : 'Confirm Team Withdrawal'}</span>
                 </button>
               </div>
             )}
@@ -320,19 +337,19 @@ export default function TeamSettingsModal({
               <span className="material-symbols-outlined text-2xl">warning</span>
             </div>
             <h3 className="font-bold text-base text-slate-900 dark:text-white mb-2">
-              {ar ? 'تأكيد إلغاء تسجيل الفريق' : 'Confirm Team Unregistration'}
+              {ar ? 'تأكيد انسحاب الفريق' : 'Confirm Team Withdrawal'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
               {ar
-                ? 'هل أنت متأكد من رغبتك في إلغاء التسجيل؟ سيتم سحب مشاركتك في المسابقة بالكامل.'
-                : 'Are you sure you want to cancel registration? Your participation will be withdrawn.'}
+                ? 'هل أنت متأكد من رغبتك في الانسحاب؟ سيتم سحب مشاركتك في المسابقة بالكامل.'
+                : 'Are you sure you want to withdraw? Your participation will be withdrawn entirely.'}
             </p>
             <div className="flex gap-2">
               <button
                 onClick={handleConfirmLeave}
                 className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors"
               >
-                {ar ? 'نعم، إلغاء التسجيل' : 'Yes, Unregister'}
+                {ar ? 'نعم، انسحب' : 'Yes, withdraw'}
               </button>
               <button
                 onClick={() => setConfirmLeaveOpen(false)}

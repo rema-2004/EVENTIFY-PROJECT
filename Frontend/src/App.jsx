@@ -52,6 +52,7 @@ const TeamDashboard = lazy(() => import('./pages/app/team-dashboard'))
 const RegistrationSuccess = lazy(() => import('./pages/app/registration-success'))
 const MyApplications = lazy(() => import('./pages/app/my-applications'))
 const Saved = lazy(() => import('./pages/app/saved'))
+const OrganizationProfile = lazy(() => import('./pages/app/organization'))
 const Posts = lazy(() => import('./pages/app/posts'))
 const Notifications = lazy(() => import('./pages/app/notifications'))
 const Profile = lazy(() => import('./pages/app/profile'))
@@ -72,9 +73,9 @@ const AdminEventReviewDetails = lazy(() => import('./pages/admin/admin-event-rev
 const AdminEventRegistrations = lazy(() => import('./pages/admin/admin-event-registrations.jsx'))
 const AdminUsers = lazy(() => import('./pages/admin/admin-users.jsx'))
 const AdminVerifyOrganizations = lazy(() => import('./pages/admin/admin-verify-organizations.jsx'))
-const AdminCategories = lazy(() => import('./pages/admin/admin-categories.jsx'))
 const AdminReports = lazy(() => import('./pages/admin/admin-reports.jsx'))
 const AdminAuditLog = lazy(() => import('./pages/admin/admin-audit-log.jsx'))
+const AdminNotifications = lazy(() => import('./pages/admin/admin-notifications.jsx'))
 
 function useNavigationMenus() {
     useEffect(() => {
@@ -210,6 +211,7 @@ export default function App() {
                     <Route path="registration-success" element={<RegistrationSuccess />} />
                     <Route path="my-applications" element={<MyApplications />} />
                     <Route path="saved" element={<Saved />} />
+                    <Route path="organization/:slug" element={<OrganizationProfile />} />
                     <Route path="posts" element={<Posts />} />
                     <Route path="notifications" element={<Notifications />} />
                     <Route path="profile" element={<Profile />} />
@@ -257,9 +259,9 @@ export default function App() {
                     <Route path="events/:eventId/registrations" element={<AdminEventRegistrations />} />
                     <Route path="users" element={<AdminUsers />} />
                     <Route path="verify-organizations" element={<AdminVerifyOrganizations />} />
-                    <Route path="categories" element={<AdminCategories />} />
                     <Route path="reports" element={<AdminReports />} />
                     <Route path="audit-log" element={<AdminAuditLog />} />
+                    <Route path="notifications" element={<AdminNotifications />} />
                     <Route path="*" element={<ComingSoon title={t('comingSoon.admin')} home="/admin" />} />
                 </Route>
 

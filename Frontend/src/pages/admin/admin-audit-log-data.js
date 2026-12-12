@@ -86,8 +86,59 @@ export function buildTimeline(log) {
         return t.toTimeString().slice(0, 8);
     }
 
+    const isAr = (typeof document !== 'undefined' && (document.documentElement.lang || '').startsWith('ar'));
     const failed = log.status === 'Failed';
-    const map = {
+    const map = isAr ? {
+        'Login': [
+            { offset: -6, text: 'فتح المستخدم صفحة تسجيل الدخول.' },
+            { offset: -2, text: 'تم إرسال بيانات الاعتماد.' },
+            { offset: 0, text: failed ? 'فشل تسجيل الدخول — بيانات اعتماد غير صحيحة.' : 'تم تسجيل الدخول بنجاح.' }
+        ],
+        'Logout': [
+            { offset: -1, text: 'تم طلب تسجيل الخروج.' },
+            { offset: 0, text: 'انتهت الجلسة.' }
+        ],
+        'Create': [
+            { offset: -8, text: `فتح ${log.user} نموذج الإنشاء.` },
+            { offset: -3, text: 'تم تعبئة التفاصيل وإرسالها.' },
+            { offset: 0, text: failed ? 'فشل الإنشاء.' : `تم إنشاء ${log.target} بنجاح.` }
+        ],
+        'Update': [
+            { offset: -6, text: `فتح ${log.user} ${log.target}.` },
+            { offset: -2, text: 'تم إجراء التغييرات.' },
+            { offset: 0, text: failed ? 'فشل حفظ التحديث.' : 'تم حفظ التغييرات بنجاح.' }
+        ],
+        'Delete': [
+            { offset: -5, text: `فتح ${log.user} ${log.target}.` },
+            { offset: -2, text: 'تم بدء إجراء الحذف.' },
+            { offset: 0, text: failed ? 'فشل إجراء الحذف.' : `تم حذف ${log.target} بنجاح.` }
+        ],
+        'Approve': [
+            { offset: -6, text: `فتح ${log.user} قائمة المراجعة.` },
+            { offset: -2, text: `تمت مراجعة ${log.target}.` },
+            { offset: 0, text: 'تمت الموافقة.' }
+        ],
+        'Reject': [
+            { offset: -6, text: `فتح ${log.user} قائمة المراجعة.` },
+            { offset: -2, text: `تمت مراجعة ${log.target}.` },
+            { offset: 0, text: 'تم الرفض.' }
+        ],
+        'Verification': [
+            { offset: -10, text: 'تم طلب مستندات التحقق.' },
+            { offset: -4, text: 'تمت مراجعة المستندات.' },
+            { offset: 0, text: failed ? 'تعذّر إتمام عملية التحقق.' : 'تم التحقق من الجهة.' }
+        ],
+        'Permission Change': [
+            { offset: -5, text: `فتح ${log.user} إعدادات المستخدم.` },
+            { offset: -2, text: 'تم تعديل الدور والصلاحيات.' },
+            { offset: 0, text: 'تم حفظ التغييرات.' }
+        ],
+        'Export': [
+            { offset: -3, text: 'تم اختيار خيارات التصدير.' },
+            { offset: -1, text: 'تم إنشاء الملف.' },
+            { offset: 0, text: 'الملف جاهز للتحميل.' }
+        ]
+    } : {
         'Login': [
             { offset: -6, text: 'User opened the login page.' },
             { offset: -2, text: 'Credentials submitted.' },

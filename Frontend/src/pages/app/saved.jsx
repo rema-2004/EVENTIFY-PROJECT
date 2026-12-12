@@ -1,9 +1,10 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { eventService } from '../../services/user/eventService.js'
+import { INITIAL_POSTS, loadSavedPostIds, storeSavedPostIds } from './postsData.js'
 import { eventToCard, typeMeta, fetchAllPages, forgetSaved, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
 
 const CATEGORY_TAGS = {
@@ -54,6 +55,13 @@ export default function Saved() {
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
     const [toast, setToast] = useState(null)
+    const [savedPostIds, setSavedPostIds] = useState(loadSavedPostIds)
+    const savedPosts = INITIAL_POSTS.filter((post) => savedPostIds.has(post.id))
+
+    // Opportunities and posts are kept apart; ?tab=posts keeps the choice on refresh.
+    const [searchParams, setSearchParams] = useSearchParams()
+    const tab = searchParams.get('tab') === 'posts' ? 'posts' : 'opportunities'
+    const setTab = (next) => setSearchParams(next === 'posts' ? { tab: 'posts' } : {}, { replace: true })
 
     // GET /my/saved-opportunities
     useEffect(() => {
@@ -90,6 +98,19 @@ export default function Saved() {
         }
     }
 
+    const removePost = (id) => {
+        const next = new Set(savedPostIds)
+        next.delete(id)
+        storeSavedPostIds(next)
+        setSavedPostIds(next)
+        showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
+    }
+
+    const TABS = [
+        { id: 'opportunities', icon: 'event', label: ar ? 'الفرص' : 'Opportunities', count: items.length },
+        { id: 'posts', icon: 'campaign', label: ar ? 'المنشورات' : 'Posts', count: savedPosts.length },
+    ]
+
     return (
         <>
             <AppPageHead title={ar ? 'المحفوظات | EVENTIFY' : 'Saved | EVENTIFY'} />
@@ -105,9 +126,9 @@ export default function Saved() {
                 <main className="mx-auto w-full max-w-7xl px-4 py-8 pb-24 md:px-12 lg:pb-8">
 
                     {/* Back */}
-                    <div className={`mb-6 flex items-center gap-3 text-label-md ${ar ? 'flex-row-reverse' : ''}`}>
+                    <div className={`mb-6 flex items-center gap-3 text-label-md`}>
                         <Link
-                            className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-on-surface-variant hover:bg-surface-container-high transition-colors ${ar ? 'flex-row-reverse' : ''}`}
+                            className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-on-surface-variant hover:bg-surface-container-high transition-colors`}
                             to="/app/profile"
                         >
                             <span className="material-symbols-outlined" style={{ transform: ar ? 'scaleX(-1)' : 'none' }}>arrow_back</span>
@@ -116,7 +137,7 @@ export default function Saved() {
                     </div>
 
                     {/* Breadcrumb */}
-                    <div className={`mb-6 flex items-center gap-2 text-label-md ${ar ? 'flex-row-reverse' : ''}`}>
+                    <div className={`mb-6 flex items-center gap-2 text-label-md`}>
                         <Link className="text-on-surface-variant hover:text-primary transition-colors" to="/app/profile">
                             {ar ? 'الملف الشخصي' : 'Profile'}
                         </Link>
@@ -125,27 +146,120 @@ export default function Saved() {
                     </div>
 
                     {/* Header */}
-                    <div className={`mb-8 flex flex-col gap-4 md:flex-row md:items-end md:justify-between ${ar ? 'md:flex-row-reverse' : ''}`}>
-                        <div className={ar ? 'text-right' : ''}>
-                            <h1 className="font-headline-lg text-headline-lg">
-                                {ar ? 'الفرص المحفوظة' : 'Saved opportunities'}
-                            </h1>
-                            <p className="mt-1 text-on-surface-variant font-body-md text-body-md">
-                                {ar
-                                    ? 'مسابقاتك وفرصك المحفوظة مخزّنة هنا للوصول السريع.'
-                                    : 'Your saved competitions and opportunities are stored here for quick access.'}
-                            </p>
-                        </div>
-                        <button
-                            className="rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-85 shrink-0"
-                            style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
-                        >
-                            {ar ? 'إدارة العناصر المحفوظة' : 'Manage saved items'}
-                        </button>
+                    <div className="mb-6">
+                        <h1 className={`font-headline-lg text-headline-lg ${ar ? 'text-right' : ''}`}>
+                            {ar ? 'المحفوظات' : 'Saved'}
+                        </h1>
                     </div>
 
-                    {/* Cards or Empty state */}
-                    {loading ? (
+                    {/* Opportunities / Posts tabs */}
+                    <div className="mb-8 flex items-center gap-2 border-b border-outline-variant/40" role="tablist">
+                        {TABS.map((t) => {
+                            const active = tab === t.id
+                            return (
+                                <button
+                                    key={t.id}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => setTab(t.id)}
+                                    className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 font-label-md text-label-md transition-colors ${active ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant hover:text-on-surface'}`}
+                                >
+                                    <span className="material-symbols-outlined text-[20px]">{t.icon}</span>
+                                    <span>{t.label}</span>
+                                    {!(t.id === 'opportunities' && loading) && (
+                                        <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${active ? 'bg-primary/10 text-primary' : 'bg-surface-container text-on-surface-variant'}`}>{t.count}</span>
+                                    )}
+                                </button>
+                            )
+                        })}
+                    </div>
+
+                    {tab === 'posts' ? (
+                        savedPosts.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
+                                <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
+                                <h3 className="font-title-lg text-title-lg">
+                                    {ar ? 'لا توجد منشورات محفوظة' : 'No saved posts yet'}
+                                </h3>
+                                <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">
+                                    {ar
+                                        ? 'اضغط «حفظ» على أي إعلان في صفحة المنشورات وسيظهر هنا.'
+                                        : 'Tap “Save” on any announcement in the posts page and it shows up here.'}
+                                </p>
+                                <Link
+                                    className="mt-2 inline-flex items-center justify-center rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-85"
+                                    style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
+                                    to="/app/posts"
+                                >
+                                    {ar ? 'تصفح المنشورات' : 'Browse posts'}
+                                </Link>
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
+                                {savedPosts.map((post) => {
+                                    const orgName = ar ? post.org.ar : post.org.en
+                                    const title = ar ? post.title.ar : post.title.en
+                                    return (
+                                        <div key={post.id} className="flex flex-col bg-surface-container-lowest border border-outline-variant/30 rounded-xl overflow-hidden shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
+                                            <div className="h-44 relative overflow-hidden bg-surface-container">
+                                                {post.image ? (
+                                                    <img className="w-full h-full object-cover" src={post.image} alt={title} loading="lazy" />
+                                                ) : (
+                                                    <div className="w-full h-full flex items-center justify-center">
+                                                        <span className="material-symbols-outlined text-6xl text-outline">campaign</span>
+                                                    </div>
+                                                )}
+                                                <span className={`absolute top-3 ${ar ? 'right-3' : 'left-3'} rounded-full border px-3 py-1 text-[11px] font-bold backdrop-blur bg-white/90 dark:bg-black/60 ${post.badge.color}`}>
+                                                    {ar ? post.badge.ar : post.badge.en}
+                                                </span>
+                                            </div>
+                                            <div className={`flex flex-1 flex-col gap-3 p-5 ${ar ? 'text-right' : ''}`}>
+                                                <div className="flex items-center gap-2 text-xs text-on-surface-variant">
+                                                    <span className="font-bold text-on-surface">{orgName}</span>
+                                                    {post.verified && (
+                                                        <span className="material-symbols-outlined text-primary text-[15px]" style={{ fontVariationSettings: '"FILL" 1' }}>verified</span>
+                                                    )}
+                                                    <span>•</span>
+                                                    <span>{ar ? post.time.ar : post.time.en}</span>
+                                                </div>
+                                                <h3 className="font-title-md text-title-md line-clamp-2">{title}</h3>
+                                                <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
+                                                    {ar ? post.text.ar : post.text.en}
+                                                </p>
+                                                <div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-center">
+                                                    {post.attachedEvent ? (
+                                                        <Link
+                                                            to={`/app/opportunity?event=${post.attachedEvent.slug}`}
+                                                            className="inline-flex items-center justify-center rounded-full px-4 py-2 font-label-md text-label-md hover:shadow-lg transition-all text-white"
+                                                            style={{ backgroundColor: 'var(--accent)' }}
+                                                        >
+                                                            {ar ? 'الفرصة المرتبطة' : 'Linked opportunity'}
+                                                        </Link>
+                                                    ) : (
+                                                        <Link
+                                                            to="/app/posts"
+                                                            className="inline-flex items-center justify-center rounded-full px-4 py-2 font-label-md text-label-md hover:shadow-lg transition-all text-white"
+                                                            style={{ backgroundColor: 'var(--accent)' }}
+                                                        >
+                                                            {ar ? 'صفحة المنشورات' : 'Posts page'}
+                                                        </Link>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        className="inline-flex items-center justify-center rounded-full border border-outline-variant px-4 py-2 text-on-surface font-label-md text-label-md hover:border-primary hover:text-primary hover:shadow-sm transition-all"
+                                                        onClick={() => removePost(post.id)}
+                                                    >
+                                                        {ar ? 'إزالة من المحفوظات' : 'Remove from saved'}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        )
+                    ) : loading ? (
                         <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
                             <span className="material-symbols-outlined text-6xl text-outline animate-spin">progress_activity</span>
                         </div>
@@ -158,7 +272,7 @@ export default function Saved() {
                         <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
                             <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
                             <h3 className="font-title-lg text-title-lg">
-                                {ar ? 'لا يوجد شيء محفوظ بعد' : 'Nothing saved yet'}
+                                {ar ? 'لا توجد فرص محفوظة' : 'No saved opportunities yet'}
                             </h3>
                             <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">
                                 {ar
@@ -193,12 +307,6 @@ export default function Saved() {
                                                 <span className={`material-symbols-outlined ${item.iconColor} text-6xl transition-transform duration-300 group-hover:scale-110`}>{item.icon}</span>
                                             </div>
                                         )}
-                                        <div
-                                            className={`absolute top-3 ${ar ? 'right-3' : 'left-3'} rounded-full text-white px-3 py-1 font-label-sm text-label-sm uppercase ${item.catColor.startsWith('#') ? '' : item.catColor}`}
-                                            style={item.catColor.startsWith('#') ? { backgroundColor: item.catColor } : {}}
-                                        >
-                                            {ar ? item.cat.ar : item.cat.en}
-                                        </div>
                                         <div className={`absolute top-3 ${ar ? 'left-3' : 'right-3'} rounded-full bg-primary/95 text-white px-3 py-1 font-label-sm text-label-sm uppercase`}>
                                             {ar ? 'محفوظ' : 'Saved'}
                                         </div>
@@ -210,14 +318,14 @@ export default function Saved() {
                                         <p className={`font-body-sm text-body-sm text-on-surface-variant ${ar ? 'text-right' : ''}`}>
                                             {ar ? item.sub.ar : item.sub.en}
                                         </p>
-                                        <div className={`flex flex-wrap gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex flex-wrap gap-2`}>
                                             {item.tags.map((tag, i) => (
                                                 <span key={i} className={`rounded-full px-3 py-1 font-label-sm text-label-sm uppercase ${tag.cls}`}>
                                                     {ar ? tag.label.ar : tag.label.en}
                                                 </span>
                                             ))}
                                         </div>
-                                        <div className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-center ${ar ? 'sm:flex-row-reverse' : ''}`}>
+                                        <div className={`flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-center`}>
                                             <button
                                                 type="button"
                                                 className="inline-flex items-center justify-center rounded-full px-4 py-2 font-label-md text-label-md hover:shadow-lg transition-all text-white cursor-pointer"

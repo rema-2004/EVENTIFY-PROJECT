@@ -77,7 +77,7 @@ export default function AdminEventReviewDetails() {
 
     return (
         <>
-            <AppPageHead title="Event Review Details | EVENTIFY" />
+            <AppPageHead title={ar ? 'تفاصيل مراجعة الفعالية | EVENTIFY' : 'Event Review Details | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />

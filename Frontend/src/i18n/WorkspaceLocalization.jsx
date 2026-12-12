@@ -1290,6 +1290,55 @@ function localizeDates(value) {
         .replace(/\byesterday\b/g, 'أمس')
 }
 
+// Admin pages: English values from the data (audit-log activity names, report names)
+// with their Arabic text, used when the dictionary above has no key for them.
+const ADMIN_TEXT_AR = {
+    'Login': 'تسجيل الدخول',
+    'Logout': 'تسجيل الخروج',
+    'Registered Account': 'إنشاء حساب',
+    'Registered Organization': 'تسجيل جهة منظمة',
+    'Reset Password': 'إعادة تعيين كلمة المرور',
+    'Changed Password': 'تغيير كلمة المرور',
+    'Changed Email': 'تغيير البريد الإلكتروني',
+    'Requested Email Change': 'طلب تغيير البريد الإلكتروني',
+    'Updated Profile': 'تحديث الملف الشخصي',
+    'Updated Organization Profile': 'تحديث ملف الجهة المنظمة',
+    'Submitted Organization Verification': 'إرسال طلب توثيق المنظمة',
+    'Downloaded Organization License': 'تنزيل ترخيص المنظمة',
+    'Uploaded Organization License': 'رفع ترخيص المنظمة',
+    'Approved Organization': 'توثيق منظمة',
+    'Rejected Organization': 'رفض منظمة',
+    'Created Event': 'إنشاء فعالية',
+    'Updated Event': 'تعديل فعالية',
+    'Deleted Event': 'حذف فعالية',
+    'Approved Event': 'اعتماد فعالية',
+    'Rejected Event': 'رفض فعالية',
+    'Registered for Event': 'التسجيل في فعالية',
+    'Cancelled Registration': 'إلغاء تسجيل',
+    'Approved Applicant': 'قبول متقدم',
+    'Rejected Applicant': 'رفض متقدم',
+    'Submitted Team': 'إرسال فريق',
+    'Approved Team': 'قبول فريق',
+    'Rejected Team': 'رفض فريق',
+    'Activated User': 'تفعيل مستخدم',
+    'Suspended User': 'تعليق مستخدم',
+    'Banned User': 'حظر مستخدم',
+    'Deleted User': 'حذف مستخدم',
+    'Exported Audit Log': 'تصدير سجل العمليات',
+    'Unknown': 'غير معروف',
+    'New Signups Overview': 'نظرة عامة على التسجيلات الجديدة',
+    'User Demographics Report': 'تقرير خصائص المستخدمين',
+    'Active Users Snapshot': 'لمحة عن المستخدمين النشطين',
+    'Events Performance Report': 'تقرير أداء الفعاليات',
+    'Competitions Summary': 'ملخص المسابقات',
+    'Upcoming Events Report': 'تقرير الفعاليات القادمة',
+    'Events by Category': 'الفعاليات حسب التصنيف',
+    'Registrations Overview': 'نظرة عامة على التسجيلات',
+    'Weekly Registration Report': 'تقرير التسجيل الأسبوعي',
+    'Organizations Activity Report': 'تقرير نشاط الجهات المنظمة',
+    'Verified Organizations Report': 'تقرير الجهات المنظمة الموثّقة',
+}
+
 // [pattern, builder(match, translateRemainder)]
 const DYNAMIC_RULES = [
     [/^Updated (\d{1,2}:\d{2})$/, (m) => `آخر تحديث ${m[1]}`],
@@ -1303,6 +1352,7 @@ const DYNAMIC_RULES = [
     [/^(\d+) yrs experience$/, (m) => `${m[1]} سنوات خبرة`],
     [/^★ ([\d.]+) rating$/, (m) => `★ التقييم ${m[1]}`],
     [/^AI Match Score: (\d+)%$/, (m) => `درجة المطابقة بالذكاء الاصطناعي: ${m[1]}%`],
+    [/^(.+) Report — (\d+)$/, (m, tr) => `تقرير ${tr(m[1])} — ${m[2]}`],
     [/^Submitted (.+)$/, (m, tr) => `أُرسل ${tr(m[1])}`],
     [/^By (.+)$/, (m, tr) => `بواسطة ${tr(m[1])}`],
     [/^Contact: (.+)$/, (m) => `للتواصل: ${m[1]}`],
@@ -1333,6 +1383,7 @@ function translateValue(value, t, depth = 0) {
     // English text is already English: never rewrite it, or a round trip through Arabic would not restore it.
     if (!isArabicUi() || depth > 3) return value
     if (exactKey) return t(`workspace.${exactKey}`)
+    if (ADMIN_TEXT_AR[value]) return ADMIN_TEXT_AR[value]
 
     const dated = localizeDates(value)
     if (dated !== value) {

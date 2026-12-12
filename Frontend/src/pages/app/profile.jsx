@@ -12,16 +12,11 @@ import { useAuth } from '../../hooks/useAuth'
 import { profileService } from '../../services/user/profileService.js'
 import { courseService } from '../../services/user/courseService.js'
 import { challengeService } from '../../services/user/challengeService.js'
+import { eventService } from '../../services/user/eventService.js'
 import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage } from './studentApi.js'
 import { toast as showGlobalToast } from '../../utils/toast.js'
 
 const DEFAULT_COVER = 'https://lh3.googleusercontent.com/aida-public/AB6AXuBeHOaLhImSXpSf94lw-SYxPYBwlc5gBXk7btOOFAhqx_oZFBSKtgn_P2pIGvFfCBhoMLxLxt6nkAaVv6TstLXm2DSDLS1AOT6QH_IRGTfXo2OtjjsArXHvWKur1GZZ2eDK6qHuSbQcfxMGo0fzNj2QnZzFWPIyhuDuCUdRosBAChWJFtM6RTcO8__ey71pVTFe5E9QEaseLBt6QNApMCSG2FDAAUMEE4xtjtfwbTwTctscv_cpXmi6Kt9_szB4pNw3Yn5KbAGVUlRw'
-const SKILL_STYLES = [
-    'bg-primary/5 text-primary border border-primary/10',
-    'bg-secondary/5 text-secondary border border-secondary/10',
-    'bg-surface-container-high text-on-surface-variant',
-]
-
 // Shared look for the edit dialog: every button gets a hover lift and a visible press.
 const PRESS = 'transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:scale-95 active:brightness-90'
 const INPUT = 'w-full rounded-lg border border-outline-variant bg-surface px-3 py-2 text-on-surface outline-none transition-shadow focus:border-primary focus:ring-2 focus:ring-primary/20'
@@ -87,11 +82,39 @@ export default function Profile() {
     // Courses (shown as certifications) and challenge submissions (shown as featured projects).
     const [courses, setCourses] = useState([])
     const [submissions, setSubmissions] = useState([])
+    // 'loading' until the first load settles, then 'ok' or 'error'; so an empty list is
+    // never shown as "nothing added yet" while it loads or after it failed.
+    const [listsState, setListsState] = useState('loading')
     const loadLists = useCallback(() => {
-        fetchAllPages(courseService.list).then(({ items }) => setCourses(items)).catch(() => {})
-        fetchAllPages(challengeService.list).then(({ items }) => setSubmissions(items)).catch(() => {})
+        // Each list still sets itself on success even if the other one fails.
+        Promise.all([
+            fetchAllPages(courseService.list).then(({ items }) => setCourses(items)),
+            fetchAllPages(challengeService.list).then(({ items }) => setSubmissions(items)),
+        ]).then(() => setListsState('ok'), () => setListsState('error'))
     }, [])
+    const listsNotice = listsState === 'ok' ? null : (
+        <div className="py-8 text-center font-body-md text-body-md text-on-surface-variant md:col-span-2" role={listsState === 'error' ? 'alert' : 'status'}>
+            {listsState === 'loading'
+                ? (ar ? 'جارٍ التحميل...' : 'Loading...')
+                : (
+                    <>
+                        {ar ? 'تعذّر تحميل البيانات.' : 'Could not load this section.'}{' '}
+                        <button type="button" className="font-semibold text-primary hover:underline" onClick={loadLists}>
+                            {ar ? 'إعادة المحاولة' : 'Try again'}
+                        </button>
+                    </>
+                )}
+        </div>
+    )
     useEffect(() => { loadLists() }, [loadLists])
+
+    // Events, workshops and courses the student was accepted into (competitions have their own card).
+    const [eventsJoined, setEventsJoined] = useState(0)
+    useEffect(() => {
+        fetchAllPages(eventService.myRegistrations)
+            .then(({ items }) => setEventsJoined(items.filter((r) => r.status === 'confirmed' && r.event?.type !== 'competition').length))
+            .catch(() => {})
+    }, [])
 
     const coverInputRef = useRef(null)
     const cvInputRef = useRef(null)
@@ -599,17 +622,29 @@ export default function Profile() {
         }
     }
 
-    // While the dialog is open the page behind it must not scroll; Escape closes it.
+    // While any modal/dialog on this page is open, the page behind it must not
+    // scroll, and Escape closes whichever one is open (closest/most-recent first).
     useEffect(() => {
-        if (!editOpen) return undefined
+        const anyOpen = editOpen || pwOpen || privacyOpen || emailOpen || deleteOpen || !!confirmBox || !!courseForm || !!certModal
+        if (!anyOpen) return undefined
         document.body.style.overflow = 'hidden'
-        const onKey = (e) => { if (e.key === 'Escape') closeEdit() }
+        const onKey = (e) => {
+            if (e.key !== 'Escape') return
+            if (certModal) setCertModal(null)
+            else if (courseForm) closeCourse()
+            else if (confirmBox) closeConfirm()
+            else if (deleteOpen) closeDelete()
+            else if (emailOpen) closeEmail()
+            else if (privacyOpen) closePrivacy()
+            else if (pwOpen) closePw()
+            else if (editOpen) closeEdit()
+        }
         window.addEventListener('keydown', onKey)
         return () => {
             document.body.style.overflow = ''
             window.removeEventListener('keydown', onKey)
         }
-    }, [editOpen])
+    }, [editOpen, pwOpen, privacyOpen, emailOpen, deleteOpen, confirmBox, courseForm, certModal])
 
 
 
@@ -624,13 +659,13 @@ export default function Profile() {
             to: '/app/my-applications',
         },
         {
-            icon: 'bookmark_added',
+            icon: 'event_available',
             color: 'text-secondary',
             bg: 'bg-secondary/10',
-            value: String(account?.stats?.saved ?? 0),
-            label: ar ? 'فرص محفوظة' : 'Saved Opportunities',
+            value: String(eventsJoined),
+            label: ar ? 'فعاليات وورش ودورات شاركت فيها' : 'Events, Workshops & Courses Joined',
             sub: ar ? 'انقر للعرض' : 'Click to view',
-            to: '/app/saved',
+            to: '/app/my-applications',
         },
         {
             icon: 'group',
@@ -709,7 +744,7 @@ export default function Profile() {
             {courseForm && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeCourse() }}>
                     <form
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -946,7 +981,7 @@ export default function Profile() {
             {pwOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closePw() }}>
                     <form
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -1001,7 +1036,7 @@ export default function Profile() {
             {privacyOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closePrivacy() }}>
                     <div
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -1045,7 +1080,7 @@ export default function Profile() {
             {deleteOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDelete() }}>
                     <form
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -1198,7 +1233,7 @@ export default function Profile() {
             {emailOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeEmail() }}>
                     <form
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -1261,12 +1296,19 @@ export default function Profile() {
             {/* Certificate Modal */}
             {certModal && (
                 <div className="fixed inset-0 z-[9998] bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onClick={() => setCertModal(null)}>
-                    <div className="bg-white dark:bg-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl border border-gray-100 dark:border-white/10 ev-fade-up" onClick={(e) => e.stopPropagation()}>
+                    <div
+                        className="bg-white dark:bg-slate-800 rounded-2xl p-8 max-w-md w-full shadow-2xl border border-gray-100 dark:border-white/10 ev-fade-up"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="cert-modal-title"
+                        onClick={(e) => e.stopPropagation()}
+                    >
                         <div className="text-center space-y-4">
                             <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto">
                                 <span className="material-symbols-outlined text-primary text-3xl" style={{ fontVariationSettings: '"FILL" 1' }}>workspace_premium</span>
                             </div>
-                            <h3 className="text-lg font-bold text-gray-900 dark:text-white">{certModal.title}</h3>
+                            <h3 id="cert-modal-title" className="text-lg font-bold text-gray-900 dark:text-white">{certModal.title}</h3>
                             <p className="font-body-sm text-body-sm text-gray-500 dark:text-gray-400">{certModal.sub}</p>
                             {certModal.image && isPdfFile(certModal.image) ? (
                                 <a href={certModal.image} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
@@ -1325,7 +1367,7 @@ export default function Profile() {
                             </div>
                         </div>
                         <div className="px-8 pb-8 relative z-10 space-y-5">
-                            <div className={`flex flex-col md:flex-row md:items-end gap-6 ${ar ? 'md:flex-row-reverse' : ''}`}>
+                            <div className={`flex flex-col md:flex-row md:items-end gap-6`}>
                                 <div className="-mt-2 relative w-28 h-28 shrink-0">
                                     <div className="w-28 h-28 rounded-full border-4 border-surface-container-lowest overflow-hidden premium-shadow bg-surface ring-4 ring-transparent hover:ring-[color:var(--accent)]/30 hover:shadow-[0_0_30px_rgb(var(--accent-rgb)/0.3)] transition-all duration-500 group">
                                         <img className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" alt={ar ? 'صورة الملف الشخصي' : 'Profile'} src={avatarImg} />
@@ -1353,18 +1395,18 @@ export default function Profile() {
                                     )}
                                 </div>
                                 <div className={`flex-1 min-w-0 ${ar ? 'text-right' : ''}`}>
-                                    <div className={`flex items-center gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex items-center gap-2`}>
                                         <h1 className="font-headline-lg text-headline-lg text-on-surface">{profile.name}</h1>
                                         <span className="material-symbols-outlined text-primary-container" style={{ fontVariationSettings: '"FILL" 1' }} title={ar ? 'ملف موثّق' : 'Verified Profile'}>verified</span>
                                     </div>
                                     {(profile.headline || majorLabel) && (
-                                        <p className={`font-title-lg text-title-lg text-on-surface-variant flex items-center gap-1.5 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <p className={`font-title-lg text-title-lg text-on-surface-variant flex items-center gap-1.5`}>
                                             <span className="material-symbols-outlined text-[22px] shrink-0">school</span>
                                             {profile.headline || majorLabel}
                                         </p>
                                     )}
                                     {(cityLabel || profile.location) && (
-                                        <p className={`font-body-md text-body-md text-outline mt-1 flex items-center gap-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <p className={`font-body-md text-body-md text-outline mt-1 flex items-center gap-1`}>
                                             <span className="material-symbols-outlined text-[18px]">location_on</span>
                                             {cityLabel || profile.location}
                                         </p>
@@ -1385,9 +1427,9 @@ export default function Profile() {
                         {STATS.map(({ icon, color, bg, value, label, sub, to }, i) => {
                             const CardInner = (
                                 <>
-                                    <div className={`flex justify-between items-start mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex justify-between items-start mb-4`}>
                                         <span className={`material-symbols-outlined ${color} p-2 ${bg} rounded-lg group-hover:scale-110 transition-transform duration-300`}>{icon}</span>
-                                        <div className={`flex items-center gap-1 text-outline group-hover:text-primary transition-colors font-label-sm text-label-sm ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex items-center gap-1 text-outline group-hover:text-primary transition-colors font-label-sm text-label-sm`}>
                                             <span>{sub}</span>
                                             {to && (
                                                 <span
@@ -1432,15 +1474,19 @@ export default function Profile() {
 
                     {/* Experience */}
                     <section className="ev-fade-up ev-stagger-2 bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
-                        <div className={`flex justify-between items-center mb-6 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex justify-between items-center mb-6`}>
                             <h3 className="font-headline-md text-headline-md">{ar ? 'الخبرات' : 'Experience'}</h3>
-                            <button type="button" className="material-symbols-outlined text-outline hover:text-primary transition-colors" aria-label={ar ? 'إضافة خبرة' : 'Add experience'} onClick={() => openEdit('experience')}>add</button>
                         </div>
+                        {shownExperience.length === 0 && (
+                            <p className={`font-body-md text-body-md text-on-surface-variant ${ar ? 'text-right' : ''}`}>
+                                {ar ? 'لم تُضف خبرات بعد. أضفها من «تعديل الملف».' : 'No experience added yet. Add it from “Edit Profile”.'}
+                            </p>
+                        )}
                         <div className="space-y-6">
                             {shownExperience.map(({ icon, iconColor, title, org, orgColor, period, desc }, index) => (
                                 <div
                                     key={`${title}-${index}`}
-                                    className={`row-animated flex gap-4 ${ar ? 'flex-row-reverse text-right' : ''} p-3 rounded-xl hover:bg-surface-container-low/60 transition-colors duration-200`}
+                                    className={`row-animated flex gap-4 ${ar ? 'text-right' : ''} p-3 rounded-xl hover:bg-surface-container-low/60 transition-colors duration-200`}
                                     style={{ '--stagger-idx': index }}
                                 >
                                     <div className="w-12 h-12 bg-surface-container rounded-lg shrink-0 flex items-center justify-center">
@@ -1463,11 +1509,11 @@ export default function Profile() {
                         <p className="font-body-md text-body-md text-on-surface-variant mb-6">
                             {ar ? 'أبرز مهاراتك وقدراتك الأساسية المكتسبة عبر المنصة واستبيان التقييم الذكي.' : 'Showcase the participant\'s core skills and strengths extracted from CV and questionnaire.'}
                         </p>
-                        <div className={`flex flex-wrap gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex flex-wrap gap-3`}>
                             {effectiveSkills.map((label, i) => (
                                 <span
                                     key={label}
-                                    className={`row-animated px-4 py-2 font-label-md text-label-md rounded-full ${SKILL_STYLES[i % SKILL_STYLES.length]} hover:scale-105 transition-transform duration-200 cursor-default`}
+                                    className="row-animated px-4 py-2 font-label-md text-label-md rounded-full bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20 hover:scale-105 transition-transform duration-200 cursor-default"
                                     style={{ '--stagger-idx': i }}
                                 >
                                     {label}
@@ -1478,21 +1524,19 @@ export default function Profile() {
 
                     {/* Interests & Aspirations */}
                     <section className="ev-fade-up ev-stagger-3 bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
-                        <div className={`flex items-center justify-between mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex items-center justify-between mb-4`}>
                             <h3 className="font-headline-md text-headline-md">{ar ? 'مجالات الاهتمام والشغف' : 'Interests & Learning Aspirations'}</h3>
-                            <span className="material-symbols-outlined text-[color:var(--accent)]" style={{ fontVariationSettings: '"FILL" 1' }}>auto_awesome</span>
                         </div>
                         <p className="font-body-md text-body-md text-on-surface-variant mb-6">
                             {ar ? 'المجالات والمواضيع التي تتطلع لاستكشافها والتعلم فيها عبر الفعاليات ومسابقات الهاكاثون.' : 'Topics and tracks you are eager to explore and build skills in through events.'}
                         </p>
-                        <div className={`flex flex-wrap gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex flex-wrap gap-3`}>
                             {effectiveInterests.map((interest, i) => (
                                 <span
                                     key={interest}
                                     className="row-animated inline-flex items-center gap-2 px-4 py-2 font-label-md text-label-md rounded-full bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20 hover:scale-105 transition-transform duration-200 cursor-default"
                                     style={{ '--stagger-idx': i }}
                                 >
-                                    <span className="material-symbols-outlined text-[16px]">stars</span>
                                     {interest}
                                 </span>
                             ))}
@@ -1502,7 +1546,7 @@ export default function Profile() {
                     {/* Upload CV */}
                     <section className="bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
                         <div className="flex flex-col gap-4">
-                            <div className={`flex items-center justify-between mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center justify-between mb-4`}>
                                 <h3 className="font-headline-md text-headline-md">{ar ? 'رفع السيرة الذاتية' : 'Upload Your CV'}</h3>
                                 <span className="material-symbols-outlined text-primary">upload_file</span>
                             </div>
@@ -1514,23 +1558,15 @@ export default function Profile() {
                                 <p className="mt-2 font-label-md text-label-md text-on-surface-variant">
                                     {ar ? 'الصيغ المدعومة: PDF, DOCX • الحجم الأقصى: 10MB' : 'Supported formats: PDF, DOCX • Max size: 10MB'}
                                 </p>
-                                <button
-                                    className={`mt-6 inline-flex items-center justify-center rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-90 gap-2 ${ar ? 'flex-row-reverse' : ''}`}
-                                    style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
-                                    onClick={() => cvInputRef.current?.click()}
-                                >
-                                    <span className="material-symbols-outlined">cloud_upload</span>
-                                    {ar ? 'رفع السيرة الذاتية' : 'Upload CV'}
-                                </button>
                             </div>
-                            <div className={`flex items-center justify-between rounded-xl bg-surface-container-low p-4 border border-outline-variant ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center justify-between rounded-xl bg-surface-container-low p-4 border border-outline-variant`}>
                                 <div className={ar ? 'text-right' : ''}>
                                     <p className="font-label-md text-label-md">{ar ? 'السيرة الذاتية الحالية' : 'Current resume'}</p>
                                     <p className="font-label-md text-label-md text-on-surface-variant">
                                         {account?.has_cv ? `${account.cv_name || 'CV'} • ${ar ? 'محفوظة' : 'Saved'}` : (ar ? 'لم ترفع سيرة ذاتية بعد' : 'No CV uploaded yet')}
                                     </p>
                                 </div>
-                                <div className={`flex gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex gap-2 shrink-0`}>
                                     {account?.has_cv && (
                                         <button
                                             type="button"
@@ -1553,18 +1589,16 @@ export default function Profile() {
 
                     {/* Projects */}
                     <section className="bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
-                        <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8 ${ar ? 'sm:flex-row-reverse' : ''}`}>
+                        <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8`}>
                             <h3 className="font-headline-md text-headline-md">{ar ? 'المشاريع المميزة' : 'Featured Projects'}</h3>
-                            <button
-                                className={`inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md transition-opacity hover:opacity-85 gap-2 ${ar ? 'flex-row-reverse' : ''}`}
-                                style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
-                                onClick={() => openEdit('projects')}
-                            >
-                                <span className="material-symbols-outlined">add</span>
-                                {ar ? 'إضافة مشروع' : 'Add project'}
-                            </button>
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            {listsNotice}
+                            {listsState === 'ok' && shownProjects.length === 0 && (
+                                <p className="py-8 text-center font-body-md text-body-md text-on-surface-variant md:col-span-2">
+                                    {ar ? 'لم تضف أي مشروع بعد.' : 'You have not added any projects yet.'}
+                                </p>
+                            )}
                             {shownProjects.map(({ img, title, desc }, index) => (
                                 <div
                                     key={title}
@@ -1585,21 +1619,21 @@ export default function Profile() {
 
                     {/* Certifications */}
                     <section className="bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
-                        <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6 ${ar ? 'sm:flex-row-reverse' : ''}`}>
+                        <div className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6`}>
                             <div className={ar ? 'text-right' : ''}>
                                 <h3 className="font-headline-md text-headline-md">{ar ? 'الشهادات' : 'Certifications'}</h3>
                                 <p className="font-body-md text-body-md text-on-surface-variant mt-2">
                                     {ar ? 'شهاداتك ودوراتك التي أضفتها بنفسك، معروضة هنا بتنسيق نظيف وسهل القراءة.' : 'The certificates and courses you added yourself, listed here in a clean, easy-to-scan format.'}
                                 </p>
                             </div>
-                            <div className={`flex items-center gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
-                                <span className={`inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-primary font-label-sm text-label-sm ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center gap-2 shrink-0`}>
+                                <span className={`inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-2 text-primary font-label-sm text-label-sm`}>
                                     <span className="material-symbols-outlined">school</span>
                                     {ar ? `${CERTS.length} شهادات` : `${CERTS.length} certificates`}
                                 </span>
                                 <button
                                     type="button"
-                                    className={`inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md transition-opacity hover:opacity-85 gap-2 ${ar ? 'flex-row-reverse' : ''}`}
+                                    className={`inline-flex items-center justify-center rounded-full px-5 py-2 font-label-md text-label-md transition-opacity hover:opacity-85 gap-2`}
                                     style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
                                     onClick={() => openCourse(null)}
                                 >
@@ -1609,7 +1643,7 @@ export default function Profile() {
                             </div>
                         </div>
                         <div className="overflow-hidden rounded-[28px] bg-white dark:bg-slate-900 border border-outline-variant shadow-sm">
-                            <div className={`grid grid-cols-[1fr_auto] gap-4 px-5 py-4 font-label-sm text-label-sm text-on-surface-variant border-b border-outline-variant/50 ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                            <div className={`grid grid-cols-[1fr_auto] gap-4 px-5 py-4 font-label-sm text-label-sm text-on-surface-variant border-b border-outline-variant/50 ${ar ? 'text-right' : ''}`}>
                                 <span>{ar ? 'الفرصة' : 'Opportunity'}</span>
                                 <span>{ar ? 'الإجراء' : 'Action'}</span>
                             </div>
@@ -1617,14 +1651,14 @@ export default function Profile() {
                                 {CERTS.map((cert, index) => (
                                     <div
                                         key={cert.id}
-                                        className={`row-animated flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-3xl border border-surface-container-high p-4 bg-surface hover:border-primary/30 transition-all duration-200 ${ar ? 'sm:flex-row-reverse text-right' : ''}`}
+                                        className={`row-animated flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-3xl border border-surface-container-high p-4 bg-surface hover:border-primary/30 transition-all duration-200 ${ar ? 'text-right' : ''}`}
                                         style={{ '--stagger-idx': index }}
                                     >
                                         <div>
                                             <p className="font-label-md text-label-md text-on-surface">{cert.title}</p>
                                             <p className="font-body-sm text-body-sm text-on-surface-variant mt-1">{cert.sub}</p>
                                         </div>
-                                        <div className={`flex items-center gap-2 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex items-center gap-2 shrink-0`}>
                                             <button
                                                 type="button"
                                                 className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:text-primary hover:bg-surface-container transition-colors"
@@ -1653,7 +1687,8 @@ export default function Profile() {
                                         </div>
                                     </div>
                                 ))}
-                                {CERTS.length === 0 && (
+                                {listsNotice}
+                                {listsState === 'ok' && CERTS.length === 0 && (
                                     <p className="py-8 text-center font-body-md text-body-md text-on-surface-variant">
                                         {ar ? 'لم تضف أي شهادة بعد.' : 'You have not added any certificates yet.'}
                                     </p>
@@ -1674,8 +1709,8 @@ export default function Profile() {
                             { icon: 'upload_file', label: ar ? 'تحديث السيرة' : 'Update CV', cv: true },
                             { icon: 'privacy_tip', label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings', action: openPrivacy },
                         ].map(({ icon, label, cv, action }) => (
-                            <button key={label} onClick={() => (cv ? cvInputRef.current?.click() : action?.())} className={`flex items-center justify-between w-full p-3 hover:bg-surface-container dark:hover:bg-slate-800 rounded-lg transition-colors group text-on-surface dark:text-gray-200 ${ar ? 'flex-row-reverse' : ''}`}>
-                                <div className={`flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <button key={label} onClick={() => (cv ? cvInputRef.current?.click() : action?.())} className={`flex items-center justify-between w-full p-3 hover:bg-surface-container dark:hover:bg-slate-800 rounded-lg transition-colors group text-on-surface dark:text-gray-200`}>
+                                <div className={`flex items-center gap-3`}>
                                     <span className="material-symbols-outlined text-outline group-hover:text-primary">{icon}</span>
                                     <span className="font-label-md text-label-md">{label}</span>
                                 </div>
@@ -1685,7 +1720,7 @@ export default function Profile() {
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-outline-variant/30 dark:border-white/10">
-                        <div className={`flex items-center gap-2 px-2 mb-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex items-center gap-2 px-2 mb-2`}>
                             <span className="material-symbols-outlined text-outline dark:text-gray-400 text-[20px]">palette</span>
                             <h3 className="font-label-md text-label-md text-on-surface dark:text-white">
                                 {ar ? 'الثيم' : 'Theme'}
@@ -1711,25 +1746,6 @@ export default function Profile() {
                             </div>
                             <span className="font-label-md text-label-md text-on-surface-variant">{ar ? (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).ar : (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).en}</span>
                         </div>
-                    </div>
-
-                    <div className="mt-2 pt-2 border-t border-outline-variant/30 dark:border-white/10">
-                        <Link className={`flex items-center gap-3 w-full p-3 rounded-lg transition-colors text-error hover:bg-error/10 ${ar ? 'flex-row-reverse' : ''}`} to="/auth/login" onClick={logout}>
-                            <span className="material-symbols-outlined text-[18px] text-error">logout</span>
-                            <span className="font-label-md text-label-md">{ar ? 'تسجيل الخروج' : 'Sign out'}</span>
-                        </Link>
-                    </div>
-
-                    <div className="mt-auto p-4 rounded-xl bg-primary/5 dark:bg-primary/10 border border-primary/10 dark:border-primary/20">
-                        <div className={`flex items-center gap-2 mb-2 ${ar ? 'flex-row-reverse' : ''}`}>
-                            <span className="material-symbols-outlined text-primary text-[20px]" style={{ fontVariationSettings: '"FILL" 1' }}>auto_awesome</span>
-                            <p className="font-label-md text-label-md text-primary">{ar ? 'رؤية الذكاء الاصطناعي' : 'AI Insight'}</p>
-                        </div>
-                        <p className={`font-label-sm text-label-sm text-gray-600 dark:text-gray-300 ${ar ? 'text-right' : ''}`} style={{ textTransform: 'none' }}>
-                            {ar
-                                ? <>اكتمال ملفك الشخصي: <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{account?.profile_completion ?? 0}%</span>. {(account?.profile_completion ?? 0) >= 100 ? 'ملفك مكتمل، وهذا يساعدنا نقترح لك فرصاً أدق.' : 'أكمل الأقسام الناقصة لتحصل على توصيات أدق.'}</>
-                                : <>Your profile is <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{account?.profile_completion ?? 0}%</span> complete. {(account?.profile_completion ?? 0) >= 100 ? 'Your profile is complete, which helps us suggest better matches.' : 'Fill the missing sections for better matches.'}</>}
-                        </p>
                     </div>
                 </aside>
             </div>

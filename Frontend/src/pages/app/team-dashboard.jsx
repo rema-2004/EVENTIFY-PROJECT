@@ -115,6 +115,21 @@ export default function TeamDashboard() {
     const [teamSettingsOpen, setTeamSettingsOpen] = useState(() => Boolean(location.state?.openSettingsModal))
     const [memberLeaveModal, setMemberLeaveModal] = useState(false)
     const [recruitModalOpen, setRecruitModalOpen] = useState(() => Boolean(location.state?.openRecruitModal) || Boolean(searchParams.get('recruit')))
+
+    // While the member-leave confirmation is open the page behind it must not
+    // scroll, and Escape closes it (RecruitMemberModal and TeamSettingsModal
+    // handle their own Escape/scroll-lock internally).
+    useEffect(() => {
+        if (!memberLeaveModal) return undefined
+        document.body.style.overflow = 'hidden'
+        const onKey = (e) => { if (e.key === 'Escape') setMemberLeaveModal(false) }
+        window.addEventListener('keydown', onKey)
+        return () => {
+            document.body.style.overflow = ''
+            window.removeEventListener('keydown', onKey)
+        }
+    }, [memberLeaveModal])
+
     const vacantRoles = location.state?.vacantRoles || [{ en: 'Product Design', ar: 'تصميم المنتج' }]
     const [alertNotice, setAlertNotice] = useState(null)
     const noticeTimerRef = useRef(null)
@@ -216,7 +231,7 @@ export default function TeamDashboard() {
     const handleUnregisterTeam = async () => {
         const ok = await cancelMyRegistration()
         if (!ok) return
-        setAlertNotice(ar ? 'تم إلغاء تسجيل الفريق والانسحاب بنجاح.' : 'Team unregistration completed successfully.')
+        setAlertNotice(ar ? 'تم انسحاب الفريق بنجاح.' : 'Team withdrawal completed successfully.')
         setTimeout(() => {
             navigate('/app/my-applications')
         }, 1500)
@@ -290,7 +305,7 @@ export default function TeamDashboard() {
                     </Link>
                     <div className="flex items-center gap-3">
                         <AppLangToggle />
-                        <Link className="font-label-md text-label-md hover:underline" style={{ color: 'var(--accent)' }} to="/app/my-applications">
+                        <Link className="font-label-md text-label-md whitespace-nowrap hover:underline" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                             {ar ? 'طلباتي' : 'My Applications'}
                         </Link>
                     </div>
@@ -357,10 +372,10 @@ export default function TeamDashboard() {
                 </Link>
                 <div className="flex items-center gap-3">
                     <AppLangToggle />
-                    <Link className="font-label-md text-label-md hover:underline transition-colors" style={{ color: 'var(--accent)' }} to="/app/my-applications">
+                    <Link className="font-label-md text-label-md whitespace-nowrap hover:underline transition-colors" style={{ color: 'var(--accent)' }} to="/app/my-applications">
                         {ar ? 'طلباتي' : 'My Applications'}
                     </Link>
-                    <Link className="p-2 hover:bg-surface-container-low rounded-full transition-colors flex items-center justify-center" to="/app/my-applications" aria-label="Close">
+                    <Link className="p-2 hover:bg-surface-container-low rounded-full transition-colors flex items-center justify-center" to="/app/my-applications" aria-label={ar ? 'إغلاق' : 'Close'}>
                         <span className="material-symbols-outlined text-on-surface-variant">close</span>
                     </Link>
                 </div>
@@ -369,7 +384,7 @@ export default function TeamDashboard() {
             <main className="max-w-7xl mx-auto px-4 md:px-8 py-8 mb-24" dir={ar ? 'rtl' : 'ltr'}>
 
                 {/* Dashboard Header */}
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+                <div className="max-w-5xl mx-auto flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
                     <div>
                         <div className="flex items-center gap-3 mb-2">
                             <span className="px-3 py-1 rounded-full bg-secondary-container text-on-secondary-container font-label-sm text-label-sm uppercase tracking-wider">
@@ -388,7 +403,7 @@ export default function TeamDashboard() {
                                 {team?.is_recruiting ? (ar ? 'يُجنّد' : 'Recruiting') : (ar ? 'لا يستقبل أعضاء' : 'Not recruiting')}
                             </span>
                             <span className="text-outline mx-2">•</span>
-                            <span className="font-label-md text-label-md text-on-surface-variant" data-count>
+                            <span className="font-label-md text-label-md text-on-surface-variant tabular-nums">
                                 <AnimatedCounter value={members.length} /> / {maxMembers} {ar ? 'أعضاء' : 'Members'}
                             </span>
                             <span className="text-outline mx-2">•</span>
@@ -401,8 +416,8 @@ export default function TeamDashboard() {
                                 <span
                                     className={`px-3 py-1 rounded-full text-xs font-bold border ${
                                         members.length >= minMembers
-                                            ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/30'
-                                            : 'bg-amber-500/10 text-amber-700 border-amber-500/30'
+                                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                                            : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
                                     }`}
                                 >
                                     {members.length >= minMembers
@@ -410,13 +425,17 @@ export default function TeamDashboard() {
                                         : (ar ? `ينقصه ${minMembers - members.length} للوصول للحد الأدنى` : `${minMembers - members.length} more needed to reach the minimum`)}
                                 </span>
                             )}
-                            <span className="text-outline mx-2">•</span>
-                            <span className="font-label-sm text-label-sm text-outline">
-                                {ar ? currentComp.track.ar : currentComp.track.en}
-                            </span>
+                            {(ar ? currentComp.track.ar : currentComp.track.en) && (
+                                <>
+                                    <span className="text-outline mx-2">•</span>
+                                    <span className="font-label-sm text-label-sm text-outline">
+                                        {ar ? currentComp.track.ar : currentComp.track.en}
+                                    </span>
+                                </>
+                            )}
                         </div>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
                         {userRole === 'leader' ? (
                             <>
                                 {canShowSubmit && (
@@ -427,7 +446,7 @@ export default function TeamDashboard() {
                                         title={submitBlockedReason || undefined}
                                         aria-disabled={Boolean(submitBlockedReason)}
                                         onClick={handleSubmitTeam}
-                                        className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md transition-all ${
+                                        className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md whitespace-nowrap transition-all ${
                                             submitBlockedReason
                                                 ? 'bg-surface-container-highest text-on-surface-variant cursor-not-allowed border border-outline-variant opacity-80'
                                                 : 'shadow-md active:scale-95 text-white bg-emerald-600 hover:bg-emerald-700'
@@ -439,13 +458,13 @@ export default function TeamDashboard() {
                                 )}
                                 <button
                                     onClick={() => setTeamSettingsOpen(true)}
-                                    className="flex items-center gap-2 px-6 py-3 rounded-full border border-outline text-on-surface font-label-md text-label-md hover:bg-surface-container-low transition-all active:scale-95"
+                                    className="flex items-center gap-2 px-6 py-3 rounded-full border border-outline text-on-surface font-label-md text-label-md whitespace-nowrap hover:bg-surface-container-low transition-all active:scale-95"
                                 >
                                     <span className="material-symbols-outlined text-[18px]">settings</span>
                                     {ar ? 'إعدادات الفريق' : 'Team Settings'}
                                 </button>
                                 <button
-                                    className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md transition-all ${
+                                    className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md whitespace-nowrap transition-all ${
                                         isTeamFull
                                             ? 'bg-surface-container-highest text-on-surface-variant cursor-not-allowed border border-outline-variant opacity-80'
                                             : 'shadow-md active:scale-95 text-white bg-[color:var(--accent)]'
@@ -529,7 +548,7 @@ export default function TeamDashboard() {
                                 <span className={`material-symbols-outlined text-xl ${warn ? 'text-amber-600' : 'text-emerald-600'}`}>{warn ? 'warning' : 'check_circle'}</span>
                                 <span className="text-sm font-bold">{alertNotice}</span>
                             </div>
-                            <button onClick={() => setAlertNotice(null)} className={warn ? 'text-amber-600 hover:text-amber-900' : 'text-emerald-600 hover:text-emerald-900'}>
+                            <button onClick={() => setAlertNotice(null)} className={warn ? 'text-amber-600 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-100' : 'text-emerald-600 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-100'}>
                                 <span className="material-symbols-outlined text-base">close</span>
                             </button>
                         </div>

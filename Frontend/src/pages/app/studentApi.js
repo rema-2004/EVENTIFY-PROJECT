@@ -40,7 +40,7 @@ export function formatDate(iso, ar, opts = { month: 'short', day: 'numeric', yea
     if (!iso) return ''
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ''
-    return d.toLocaleDateString(ar ? 'ar' : 'en-US', { timeZone: APP_TIME_ZONE, ...opts })
+    return d.toLocaleDateString(ar ? 'ar-u-nu-latn' : 'en-US', { timeZone: APP_TIME_ZONE, ...opts })
 }
 
 export function formatDateRange(startIso, endIso, ar) {
@@ -116,6 +116,7 @@ export function eventToCard(ev, ar) {
         title: ev.title,
         sub: subParts.join(' · '),
         org: orgName,
+        orgSlug: ev.organization?.slug || '',
         description: ev.description || '',
         requirements: ev.requirements || '',
         location: ev.location || '',
@@ -181,6 +182,11 @@ export function readSelected() {
     } catch {
         return null
     }
+}
+
+/** A student's view of an organization's profile (slug from event.organization). */
+export function organizationUrl(slug) {
+    return `/app/organization/${encodeURIComponent(slug)}`
 }
 
 export function opportunityUrl(slug) {

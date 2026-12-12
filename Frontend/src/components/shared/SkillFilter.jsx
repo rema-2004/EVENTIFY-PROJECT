@@ -134,7 +134,7 @@ export default function SkillFilter({
                                                 setIsOpen(false)
                                             }}
                                             className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-sm transition-colors cursor-pointer ${
-                                                ar ? 'flex-row-reverse text-right' : 'text-left'
+                                                ar ? 'text-right' : 'text-left'
                                             } ${
                                                 isSelected
                                                     ? 'bg-primary/10 text-[#FF4D2E] font-bold'

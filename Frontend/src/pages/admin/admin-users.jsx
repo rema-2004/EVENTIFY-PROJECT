@@ -2,6 +2,7 @@ import { useState } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
+import ConfirmDialog from '../../components/shared/ConfirmDialog'
 import { useLanguage } from '../../hooks/useLanguage'
 import { toast } from '../../utils/toast'
 import '../../styles/admin/admin.css'
@@ -52,6 +53,7 @@ export default function AdminUsers() {
     const [roleFilter, setRoleFilter] = useState('all')
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
+    const [pendingDelete, setPendingDelete] = useState(null)
 
     // Filtering and paging are derived from state on every render.
     const query = search.trim().toLowerCase()
@@ -81,38 +83,26 @@ export default function AdminUsers() {
         else toast(t(`${user.name} reinstated`, `تمت إعادة تفعيل حساب ${user.name}`), 'success')
     }
 
-    const deleteUser = (user) => {
-        if (!window.confirm(t('Delete this record? This cannot be undone.', 'حذف هذا السجل؟ لا يمكن التراجع عن ذلك.'))) return
+    const deleteUser = (user) => setPendingDelete(user)
+
+    const cancelDelete = () => setPendingDelete(null)
+
+    const confirmDelete = () => {
+        const user = pendingDelete
+        if (!user) return
+        setPendingDelete(null)
         setUsers((prev) => prev.filter((u) => u.id !== user.id))
         toast(t(`${user.name} deleted`, `تم حذف ${user.name}`), 'error')
     }
 
-    const countLabel = matching.length === 0
-        ? t('0 users', '0 مستخدم')
-        : t(
-            `Showing ${start + 1}–${start + pageUsers.length} of ${matching.length} users`,
-            `عرض ${start + 1}–${start + pageUsers.length} من ${matching.length} مستخدم`,
-        )
-
     return (
         <>
-            <AppPageHead title="Manage Users | EVENTIFY" />
+            <AppPageHead title={ar ? 'إدارة المستخدمين | EVENTIFY' : 'User Management | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex">
                 <AdminSidebar />
                 <main className="flex-1 w-full px-4 md:px-10 pt-6 pb-24 lg:pb-8">
                     <AdminTopbar title={t('Manage Users', 'إدارة المستخدمين')} />
-                    <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
-                        <div>
-                            <p className="text-on-surface-variant font-body-md mt-1">
-                                {t(
-                                    'Search, filter, and moderate participant and organizer accounts.',
-                                    'ابحث في حسابات المشاركين والمنظمين وصنّفها وأدِرها.',
-                                )}{" "}
-                                <span className="font-semibold text-on-surface">{countLabel}</span>
-                            </p>
-                        </div>
-                    </div>
                     <div className="flex flex-col md:flex-row gap-4 mb-6">
                         <div className="flex-1 relative">
                             <span className="material-symbols-outlined absolute start-4 top-1/2 -translate-y-1/2 text-outline">
@@ -253,6 +243,14 @@ export default function AdminUsers() {
                     </div>
                 </main>
             </div>
+            <ConfirmDialog
+                open={Boolean(pendingDelete)}
+                title={t('Delete this record?', 'حذف هذا السجل؟')}
+                message={t('This cannot be undone.', 'لا يمكن التراجع عن ذلك.')}
+                confirmLabel={t('Delete', 'حذف')}
+                onConfirm={confirmDelete}
+                onCancel={cancelDelete}
+            />
         </>
     )
 }

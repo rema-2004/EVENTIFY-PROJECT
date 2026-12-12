@@ -25,8 +25,8 @@ const MESSAGES = [
     {
         role: 'ai',
         text: {
-            en: <>I found 3 strong matches. The top one is a <strong>98% match</strong> — the Global AI Innovation Challenge, a hackathon focused on applied AI. Want me to summarize it or check your compatibility in detail?</>,
-            ar: <>وجدت 3 تطابقات قوية. الأفضل هو تطابق <strong>98%</strong> — تحدي الابتكار العالمي بالذكاء الاصطناعي، هاكاثون متخصص في الذكاء الاصطناعي التطبيقي. هل تريد ملخصاً أو فحص التوافق بالتفصيل؟</>,
+            en: <>I found 3 strong matches. The top one is the <strong>Global AI Innovation Challenge</strong>, a hackathon focused on applied AI. Want me to summarize it or check your compatibility in detail?</>,
+            ar: <>وجدت 3 فرص تناسب مهاراتك. أبرزها <strong>تحدي الابتكار العالمي بالذكاء الاصطناعي</strong>، هاكاثون متخصص في الذكاء الاصطناعي التطبيقي. هل تريد ملخصاً أو فحص التوافق بالتفصيل؟</>,
         },
         actions: [
             { icon: 'summarize',  iconColor: 'text-primary',           to: '/app/opportunity', label: { en: 'Summarize it',        ar: 'تلخيصه' } },
@@ -45,18 +45,18 @@ export default function Rafeeq() {
 
     return (
         <>
-            <AppPageHead title="Rafeeq AI | EVENTIFY" />
+            <AppPageHead title={ar ? 'رفيق AI | EVENTIFY' : 'Rafeeq AI | EVENTIFY'} />
 
             {/* Top Bar */}
             <header className="sticky top-0 z-50 w-full h-16 bg-surface/90 border-b border-outline-variant/30 backdrop-blur-md flex items-center px-container-margin-mobile md:px-container-margin-desktop"> 
-                <div className="flex flex-wrap justify-between items-center gap-y-2 w-full max-w-[900px] mx-auto">
+                <div className="flex justify-between items-center gap-3 w-full max-w-[900px] mx-auto">
                     {/* Back */}
                     <Link
                         className="flex items-center gap-2 text-on-surface-variant hover:text-on-surface transition-colors"
                         to="/app"
                     >
                         <span className="material-symbols-outlined">{ar ? 'arrow_forward' : 'arrow_back'}</span>
-                        <span className="font-label-md text-label-md">{ar ? 'رجوع' : 'Back'}</span>
+                        <span className="sr-only sm:not-sr-only font-label-md text-label-md">{ar ? 'رجوع' : 'Back'}</span>
                     </Link>
 
                     {/* Brand + demo badge */}
@@ -65,18 +65,18 @@ export default function Rafeeq() {
                             <span className="material-symbols-outlined text-white" style={{ fontSize: 20 }}>smart_toy</span>
                         </div>
                         <span className="font-title-md text-title-md">{ar ? 'رفيق' : 'Rafeeq'}</span>
-                        <span className="px-2 py-0.5 rounded-full font-label-sm text-label-sm bg-surface-container-highest text-on-surface-variant uppercase tracking-wide">
+                        <span className="hidden sm:inline px-2 py-0.5 rounded-full font-label-sm text-label-sm bg-surface-container-highest text-on-surface-variant uppercase tracking-wide">
                             Demo
                         </span>
                     </div>
 
                     {/* Mode toggle */}
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2 sm:gap-3">
 <AppLangToggle />
 <div className="flex bg-surface-container rounded-full p-1">
                         <button
                             type="button"
-                            className="px-4 py-1.5 rounded-full font-label-sm text-label-sm transition-all"
+                            className="px-3 sm:px-4 py-1.5 rounded-full font-label-sm text-label-sm transition-all"
                             style={{ backgroundColor: '#fff', color: 'var(--accent)', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}
                             aria-current="page"
                         >
@@ -84,7 +84,7 @@ export default function Rafeeq() {
                         </button>
                         <button
                             type="button"
-                            className="px-4 py-1.5 rounded-full font-label-sm text-label-sm text-on-surface-variant transition-all hover:text-on-surface"
+                            className="px-3 sm:px-4 py-1.5 rounded-full font-label-sm text-label-sm text-on-surface-variant transition-all hover:text-on-surface"
                             onClick={() => navigate('/app/rafeeq/voice')}
                         >
                             {ar ? 'صوت' : 'Voice'}

@@ -150,14 +150,15 @@ export default function CreateTeam() {
             <AppPageHead title={ar ? 'إنشاء وتسجيل فريق | EVENTIFY' : 'Create & Register Team | EVENTIFY'} />
 
             {/* Task-flow glass header */}
-            <header className="sticky top-0 z-50 w-full h-16 border-b border-white/10 dark:border-white/5 bg-surface/80 backdrop-blur-xl flex items-center px-6 transition-all">
+            <header className="sticky top-0 z-50 w-full h-16 border-b border-white/10 dark:border-white/5 bg-surface/80 backdrop-blur-xl flex items-center gap-2 px-4 sm:px-6 transition-all">
                 <Link className="flex items-center gap-2" to="/app">
                     <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
                     <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
-                <AppLangToggle className="ml-auto mr-3" />
+                <AppLangToggle className="ms-auto me-3" />
                 <Link
-                    className="mr-3 font-label-md text-label-md px-3.5 py-1.5 rounded-full bg-primary/10 text-primary hover:bg-primary/15 transition-colors"
+                    className="me-3 font-label-md text-label-md whitespace-nowrap"
+                    style={{ color: 'var(--accent)' }}
                     to="/app/my-applications"
                 >
                     {ar ? 'طلباتي' : 'My Applications'}
@@ -165,7 +166,7 @@ export default function CreateTeam() {
                 <Link
                     className="p-2 hover:bg-surface-container-high rounded-full transition-colors text-on-surface-variant hover:text-on-surface"
                     to="/app/participation-type"
-                    aria-label="Close"
+                    aria-label={ar ? 'إغلاق' : 'Close'}
                 >
                     <span className="material-symbols-outlined">close</span>
                 </Link>
@@ -180,12 +181,12 @@ export default function CreateTeam() {
 
                     {/* Stepper & Heading Hero */}
                     <div className="w-full max-w-2xl mb-8 space-y-4">
-                        <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                        <div className={`flex items-center justify-between`}>
                             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/20 text-[color:var(--accent)] text-xs font-bold uppercase tracking-wider">
                                 <span className="w-2 h-2 rounded-full bg-[color:var(--accent)] animate-ping" />
                                 {ar ? 'الخطوة 2 من 3' : 'Step 2 of 3'}
                             </div>
-                            <span className="text-xs font-medium text-on-surface-variant font-mono">
+                            <span className="text-xs font-medium text-on-surface-variant">
                                 {ar ? 'إعداد الفريق والمشاركين' : 'Team Setup & Roster'}
                             </span>
                         </div>
@@ -216,7 +217,7 @@ export default function CreateTeam() {
 
                             {/* ── CARD SELECTION: Ready vs Recruiting ───────────────────────── */}
                             <section className="space-y-3">
-                                <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex items-center justify-between`}>
                                     <label className="text-sm font-bold tracking-wide uppercase text-on-surface">
                                         {ar ? '1. حدد حالة الفريق' : '1. Select Team Status'}
                                     </label>
@@ -238,7 +239,7 @@ export default function CreateTeam() {
                                         onClick={() => handleModeChange('ready')}
                                         onKeyDown={(e) => e.key === 'Enter' && handleModeChange('ready')}
                                     >
-                                        <div className={`flex items-start justify-between mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex items-start justify-between mb-4`}>
                                             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${
                                                 teamMode === 'ready'
                                                     ? 'bg-[color:var(--accent)] text-white shadow-md shadow-[color:var(--accent)]/30'
@@ -268,7 +269,7 @@ export default function CreateTeam() {
                                         </div>
 
                                         {/* Active Indicator Pin */}
-                                        <div className={`mt-4 pt-3 border-t border-outline-variant/30 flex items-center gap-2 ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                        <div className={`mt-4 pt-3 border-t border-outline-variant/30 flex items-center gap-2 ${ar ? 'text-right' : ''}`}>
                                             <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${teamMode === 'ready' ? 'border-[color:var(--accent)] bg-[color:var(--accent)]' : 'border-outline'}`}>
                                                 {teamMode === 'ready' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                                             </div>
@@ -290,7 +291,7 @@ export default function CreateTeam() {
                                         onClick={() => handleModeChange('recruiting')}
                                         onKeyDown={(e) => e.key === 'Enter' && handleModeChange('recruiting')}
                                     >
-                                        <div className={`flex items-start justify-between mb-4 ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`flex items-start justify-between mb-4`}>
                                             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-110 ${
                                                 teamMode === 'recruiting'
                                                     ? 'bg-gradient-to-tr from-amber-500 to-[color:var(--accent)] text-white shadow-md shadow-amber-500/30'
@@ -320,7 +321,7 @@ export default function CreateTeam() {
                                         </div>
 
                                         {/* Active Indicator Pin */}
-                                        <div className={`mt-4 pt-3 border-t border-outline-variant/30 flex items-center gap-2 ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                                        <div className={`mt-4 pt-3 border-t border-outline-variant/30 flex items-center gap-2 ${ar ? 'text-right' : ''}`}>
                                             <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${teamMode === 'recruiting' ? 'border-[color:var(--accent)] bg-[color:var(--accent)]' : 'border-outline'}`}>
                                                 {teamMode === 'recruiting' && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
                                             </div>
@@ -351,6 +352,7 @@ export default function CreateTeam() {
                                             <input
                                                 className={`w-full h-13 ${ar ? 'pr-12 pl-4 text-right' : 'pl-12 pr-4'} rounded-2xl border border-outline-variant/60 bg-surface-container-low/40 focus:bg-surface focus:ring-2 focus:ring-[color:var(--accent)]/20 focus:border-[color:var(--accent)] transition-all outline-none text-sm font-medium`}
                                                 id="team-name"
+                                                maxLength={150}
                                                 placeholder={ar ? 'مثال: فرسان الذكاء الاصطناعي (AI Pioneers)' : 'e.g. AI Pioneers'}
                                                 required
                                                 type="text"
@@ -364,11 +366,12 @@ export default function CreateTeam() {
                                     <div className="space-y-1.5">
                                         <label className="text-xs font-semibold text-on-surface" htmlFor="team-desc">
                                             {ar ? 'رسالة الفريق وفكرة المشروع' : 'Team Mission / Project Idea'}
-                                            <span className="text-on-surface-variant font-normal mr-1">({ar ? 'مختصر' : 'brief'})</span>
+                                            <span className="text-on-surface-variant font-normal mx-1">({ar ? 'مختصر' : 'brief'})</span>
                                         </label>
                                         <textarea
                                             className="w-full p-4 rounded-2xl border border-outline-variant/60 bg-surface-container-low/40 focus:bg-surface focus:ring-2 focus:ring-[color:var(--accent)]/20 focus:border-[color:var(--accent)] transition-all outline-none text-sm font-medium resize-none"
                                             id="team-desc"
+                                            maxLength={1000}
                                             placeholder={ar ? 'اكتب نبذة سريعة عن هدف فريقكم في هذه المسابقة وما تنوون بناؤه...' : 'Write a quick summary of what your team plans to build in this competition...'}
                                             required
                                             rows={3}
@@ -411,7 +414,7 @@ export default function CreateTeam() {
                                         visible
                                             ? 'bg-amber-500/10 border-amber-500/30'
                                             : 'bg-emerald-500/10 border-emerald-500/30'
-                                    } ${ar ? 'flex-row-reverse' : ''}`}>
+                                    }`}>
                                         <div className={`flex flex-col ${ar ? 'text-right' : ''}`}>
                                             <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
                                                 <span className={`w-2 h-2 rounded-full ${visible ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'}`} />
@@ -434,7 +437,7 @@ export default function CreateTeam() {
                                                 onChange={() => setVisible((v) => !v)}
                                             />
                                             <div
-                                                className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all transition-colors"
+                                                className="w-11 h-6 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all transition-colors"
                                                 style={{ backgroundColor: visible ? 'var(--accent)' : 'var(--color-surface-container-highest)' }}
                                             />
                                         </label>
@@ -443,12 +446,12 @@ export default function CreateTeam() {
 
                                 {/* Visual Squad Roster Slots (Gaming / Hackathon aesthetic) */}
                                 <div className="pt-2 border-t border-outline-variant/30">
-                                    <div className={`flex items-center justify-between mb-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex items-center justify-between mb-3`}>
                                         <span className="text-xs font-bold text-on-surface flex items-center gap-1.5">
                                             <span className="material-symbols-outlined text-primary text-[18px]">group</span>
                                             {ar ? 'توزيع مقاعد الفريق' : 'Team Roster Slots'}
                                         </span>
-                                        <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface">
+                                        <span className="text-xs font-bold tabular-nums px-2.5 py-0.5 rounded-full bg-surface-container-highest text-on-surface">
                                             {currentMemberCount} / {maxMembers} {ar ? 'مقاعد مشغولة' : 'Slots Filled'}
                                         </span>
                                     </div>
@@ -469,7 +472,7 @@ export default function CreateTeam() {
                                             <div key={member} className="p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 flex flex-col items-center text-center relative group">
                                                 <button
                                                     type="button"
-                                                    className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-1 rounded-full bg-error/10 text-error hover:bg-error/20 transition-opacity"
+                                                    className="absolute top-1 end-1 opacity-0 group-hover:opacity-100 p-1 rounded-full bg-error/10 text-error hover:bg-error/20 transition-opacity"
                                                     onClick={() => removeMember(member)}
                                                     title={ar ? 'إزالة' : 'Remove'}
                                                 >
@@ -509,7 +512,7 @@ export default function CreateTeam() {
 
                             {/* ── SECTION 4: Add Teammates Input Box ─────────────────────── */}
                             <section className="space-y-3">
-                                <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex items-center justify-between`}>
                                     <label className="text-sm font-bold tracking-wide uppercase text-on-surface">
                                         {ar ? '3. إضافة أعضاء الفريق (عبر الإيميل أو اسم المستخدم)' : '3. Add Teammates (Email or Username)'}
                                     </label>
@@ -518,7 +521,7 @@ export default function CreateTeam() {
                                     </span>
                                 </div>
 
-                                <div className={`flex gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex gap-2`}>
                                     <div className="flex-1 relative">
                                         <span className={`material-symbols-outlined absolute ${ar ? 'right-4' : 'left-4'} top-1/2 -translate-y-1/2 text-outline text-[20px]`}>
                                             alternate_email
@@ -559,7 +562,7 @@ export default function CreateTeam() {
                                 </div>
 
                                 {memberError && (
-                                    <div className={`p-3 rounded-xl bg-error/10 border border-error/20 flex items-center gap-2 text-xs text-error font-medium fade-in ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`p-3 rounded-xl bg-error/10 border border-error/20 flex items-center gap-2 text-xs text-error font-medium fade-in`}>
                                         <span className="material-symbols-outlined text-[18px]">warning</span>
                                         <span>{memberError}</span>
                                     </div>
@@ -568,7 +571,7 @@ export default function CreateTeam() {
 
                             {/* ── SECTION 5: Skills & Tech Stack ────────────────────────── */}
                             <section className="space-y-3">
-                                <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex items-center justify-between`}>
                                     <label className="text-sm font-bold tracking-wide uppercase text-on-surface">
                                         {teamMode === 'recruiting'
                                             ? (ar ? '4. المهارات المطلوبة للمنضمين الجدد' : '4. Required Candidate Skills')
@@ -582,7 +585,7 @@ export default function CreateTeam() {
                                 </div>
 
                                 {/* Skills Box */}
-                                <div className={`p-3.5 rounded-2xl border border-outline-variant bg-surface min-h-[58px] flex flex-wrap gap-2 items-center focus-within:ring-2 focus-within:ring-[color:var(--accent)]/20 focus-within:border-[color:var(--accent)] transition-all ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`p-3.5 rounded-2xl border border-outline-variant bg-surface min-h-[58px] flex flex-wrap gap-2 items-center focus-within:ring-2 focus-within:ring-[color:var(--accent)]/20 focus-within:border-[color:var(--accent)] transition-all`}>
                                     {skills.map((s) => (
                                         <div
                                             key={s}
@@ -593,7 +596,7 @@ export default function CreateTeam() {
                                                 type="button"
                                                 className="p-0.5 rounded-full hover:bg-primary/20 text-primary transition-colors"
                                                 onClick={() => removeSkill(s)}
-                                                aria-label="Remove skill"
+                                                aria-label={ar ? 'إزالة المهارة' : 'Remove skill'}
                                             >
                                                 <span className="material-symbols-outlined text-[14px]">close</span>
                                             </button>
@@ -607,11 +610,12 @@ export default function CreateTeam() {
                                         onChange={(e) => setSkillInput(e.target.value)}
                                         onKeyDown={addSkill}
                                         dir={ar ? 'rtl' : 'ltr'}
+                                        style={{ border: 'none', boxShadow: 'none' }}
                                     />
                                 </div>
 
                                 {/* Quick AI Skill Pills */}
-                                <div className={`flex flex-wrap items-center gap-1.5 pt-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                                <div className={`flex flex-wrap items-center gap-1.5 pt-1`}>
                                     <span className="text-[11px] text-on-surface-variant font-medium">
                                         {ar ? 'اقتراحات سريعة:' : 'Quick tags:'}
                                     </span>
@@ -636,12 +640,12 @@ export default function CreateTeam() {
                             </section>
 
                             {/* ── SUBMIT ACTIONS BAR ────────────────────────────────────── */}
-                            <div className={`flex items-center justify-between pt-6 border-t border-outline-variant/50 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center justify-between pt-6 border-t border-outline-variant/50`}>
                                 <Link
                                     className="px-6 py-3 rounded-full text-on-surface-variant font-bold text-sm hover:bg-surface-container-high transition-all active:scale-95"
                                     to="/app/participation-type"
                                 >
-                                    {ar ? '← رجوع' : '← Back'}
+                                    {ar ? '→ رجوع' : '← Back'}
                                 </Link>
                                 <button
                                     className="px-9 py-3.5 rounded-full font-bold text-sm text-white shadow-xl shadow-[color:var(--accent)]/25 hover:shadow-2xl hover:shadow-[color:var(--accent)]/40 active:scale-95 transition-all flex items-center gap-2 group"

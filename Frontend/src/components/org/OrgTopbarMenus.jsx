@@ -161,7 +161,7 @@ function Avatar({ account, className }) {
 
 /**
  * Organization button + dropdown (profile, settings, sign out).
- * `accent` reproduces the create-event page variant (orange avatar, no sign-out row).
+ * `accent` reproduces the create-event page variant (orange avatar).
  */
 export function OrgProfileMenu({ ar: arProp = false, accent = false }) {
     const { account } = useAuth()
@@ -199,23 +199,10 @@ export function OrgProfileMenu({ ar: arProp = false, accent = false }) {
                     <p className="font-semibold text-xs text-on-surface">{name}</p>
                     <p className="text-[11px] text-on-surface-variant truncate">{orgStatusLine(account, ar)}</p>
                 </div>
-                <Link className="org-dropdown__item" to="/org/profile">
-                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">apartment</span>
-                    <span>{ar ? 'ملف المنظمة' : 'Organization Profile'}</span>
+                <Link className="org-dropdown__item text-error hover:bg-error/10" to="/auth/login" onClick={clearSession}>
+                    <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>
+                    <span className="text-error font-medium">{ar ? 'تسجيل الخروج' : 'Sign out'}</span>
                 </Link>
-                <Link className="org-dropdown__item" to="/org/settings">
-                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant" aria-hidden="true">settings</span>
-                    <span>{ar ? 'الإعدادات' : 'Settings'}</span>
-                </Link>
-                {!accent && (
-                    <>
-                        <div className="my-1 border-t border-outline-variant/40" />
-                        <Link className="org-dropdown__item text-error hover:bg-error/10" to="/auth/login" onClick={clearSession}>
-                            <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>
-                            <span className="text-error font-medium">{ar ? 'تسجيل الخروج' : 'Sign out'}</span>
-                        </Link>
-                    </>
-                )}
             </div>
         </div>
     )

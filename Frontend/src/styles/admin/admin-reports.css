@@ -57,7 +57,7 @@ html.dark .quick-report-card__icon {
 
 .dash-table th[data-sort] .sort-arrow {
     display: inline-block;
-    margin-left: 4px;
+    margin-inline-start: 4px;
     opacity: .35;
     font-size: 10px;
 }
@@ -129,7 +129,7 @@ html.dark .quick-report-card__icon {
 .row-menu__panel {
     position: absolute;
     top: calc(100% + 6px);
-    right: 0;
+    inset-inline-end: 0;
     z-index: 50;
     min-width: 140px;
     background: var(--surface);
@@ -146,7 +146,7 @@ html.dark .quick-report-card__icon {
 .row-menu__panel button {
     display: block;
     width: 100%;
-    text-align: left;
+    text-align: start;
     padding: 8px 10px;
     border-radius: var(--radius-sm);
     font-size: 13px;

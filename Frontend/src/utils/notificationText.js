@@ -40,6 +40,7 @@ const ARABIC = {
     team_join_approved: ([team]) => `تم قبولك في الفريق "${team}".`,
     team_join_rejected: ([team]) => `تم رفض طلب انضمامك إلى الفريق "${team}".`,
     event_updated: ([event], n, data) => `قام المنظم بتحديث "${event}".${changesAr(data.changes)}`,
+    event_cancelled: ([event]) => `تم إلغاء الفعالية "${event}" من قبل المنظّم.`,
     registration_cancelled: ([event], n, data) =>
         `ألغى ${studentName(n, data, ' cancelled')} التسجيل في "${event}".`,
     team_member_joined: ([team, event], n, data) =>
@@ -53,6 +54,11 @@ const ARABIC = {
     },
     team_below_minimum: ([team]) =>
         `عدد أعضاء فريقك "${team}" أقل من الحد الأدنى. أضف عضواً قبل إغلاق التسجيل وإلا سيُلغى الفريق.`,
+    event_approved: ([event]) => `تم اعتماد فعاليتك "${event}" وهي منشورة الآن.`,
+    event_rejected: ([event], n, data) => {
+        const reason = data?.reason || String(n.message || '').split('Reason:')[1]?.trim()
+        return `لم يتم اعتماد فعاليتك "${event}".${reason ? ` السبب: ${reason}` : ''}`
+    },
     team_cancelled: ([team, event]) =>
         `تم إلغاء الفريق "${team}" لأنه لم يصل إلى الحد الأدنى من الأعضاء قبل إغلاق التسجيل في "${event}".`,
 }
@@ -68,6 +74,9 @@ const NAME_FIELDS = {
     registration_approved: ['event_title'],
     registration_rejected: ['event_title'],
     event_updated: ['event_title'],
+    event_cancelled: ['event_title'],
+    event_approved: ['event_title'],
+    event_rejected: ['event_title'],
     registration_cancelled: ['event_title'],
     team_leader_changed: ['team_name'],
     team_join_approved: ['team_name'],

@@ -7,6 +7,7 @@ import { orgAuthService } from '../../services/organization/orgAuthService.js'
 import { ApiError } from '../../services/http'
 import { errorText } from '../../utils/errorText'
 import { toast } from '../../utils/toast'
+import { VISUAL_BADGE, VisualRow, VisualShell } from './AuthVisual'
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
 
@@ -25,28 +26,20 @@ async function requestResetLink(email) {
 
 function Visual({ t }) {
     return (
-        <>
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(255,255,255,0.14),transparent_45%)]"></div>
-            <div className="relative z-10 text-white max-w-md space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-white/90 text-sm font-semibold">
-                    <span className="material-symbols-outlined text-[18px]">shield</span>
-                    {t('auth.login.visualBadge')}
-                </div>
-                <span className="material-symbols-outlined text-5xl" style={{ fontVariationSettings: "'FILL' 1" }}>lock_reset</span>
-                <h2 className="font-headline-md text-headline-md">{t('auth.forgotPassword.visualTitle')}</h2>
-                <p className="font-body-md text-body-md text-white/85">{t('auth.forgotPassword.visualDesc')}</p>
-                <div className="grid grid-cols-1 gap-3 pt-2">
-                    <div className="flex items-center gap-3 rounded-2xl bg-white/12 backdrop-blur-sm px-4 py-3 border border-white/10">
-                        <span className="material-symbols-outlined text-[20px]">timer</span>
-                        <span className="text-sm font-medium">{t('auth.forgotPassword.visualPoint1')}</span>
-                    </div>
-                    <div className="flex items-center gap-3 rounded-2xl bg-white/12 backdrop-blur-sm px-4 py-3 border border-white/10">
-                        <span className="material-symbols-outlined text-[20px]">verified_user</span>
-                        <span className="text-sm font-medium">{t('auth.forgotPassword.visualPoint2')}</span>
-                    </div>
-                </div>
-            </div>
-        </>
+        <VisualShell
+            t={t}
+            badge={(
+                <span className={VISUAL_BADGE}>
+                    <span className="material-symbols-outlined text-[16px]">lock_reset</span>
+                    {t('auth.forgotPassword.badge')}
+                </span>
+            )}
+            title={t('auth.forgotPassword.visualTitle')}
+            desc={t('auth.forgotPassword.visualDesc')}
+        >
+            <VisualRow icon="timer">{t('auth.forgotPassword.visualPoint1')}</VisualRow>
+            <VisualRow icon="verified_user">{t('auth.forgotPassword.visualPoint2')}</VisualRow>
+        </VisualShell>
     )
 }
 
@@ -107,7 +100,7 @@ export default function ForgotPassword() {
             {!sent ? (
                 <div key="form" className="relative z-10 max-w-md w-full mx-auto auth-card border border-white/40 rounded-[20px] p-6 sm:p-8 fade-in">
                     <Link className="flex w-fit items-center gap-1 text-on-surface-variant hover:text-primary font-label-md text-label-md mb-5 transition-colors" to="/auth/login">
-                        <span className="material-symbols-outlined text-[18px]">arrow_back</span> {t('auth.forgotPassword.backToLogin')}
+                        <span className="material-symbols-outlined text-[18px] rtl:-scale-x-100">arrow_back</span> {t('auth.forgotPassword.backToLogin')}
                     </Link>
                     <div className="flex w-fit items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-sm font-semibold mb-5">
                         <span className="material-symbols-outlined text-[18px]">lock_reset</span>
@@ -120,9 +113,9 @@ export default function ForgotPassword() {
                         <div className="flex flex-col gap-2">
                             <label className="font-label-md text-label-md" htmlFor="identifier">{t('auth.forgotPassword.emailLabel')}</label>
                             <div className="relative">
-                                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">alternate_email</span>
+                                <span className="material-symbols-outlined absolute start-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">alternate_email</span>
                                 <input
-                                    className="ev-input h-12 pl-11 pr-4 w-full bg-surface-container-lowest border border-outline-variant rounded-md transition-all"
+                                    className="ev-input h-12 ps-11 pe-4 w-full bg-surface-container-lowest border border-outline-variant rounded-md transition-all"
                                     autoComplete="email"
                                     id="identifier"
                                     dir="ltr"

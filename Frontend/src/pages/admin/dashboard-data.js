@@ -13,6 +13,7 @@
 
 (function () {
     const USE_MOCK = true;
+    const isAr = () => (document.documentElement.lang || '').startsWith('ar');
 
     const ENDPOINTS = {
         overview: '/api/admin/overview'
@@ -114,41 +115,42 @@
         const comp = competitionStatusBreakdown(range);
         const ev = eventsBreakdown(range);
 
+        const ar = isAr();
         return {
             competitions: [
-                { key: 'comp-total', label: 'Total Competitions', value: comp.total, hint: 'Published on EVENTIFY', change: chg(+12.4), icon: 'trophy' },
-                { key: 'comp-active', label: 'Active Competitions', value: comp.active, hint: 'Accepting submissions', change: chg(+6.1), icon: 'bolt' },
-                { key: 'comp-upcoming', label: 'Upcoming Competitions', value: comp.upcoming, hint: 'Scheduled to open', change: chg(+3.8), icon: 'event_upcoming' },
-                { key: 'comp-done', label: 'Completed Competitions', value: comp.completed, hint: 'Results published', change: chg(-2.3), icon: 'task_alt' }
+                { key: 'comp-total', label: ar ? 'إجمالي المسابقات' : 'Total Competitions', value: comp.total, hint: ar ? 'منشورة على EVENTIFY' : 'Published on EVENTIFY', change: chg(+12.4), icon: 'trophy' },
+                { key: 'comp-active', label: ar ? 'المسابقات النشطة' : 'Active Competitions', value: comp.active, hint: ar ? 'تستقبل المشاركات' : 'Accepting submissions', change: chg(+6.1), icon: 'bolt' },
+                { key: 'comp-upcoming', label: ar ? 'المسابقات القادمة' : 'Upcoming Competitions', value: comp.upcoming, hint: ar ? 'مجدولة للافتتاح' : 'Scheduled to open', change: chg(+3.8), icon: 'event_upcoming' },
+                { key: 'comp-done', label: ar ? 'المسابقات المكتملة' : 'Completed Competitions', value: comp.completed, hint: ar ? 'تم نشر النتائج' : 'Results published', change: chg(-2.3), icon: 'task_alt' }
             ],
             events: [
-                { key: 'ev-total', label: 'Total Participants', value: round(18240 * s + 2160), hint: 'Registered on the platform', change: chg(+10.4), icon: 'person' },
-                { key: 'ev-upcoming', label: 'Upcoming Events', value: round(83 * s + 11), hint: 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
-                { key: 'ev-active', label: 'Active Events', value: ev.active, hint: 'Running right now', change: chg(+1.9), icon: 'play_circle' },
-                { key: 'ev-done', label: 'Completed Events', value: ev.completed, hint: 'Closed and archived', change: chg(-4.6), icon: 'inventory_2' }
+                { key: 'ev-total', label: ar ? 'إجمالي المشاركين' : 'Total Participants', value: round(18240 * s + 2160), hint: ar ? 'مسجلون على المنصة' : 'Registered on the platform', change: chg(+10.4), icon: 'person' },
+                { key: 'ev-upcoming', label: ar ? 'الفعاليات القادمة' : 'Upcoming Events', value: round(83 * s + 11), hint: ar ? 'خلال 30 يومًا القادمة' : 'Next 30 days', change: chg(+14.2), icon: 'schedule' },
+                { key: 'ev-active', label: ar ? 'الفعاليات النشطة' : 'Active Events', value: ev.active, hint: ar ? 'جارية الآن' : 'Running right now', change: chg(+1.9), icon: 'play_circle' },
+                { key: 'ev-done', label: ar ? 'الفعاليات المكتملة' : 'Completed Events', value: ev.completed, hint: ar ? 'مغلقة ومؤرشفة' : 'Closed and archived', change: chg(-4.6), icon: 'inventory_2' }
             ],
             registrations: [
-                { key: 'rg-total', label: 'Total Registrations', value: round(24310 * s + 2640), hint: 'Across competitions and events', change: chg(+11.2), icon: 'how_to_reg' },
-                { key: 'rg-pending', label: 'Pending Registrations', value: round(892 * s + 74), hint: 'Waiting on organizer review', change: chg(-7.8), icon: 'hourglass_top' },
-                { key: 'rg-approved', label: 'Approved Registrations', value: round(21460 * s + 2310), hint: 'Confirmed seats', change: chg(+13.6), icon: 'verified' }
+                { key: 'rg-total', label: ar ? 'إجمالي التسجيلات' : 'Total Registrations', value: round(24310 * s + 2640), hint: ar ? 'عبر المسابقات والفعاليات' : 'Across competitions and events', change: chg(+11.2), icon: 'how_to_reg' },
+                { key: 'rg-pending', label: ar ? 'تسجيلات قيد الانتظار' : 'Pending Registrations', value: round(892 * s + 74), hint: ar ? 'بانتظار مراجعة المنظم' : 'Waiting on organizer review', change: chg(-7.8), icon: 'hourglass_top' },
+                { key: 'rg-approved', label: ar ? 'تسجيلات مقبولة' : 'Approved Registrations', value: round(21460 * s + 2310), hint: ar ? 'مقاعد مؤكدة' : 'Confirmed seats', change: chg(+13.6), icon: 'verified' }
             ],
             organizations: [
-                { key: 'org-total', label: 'Total Organizations', value: round(420 * s + 58), hint: 'Registered on the platform', change: chg(+7.4), icon: 'apartment' },
-                { key: 'org-active', label: 'Active Organizations', value: round(286 * s + 40), hint: 'Published something this period', change: chg(+5.1), icon: 'domain_verification' },
-                { key: 'org-pending', label: 'Pending Verification', value: round(24 * s + 4), hint: 'Awaiting document review', change: chg(-3.2), icon: 'pending_actions' },
-                { key: 'org-suspended', label: 'Suspended Organizations', value: round(6 * s + 1), hint: 'Access restricted', change: chg(-1.0), icon: 'block' }
+                { key: 'org-total', label: ar ? 'إجمالي المؤسسات' : 'Total Organizations', value: round(420 * s + 58), hint: ar ? 'مسجلة على المنصة' : 'Registered on the platform', change: chg(+7.4), icon: 'apartment' },
+                { key: 'org-active', label: ar ? 'المؤسسات النشطة' : 'Active Organizations', value: round(286 * s + 40), hint: ar ? 'نشرت شيئًا خلال هذه الفترة' : 'Published something this period', change: chg(+5.1), icon: 'domain_verification' },
+                { key: 'org-pending', label: ar ? 'بانتظار التحقق' : 'Pending Verification', value: round(24 * s + 4), hint: ar ? 'بانتظار مراجعة المستندات' : 'Awaiting document review', change: chg(-3.2), icon: 'pending_actions' },
+                { key: 'org-suspended', label: ar ? 'المؤسسات الموقوفة' : 'Suspended Organizations', value: round(6 * s + 1), hint: ar ? 'الوصول مقيّد' : 'Access restricted', change: chg(-1.0), icon: 'block' }
             ],
             users: [
-                { key: 'usr-total', label: 'Total Users', value: round(19840 * s + 2260), hint: 'Participants and organizations', change: chg(+9.1), icon: 'groups' },
-                { key: 'usr-new', label: 'New Users', value: round(1340 * s + 102), hint: 'Joined in this period', change: chg(+18.7), icon: 'person_add' },
-                { key: 'usr-active', label: 'Active Users', value: round(10120 * s + 1180), hint: 'Registered for an event or competition this period', change: chg(+4.6), icon: 'trending_up' },
-                { key: 'usr-idle', label: 'Idle Users', value: round(2680 * s + 310), hint: 'Account created, never participated', change: chg(-2.1), icon: 'person_off' }
+                { key: 'usr-total', label: ar ? 'إجمالي المستخدمين' : 'Total Users', value: round(19840 * s + 2260), hint: ar ? 'مشاركون ومؤسسات' : 'Participants and organizations', change: chg(+9.1), icon: 'groups' },
+                { key: 'usr-new', label: ar ? 'مستخدمون جدد' : 'New Users', value: round(1340 * s + 102), hint: ar ? 'انضموا خلال هذه الفترة' : 'Joined in this period', change: chg(+18.7), icon: 'person_add' },
+                { key: 'usr-active', label: ar ? 'مستخدمون نشطون' : 'Active Users', value: round(10120 * s + 1180), hint: ar ? 'سجّلوا في فعالية أو مسابقة خلال هذه الفترة' : 'Registered for an event or competition this period', change: chg(+4.6), icon: 'trending_up' },
+                { key: 'usr-idle', label: ar ? 'مستخدمون غير نشطين' : 'Idle Users', value: round(2680 * s + 310), hint: ar ? 'تم إنشاء الحساب دون أي مشاركة' : 'Account created, never participated', change: chg(-2.1), icon: 'person_off' }
             ],
             participationRate: {
                 key: 'part-rate',
-                label: 'Participation Rate',
+                label: ar ? 'نسبة المشاركة' : 'Participation Rate',
                 value: Math.round(((round(21460 * s + 2310) / round(24310 * s + 2640)) * 100) * 10) / 10,
-                hint: 'Accepted vs. total registrations',
+                hint: ar ? 'المقبولون مقابل إجمالي التسجيلات' : 'Accepted vs. total registrations',
                 change: chg(+2.4),
                 icon: 'percent'
             }
@@ -189,20 +191,22 @@
     }
 
     function pendingActions() {
+        const ar = isAr();
         return [
             // Counts match what is actually visible on each management page
-            { icon: 'apartment', count: 2, label: 'Organizations pending verification', description: 'New organizations waiting on document review.', href: '/admin/verify-organizations' },
-            { icon: 'event_upcoming', count: 4, label: 'Events pending approval', description: 'Submitted events waiting for admin sign-off.', href: '/admin/events' }
+            { icon: 'apartment', count: 2, label: ar ? 'مؤسسات بانتظار التحقق' : 'Organizations pending verification', description: ar ? 'مؤسسات جديدة بانتظار مراجعة المستندات.' : 'New organizations waiting on document review.', href: '/admin/verify-organizations' },
+            { icon: 'event_upcoming', count: 4, label: ar ? 'فعاليات بانتظار الموافقة' : 'Events pending approval', description: ar ? 'فعاليات مقدَّمة بانتظار موافقة المدير.' : 'Submitted events waiting for admin sign-off.', href: '/admin/events' }
         ];
     }
 
     function conversionFunnel(range) {
         const s = SCALE[range] ?? 0.5;
+        const ar = isAr();
         return [
-            { stage: 'Event Views', value: Math.round(15400 * s + 1800) },
-            { stage: 'Registrations', value: Math.round(5800 * s + 640) },
-            { stage: 'Accepted', value: Math.round(3100 * s + 340) },
-            { stage: 'Participated', value: Math.round(2450 * s + 260) }
+            { stage: ar ? 'مشاهدات الفعالية' : 'Event Views', value: Math.round(15400 * s + 1800) },
+            { stage: ar ? 'التسجيلات' : 'Registrations', value: Math.round(5800 * s + 640) },
+            { stage: ar ? 'المقبولون' : 'Accepted', value: Math.round(3100 * s + 340) },
+            { stage: ar ? 'المشاركون' : 'Participated', value: Math.round(2450 * s + 260) }
         ];
     }
 
@@ -248,11 +252,12 @@
     function categories(totalCompetitions) {
         // Must match the categories listed on /admin/categories; shares below
         // come from the original 112/96/84/56 (out of 348) split.
+        const ar = isAr();
         const shares = [
-            { label: 'Event', share: 112 / 348 },
-            { label: 'Workshop', share: 96 / 348 },
-            { label: 'Competition', share: 84 / 348 },
-            { label: 'Course', share: 56 / 348 }
+            { label: ar ? 'فعالية' : 'Event', share: 112 / 348 },
+            { label: ar ? 'ورشة عمل' : 'Workshop', share: 96 / 348 },
+            { label: ar ? 'مسابقة' : 'Competition', share: 84 / 348 },
+            { label: ar ? 'دورة' : 'Course', share: 56 / 348 }
         ];
         let allocated = 0;
         return shares.map((item, i) => {
@@ -265,12 +270,16 @@
 
     function topCompetitions() {
         // Categories aligned with /admin/categories
+        const ar = isAr();
+        const hackathon = ar ? 'هاكاثون' : 'Hackathon';
+        const competition = ar ? 'مسابقة' : 'Competition';
+        const workshop = ar ? 'ورشة عمل' : 'Workshop';
         return [
-            { name: 'AI Innovation Challenge', category: 'Hackathon', participants: 1240, capacity: 1400, status: 'completed' },
-            { name: 'Regional Programming Challenge', category: 'Competition', participants: 980, capacity: 1200, status: 'completed' },
-            { name: 'Startup Founders Bootcamp', category: 'Workshop', participants: 760, capacity: 900, status: 'completed' },
-            { name: 'Cyber Sentinel CTF', category: 'Hackathon', participants: 612, capacity: 800, status: 'completed' },
-            { name: 'Product Design Sprint', category: 'Competition', participants: 438, capacity: 500, status: 'completed' }
+            { name: 'AI Innovation Challenge', category: hackathon, participants: 1240, capacity: 1400, status: 'completed' },
+            { name: 'Regional Programming Challenge', category: competition, participants: 980, capacity: 1200, status: 'completed' },
+            { name: 'Startup Founders Bootcamp', category: workshop, participants: 760, capacity: 900, status: 'completed' },
+            { name: 'Cyber Sentinel CTF', category: hackathon, participants: 612, capacity: 800, status: 'completed' },
+            { name: 'Product Design Sprint', category: competition, participants: 438, capacity: 500, status: 'completed' }
         ];
     }
 

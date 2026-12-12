@@ -5,36 +5,198 @@
 /* Top bar shell and notification/profile dropdown styling now live in
    admin/admin.css as .org-topbar / .org-dropdown* (shared across all org pages). */
 
-/* ===== Glass dashboard background (this page only — scoped under
-   .org-dash-glass so .panel/.stat-card keep their flat-paper look
-   everywhere else) ===== */
+/* ===== Glass canvas (dashboard page only) ================================
+   .org-glass-page wraps the whole dashboard (mobile header, sidebar, main).
+   It follows the site theme: dark glass under html.dark, light glass
+   otherwise. Other org pages are untouched.
+   The dark tokens are re-declared here (not inherited from html.dark)
+   because --text: var(--ink) is resolved where it is declared. */
+.org-glass-page {
+    position: relative;
+    isolation: isolate;
+    min-height: 100vh;
+    color: var(--text);
+    background-color: #faf8f5;
+}
+
+html.dark .org-glass-page {
+    --ink: #f5f4f1;
+    --ink-2: #b4b0a8;
+    --bg: #0b0c0e;
+    --surface: rgba(255, 255, 255, 0.05);
+    --surface-2: rgba(255, 255, 255, 0.08);
+    --text: #f5f4f1;
+    --text-muted: #b4b0a8;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --accent-soft: rgba(255, 77, 46, 0.16);
+    --shadow-elevated: 0 24px 60px -20px rgba(0, 0, 0, 0.75);
+    color-scheme: dark;
+    background-color: #0b0c0e;
+}
+
+/* Glow layer: fixed to the viewport so it runs edge to edge with no seams,
+   whatever the scroll position or the sidebar/main split. */
+.org-glass-page::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -2;
+    pointer-events: none;
+    background:
+        radial-gradient(60% 55% at 12% 0%, rgba(255, 77, 46, 0.16) 0%, transparent 70%),
+        radial-gradient(45% 45% at 95% 18%, rgba(255, 139, 118, 0.14) 0%, transparent 70%),
+        radial-gradient(55% 50% at 70% 100%, rgba(255, 77, 46, 0.08) 0%, transparent 70%),
+        linear-gradient(160deg, #fdf6f2 0%, #faf8f5 50%, #f6f3ee 100%);
+}
+
+html.dark .org-glass-page::before {
+    background:
+        radial-gradient(60% 55% at 12% 0%, rgba(255, 77, 46, 0.30) 0%, transparent 70%),
+        radial-gradient(45% 45% at 95% 18%, rgba(226, 59, 28, 0.18) 0%, transparent 70%),
+        radial-gradient(55% 50% at 70% 100%, rgba(255, 139, 118, 0.12) 0%, transparent 70%),
+        radial-gradient(40% 40% at 0% 85%, rgba(255, 77, 46, 0.10) 0%, transparent 70%),
+        linear-gradient(160deg, #14100f 0%, #0b0c0e 45%, #0e0b0b 100%);
+}
+
+/* Frosted veil over the glow: softens it into one smooth wash. */
+.org-glass-page::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(40px);
+    -webkit-backdrop-filter: blur(40px);
+}
+
+html.dark .org-glass-page::after {
+    background: rgba(11, 12, 14, 0.18);
+}
+
+/* Sidebar: kept as it was everywhere else (not glass). Its original
+   colours were slightly see-through over a flat page; over the glow that
+   would tint it, so the same colours are given here fully opaque. */
+.org-layout .org-glass-page .glass-sidebar {
+    background: #fefefd;
+}
+
+html.dark .org-layout .org-glass-page .glass-sidebar {
+    background: #0b0c0e;
+}
+
+html.dark .org-glass-page .mobile-nav-drawer {
+    background: #16181c;
+}
+
+/* Dropdowns need a near-solid base to stay readable over the charts */
+html.dark .org-glass-page .org-dropdown__panel {
+    background: rgba(22, 24, 28, 0.94);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+}
+
+html.dark .org-glass-page .theme-toggle,
+html.dark .org-glass-page .icon-btn,
+html.dark .org-glass-page .lang-toggle {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #e7e5e0;
+}
+
 .org-dash-glass {
     position: relative;
-    background-color: var(--bg);
+    background: transparent;
 }
 
 .org-dash-glass .panel,
 .org-dash-glass .stat-card {
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.55));
-    border: 1px solid rgba(255, 255, 255, 0.4);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 20px 50px -28px rgba(14, 17, 22, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(255, 255, 255, 0.55));
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(22px) saturate(150%);
+    -webkit-backdrop-filter: blur(22px) saturate(150%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 20px 48px -28px rgba(14, 17, 22, 0.28);
 }
 
 html.dark .org-dash-glass .panel,
 html.dark .org-dash-glass .stat-card {
-    background: linear-gradient(135deg, rgba(28, 31, 36, 0.72), rgba(22, 24, 28, 0.5));
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.03));
     border-color: rgba(255, 255, 255, 0.1);
-    box-shadow: 0 20px 50px -28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 22px 50px -26px rgba(0, 0, 0, 0.75);
+}
+
+.org-dash-glass .stat-card:hover {
+    border-color: rgba(255, 77, 46, 0.35);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 26px 56px -24px rgba(255, 77, 46, 0.22);
+}
+
+html.dark .org-dash-glass .stat-card:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 26px 56px -24px rgba(255, 77, 46, 0.25);
 }
 
 .org-dash-glass .stat-card__icon {
-    background: rgba(255, 255, 255, 0.55);
+    background: rgba(255, 255, 255, 0.65);
 }
 
 html.dark .org-dash-glass .stat-card__icon {
     background: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .org-dash-glass .attention-empty .material-symbols-outlined { color: #6ddba4; }
+
+.org-dash-glass .attention-row {
+    background: rgba(255, 255, 255, 0.5);
+    border-color: rgba(14, 17, 22, 0.07);
+}
+
+html.dark .org-dash-glass .attention-row {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+html.dark .org-dash-glass .attention-row:hover,
+html.dark .org-dash-glass .rank-row:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+html.dark .org-dash-glass .meter {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.06);
+}
+
+.org-dash-glass .meter span {
+    background: linear-gradient(90deg, #e23b1c, #ff8b76);
+}
+
+/* Topbar: glass strip instead of the solid --bg band */
+.org-dash-glass .org-topbar {
+    background: rgba(255, 255, 255, 0.45);
+    border-bottom-color: rgba(14, 17, 22, 0.08);
+}
+
+html.dark .org-dash-glass .org-topbar {
+    background: rgba(11, 12, 14, 0.35);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Full-bleed topbar: the page's own side padding (px-4 / md:px-10) otherwise
+   leaves the gradient background peeking through as bare strips at the
+   left/right edges of the topbar. Stretch it to the true edge instead and
+   re-add that same padding so its contents keep their normal inset
+   (mirrors .admin-dash-glass .admin-topbar in admin.css). */
+.org-dash-glass .org-topbar {
+    margin-inline: -1rem;
+    padding-inline: 1rem;
+    margin-top: -1.5rem;
+    padding-top: 1.5rem;
+}
+
+@media (min-width: 768px) {
+    .org-dash-glass .org-topbar {
+        margin-inline: -2.5rem;
+        padding-inline: 2.5rem;
+    }
 }
 
 /* ===== Action Buttons in Tables ===== */
@@ -86,53 +248,6 @@ html.dark .org-dash-glass .stat-card__icon {
     background: var(--accent-dark);
     border-color: var(--accent-dark);
     color: #ffffff;
-}
-
-/* ===== Table Polish ===== */
-.dash-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13.5px;
-    text-align: left;
-}
-
-.dash-table th {
-    font-family: var(--font-body);
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    padding: 14px 18px;
-    background: var(--surface-2);
-    border-bottom: 1px solid var(--border-strong);
-    white-space: nowrap;
-}
-
-.dash-table td {
-    padding: 14px 18px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-    color: var(--text);
-}
-
-.dash-table tbody tr {
-    transition: background-color var(--transition);
-}
-
-.dash-table tbody tr:hover {
-    background: var(--surface-2);
-}
-
-.dash-table tbody tr:last-child td {
-    border-bottom: none;
-}
-
-.dash-table .mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 13px;
-    color: var(--text);
 }
 
 .table-scroll {
@@ -236,50 +351,7 @@ html.dark .org-dash-glass .stat-card__icon {
     }
 }
 
-/* ===== Event Rows & Top Events Ranking ===== */
-.event-row {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 14px 0;
-    border-bottom: 1px solid var(--border);
-    transition: background-color var(--transition);
-}
-
-.event-row:last-child {
-    border-bottom: none;
-}
-
-.event-row__date {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    width: 48px;
-    height: 48px;
-    border-radius: var(--radius-sm);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    flex-shrink: 0;
-    line-height: 1;
-    gap: 2px;
-}
-
-.event-row__day {
-    font-family: var(--font-mono);
-    font-size: 17px;
-    font-weight: 700;
-    color: var(--text);
-}
-
-.event-row__month {
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--accent);
-}
-
+/* ===== Top Events Ranking ===== */
 .rank-row {
     display: grid;
     grid-template-columns: 28px 1fr auto;
@@ -325,7 +397,7 @@ html.dark .org-dash-glass .stat-card__icon {
     font-variant-numeric: tabular-nums;
     font-weight: 700;
     font-size: 14px;
-    text-align: right;
+    text-align: end;
     color: var(--text);
 }
 
@@ -381,18 +453,22 @@ html.dark .org-dash-glass .stat-card__icon {
 .mobile-nav-drawer {
     position: fixed;
     top: 0;
-    left: 0;
+    inset-inline-start: 0;
     z-index: 100;
     width: min(300px, 85vw);
     height: 100dvh;
     background: var(--surface);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
     padding: 24px 20px;
     display: flex;
     flex-direction: column;
     transform: translateX(-100%);
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
     box-shadow: var(--shadow-elevated);
+}
+
+[dir="rtl"] .mobile-nav-drawer {
+    transform: translateX(100%);
 }
 
 .mobile-nav-drawer.open {
@@ -402,7 +478,7 @@ html.dark .org-dash-glass .stat-card__icon {
 .mobile-nav-close {
     position: absolute;
     top: 18px;
-    right: 18px;
+    inset-inline-end: 18px;
     display: grid;
     place-items: center;
     width: 36px;
@@ -529,15 +605,6 @@ html.dark .attention-row--danger .attention-row__icon { color: #F87171; }
 }
 .attention-empty .material-symbols-outlined { font-size: 32px; color: #1E7A4F; }
 .attention-empty p { max-width: none; }
-
-/* ===== Seats fill (My Events) ===== */
-.seats-meter { min-width: 84px; }
-.seats-meter__text { font-size: 12.5px; white-space: nowrap; }
-.seats-meter .meter { margin-top: 4px; }
-.seats-meter--high .meter span { background: #D97706; }
-.seats-meter--full .meter span { background: #DC2626; }
-.seats-meter--full .seats-meter__text { color: #B91C1C; font-weight: 700; }
-html.dark .seats-meter--full .seats-meter__text { color: #F87171; }
 
 /* KPI trend of 0%: neither good nor bad */
 .trend.trend--flat {

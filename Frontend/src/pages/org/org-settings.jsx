@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { toast } from '../../utils/toast.js'
 import { useOrgPageControls } from './useOrgPageControls.js'
@@ -343,15 +342,6 @@ export default function OrgSettings() {
                         </div>
                     </div>
 
-                    <div className="org-page-header">
-                        <div className="flex items-center gap-2 text-sm mb-2">
-                            <Link className="text-on-surface-variant hover:text-primary transition-colors" to="/org/dashboard">{t('لوحة التحكم', 'Dashboard')}</Link>
-                            <span className="text-outline">/</span>
-                            <span className="font-semibold text-on-surface">{t('الإعدادات', 'Settings')}</span>
-                        </div>
-                        <p className="profile-page-desc">{t('إدارة بيانات المنظمة الرسمية، وبيانات تسجيل الدخول، ووثائق التحقق.', 'Manage your official profile, sign-in details and verification documents.')}</p>
-                    </div>
-
                     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                         {/* Main column */}
                         <div className="space-y-6 lg:col-span-2">
@@ -493,7 +483,7 @@ export default function OrgSettings() {
             {pwOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={e => { if (e.target === e.currentTarget) closePw() }}>
                     <form
-                        className="fade-in-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="fade-in-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -549,7 +539,7 @@ export default function OrgSettings() {
             {emailOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/30 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={e => { if (e.target === e.currentTarget) closeEmail() }}>
                     <form
-                        className="fade-in-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="fade-in-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"

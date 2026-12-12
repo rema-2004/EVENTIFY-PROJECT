@@ -257,7 +257,10 @@ html.dark .ev-glass-nav {
 }
 
 .app-hero__bg {
-  background: #121212;
+  /* Color + image only, so the moving gradient from auth-shell.css (background-size,
+     animation) still applies in light mode; dark mode has its own html.dark rule. */
+  background-color: #121212;
+  background-image: linear-gradient(120deg, rgba(255, 77, 46, 0.1) 0%, transparent 50%, rgba(255, 255, 255, 0.03) 100%);
 }
 
 /* 9. Premium Interactions */

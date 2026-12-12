@@ -33,8 +33,8 @@ export default function RegistrationSuccess() {
                 stepBadge: ar ? 'الخطوة 2 من 2 · تأكيد التسجيل بالدورة' : 'Step 2 of 2 · Course Registration Confirmed',
                 title: ar ? 'تم التسجيل في الدورة بنجاح!' : 'Course Registration Confirmed!',
                 body: ar
-                    ? <>سُجِّلت بنجاح في الدورة التدريبية <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. ملفك مكتمل وبإمكانك الآن الوصول لمنهج الدورة وبدء التعلم فور انطلاقها.</>
-                    : <>You're enrolled in <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. You're all set to access the curriculum and start learning.</>,
+                    ? <>سُجِّلت بنجاح في الدورة التدريبية <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. ملفك مكتمل وبإمكانك الآن الوصول لمنهج الدورة وبدء التعلم فور انطلاقها.</>
+                    : <>You're enrolled in <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. You're all set to access the curriculum and start learning.</>,
                 label: ar ? 'دورة تدريبية (تسجيل فردي معتمد)' : 'Training Course (Certified Individual)',
                 emailNote: ar
                     ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
@@ -50,8 +50,8 @@ export default function RegistrationSuccess() {
                 stepBadge: ar ? 'الخطوة 2 من 2 · تأكيد حجز مقعد الورشة' : 'Step 2 of 2 · Workshop Seat Confirmed',
                 title: ar ? 'تم حجز مقعدك في الورشة بنجاح!' : 'Workshop Seat Reserved!',
                 body: ar
-                    ? <>تم تأكيد حجز مقعدك في ورشة العمل التفاعلية <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. جهّز أدواتك لحضور الجلسة التطبيقية المباشرة.</>
-                    : <>Your seat is reserved for the workshop <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. Get ready for the live hands-on session.</>,
+                    ? <>تم تأكيد حجز مقعدك في ورشة العمل التفاعلية <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. جهّز أدواتك لحضور الجلسة التطبيقية المباشرة.</>
+                    : <>Your seat is reserved for the workshop <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. Get ready for the live hands-on session.</>,
                 label: ar ? 'ورشة عمل تطبيقية (مقعد مؤكد)' : 'Interactive Workshop (Confirmed Seat)',
                 emailNote: ar
                     ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
@@ -67,8 +67,8 @@ export default function RegistrationSuccess() {
                 stepBadge: ar ? 'الخطوة 2 من 2 · تأكيد الحضور بالفعالية' : 'Step 2 of 2 · Event Pass Confirmed',
                 title: ar ? 'تم تأكيد حضورك في الفعالية!' : 'Attendance Confirmed!',
                 body: ar
-                    ? <>تم تأكيد تسجيلك وحجز تذكرة حضور <span className="font-bold text-on-surface">"{opportunityTitle}"</span> مجاناً. نتطلع لمشاركتك والتفاعل معك خلال الفعالية.</>
-                    : <>Your free access pass for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> has been confirmed. We look forward to seeing you!</>,
+                    ? <>تم تأكيد تسجيلك وحجز تذكرة حضور <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> مجاناً. نتطلع لمشاركتك والتفاعل معك خلال الفعالية.</>
+                    : <>Your free access pass for <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> has been confirmed. We look forward to seeing you!</>,
                 label: ar ? 'تذكرة حضور فعالية / مؤتمر' : 'Event / Conference Pass',
                 emailNote: ar
                     ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
@@ -85,8 +85,8 @@ export default function RegistrationSuccess() {
                 stepBadge: ar ? 'الخطوة 3 من 3 · تأكيد التسجيل' : 'Step 3 of 3 · Confirmation',
                 title: ar ? 'تم التسجيل بنجاح!' : 'Registration Successful!',
                 body: ar
-                    ? <>سُجِّلت كمشارك فردي في <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. ملفك مكتمل وأنت جاهز لخوض التحدي.</>
-                    : <>You're registered as a solo participant for <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. You're all set to compete on your own.</>,
+                    ? <>سُجِّلت كمشارك فردي في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. ملفك مكتمل وأنت جاهز لخوض التحدي.</>
+                    : <>You're registered as a solo participant for <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. You're all set to compete on your own.</>,
                 label: ar ? 'مشاركة فردية' : 'Solo competitor',
                 emailNote: ar
                     ? 'ستصلك تحديثات تسجيلك في إشعارات المنصة، وتتابع حالته من صفحة «طلباتي».'
@@ -102,11 +102,11 @@ export default function RegistrationSuccess() {
                     : (ar ? 'تم إنشاء الفريق!' : 'Team Created!'),
                 body: ar
                     ? (mode === 'ready'
-                        ? <>سُجِّل فريقك <span className="font-bold text-on-surface">"{team}"</span> رسمياً في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> وعدد أعضائه الحالي <span className="font-bold text-primary">{members.length}</span>.</>
-                        : <>أنشأت فريق <span className="font-bold text-on-surface">"{team}"</span> وسُجِّلت كقائد له في <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. فريقك الآن معروض في لوحة الاستكشاف لاستقبال المتسابقين.</>)
+                        ? <>سُجِّل فريقك <bdi className="font-bold text-on-surface">"{team}"</bdi> رسمياً في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> وعدد أعضائه الحالي <span className="font-bold text-primary">{members.length}</span>.</>
+                        : <>أنشأت فريق <bdi className="font-bold text-on-surface">"{team}"</bdi> وسُجِّلت كقائد له في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. فريقك الآن معروض في لوحة الاستكشاف لاستقبال المتسابقين.</>)
                     : (mode === 'ready'
-                        ? <>Your squad <span className="font-bold text-on-surface">"{team}"</span> was officially registered for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> with <span className="font-bold text-primary">{members.length}</span> members.</>
-                        : <>You created <span className="font-bold text-on-surface">"{team}"</span> as team leader in <span className="font-bold text-on-surface">"{opportunityTitle}"</span>. Your team is now live on Explore ready to receive candidate requests.</>),
+                        ? <>Your squad <bdi className="font-bold text-on-surface">"{team}"</bdi> was officially registered for <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> with <span className="font-bold text-primary">{members.length}</span> members.</>
+                        : <>You created <bdi className="font-bold text-on-surface">"{team}"</bdi> as team leader in <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. Your team is now live on Explore ready to receive candidate requests.</>),
                 label: mode === 'ready' ? (ar ? 'فريق مسجّل' : 'Registered team') : (ar ? 'قائد فريق (يبحث عن أعضاء)' : 'Team Leader (Recruiting)'),
                 emailNote: ar
                     ? 'ستصلك تحديثات فريقك وطلبات الانضمام إليه في إشعارات المنصة.'
@@ -119,8 +119,8 @@ export default function RegistrationSuccess() {
                 stepBadge: ar ? 'الخطوة 3 من 3 · إرسال طلب الانضمام' : 'Step 3 of 3 · Request Sent',
                 title: ar ? 'تم إرسال طلب الانضمام!' : 'Join Request Sent!',
                 body: ar
-                    ? <>أُرسل طلب انضمامك إلى <span className="font-bold text-on-surface">"{team}"</span>. يكتمل تسجيلك النهائي في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> فور موافقة قائد الفريق.</>
-                    : <>Your request to join <span className="font-bold text-on-surface">"{team}"</span> was dispatched. Your registration completes once the leader approves.</>,
+                    ? <>أُرسل طلب انضمامك إلى <bdi className="font-bold text-on-surface">"{team}"</bdi>. يكتمل تسجيلك النهائي في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> فور موافقة قائد الفريق.</>
+                    : <>Your request to join <bdi className="font-bold text-on-surface">"{team}"</bdi> was dispatched. Your registration completes once the leader approves.</>,
                 label: ar ? 'بانتظار موافقة القائد' : 'Pending leader approval',
                 emailNote: ar
                     ? 'ستصلك نتيجة طلب الانضمام في إشعارات المنصة.'
@@ -145,8 +145,8 @@ export default function RegistrationSuccess() {
                 : `Step ${cat === 'competition' ? '3 of 3' : '2 of 2'} · Awaiting Review`,
             title: ar ? 'تم إرسال طلب تسجيلك!' : 'Registration Request Sent!',
             body: ar
-                ? <>أُرسل طلب تسجيلك في <span className="font-bold text-on-surface">"{opportunityTitle}"</span> وهو الآن بانتظار مراجعة الجهة المنظمة. سنُعلمك بالقرار في الإشعارات.</>
-                : <>Your request for <span className="font-bold text-on-surface">"{opportunityTitle}"</span> was sent and is waiting for the organizer's review. You'll be notified of the decision.</>,
+                ? <>أُرسل طلب تسجيلك في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> وهو الآن بانتظار مراجعة الجهة المنظمة. سنُعلمك بالقرار في الإشعارات.</>
+                : <>Your request for <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> was sent and is waiting for the organizer's review. You'll be notified of the decision.</>,
             label: ar ? 'بانتظار مراجعة المنظمة' : 'Pending organizer review',
             emailNote: ar
                 ? 'ستصلك النتيجة في إشعارات المنصة، وتتابع حالة طلبك من صفحة «طلباتي».'
@@ -164,14 +164,14 @@ export default function RegistrationSuccess() {
             <AppPageHead title={ar ? 'تم التسجيل بنجاح | EVENTIFY' : 'Registration Successful | EVENTIFY'} />
 
             {/* Task-flow header */}
-            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
+            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center gap-2 px-4 sm:px-6">
                 <Link className="flex items-center gap-2" to="/app">
                     <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
                     <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
-                <AppLangToggle className="ml-auto mr-3" />
+                <AppLangToggle className="ms-auto me-3" />
                 <Link
-                    className="mr-3 font-label-md text-label-md"
+                    className="me-3 font-label-md text-label-md whitespace-nowrap"
                     style={{ color: 'var(--accent)' }}
                     to="/app/my-applications"
                 >
@@ -180,7 +180,7 @@ export default function RegistrationSuccess() {
                 <Link
                     className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
                     to="/app/my-applications"
-                    aria-label="Close"
+                    aria-label={ar ? 'إغلاق' : 'Close'}
                 >
                     <span className="material-symbols-outlined text-on-surface-variant">close</span>
                 </Link>
@@ -202,7 +202,7 @@ export default function RegistrationSuccess() {
                         </div>
 
                         {/* Animated Hero Success Icon */}
-                        <div className="relative inline-block mx-auto">
+                        <div className="relative w-24 mx-auto">
                             <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-[color:var(--accent)]/20 to-emerald-500/10 blur-xl animate-pulse" />
                             <div
                                 className={`w-24 h-24 rounded-3xl ${
@@ -212,8 +212,8 @@ export default function RegistrationSuccess() {
                                 } flex items-center justify-center relative shadow-2xl shadow-emerald-500/20 animate-[successPop_0.6s_cubic-bezier(0.16,1,0.3,1)]`}
                             >
                                 <span
-                                    className="material-symbols-outlined text-5xl"
-                                    style={{ fontVariationSettings: '"FILL" 1' }}
+                                    className="material-symbols-outlined"
+                                    style={{ fontSize: 48, fontVariationSettings: '"FILL" 1' }}
                                 >
                                     {outcome.pending ? 'schedule' : 'verified'}
                                 </span>
@@ -234,14 +234,14 @@ export default function RegistrationSuccess() {
                         <div
                             className={`bg-surface-container-lowest border border-outline-variant/50 rounded-2xl p-6 space-y-4 shadow-sm ${ar ? 'text-right' : 'text-left'}`}
                         >
-                            <div className={`flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center gap-3`}>
                                 <span className="material-symbols-outlined text-primary">{outcome.icon}</span>
                                 <span className="font-label-md text-label-md text-on-surface">
                                     {ar ? 'نوع المشاركة: ' : 'Participation type: '}<span className="font-bold">{outcome.label}</span>
                                 </span>
                             </div>
 
-                            <div className={`flex items-center gap-3 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center gap-3`}>
                                 <span className="material-symbols-outlined text-primary">mail</span>
                                 <span className="font-body-sm text-body-sm text-on-surface-variant">
                                     {outcome.emailNote}
@@ -254,7 +254,7 @@ export default function RegistrationSuccess() {
                                     <span className="text-xs font-bold text-on-surface-variant block">
                                         {ar ? `الأعضاء المسجلون في الفريق (${members.length}):` : `Linked Teammates (${members.length}):`}
                                     </span>
-                                    <div className={`flex flex-wrap gap-2 ${ar ? 'flex-row-reverse' : ''}`}>
+                                    <div className={`flex flex-wrap gap-2`}>
                                         {members.map((m) => (
                                             <span key={m} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
                                                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -267,7 +267,7 @@ export default function RegistrationSuccess() {
                         </div>
 
                         {/* Navigation Actions */}
-                        <div className={`flex flex-col sm:flex-row gap-3 justify-center pt-2 ${ar ? 'sm:flex-row-reverse' : ''}`}>
+                        <div className={`flex flex-col sm:flex-row gap-3 justify-center pt-2`}>
                             <Link
                                 className="w-full sm:w-auto py-3.5 px-8 rounded-full border border-outline-variant text-on-surface font-bold text-sm hover:bg-surface-container-high active:scale-95 transition-all text-center"
                                 to={opportunityUrl(comp?.slug)}

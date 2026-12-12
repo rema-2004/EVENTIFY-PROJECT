@@ -265,13 +265,20 @@ export default function Landing() {
 
     function openOppModal(card) {
       if (!card) return
-      if (modalTag) modalTag.textContent = card.dataset.tag || 'OPPORTUNITY'
-      if (modalTitle) modalTitle.textContent = card.dataset.title || ''
-      if (modalOrg) modalOrg.textContent = card.dataset.org || ''
-      if (modalLoc) modalLoc.textContent = card.dataset.loc || ''
-      if (modalDeadline) modalDeadline.textContent = card.dataset.deadline || ''
-      if (modalPerk) modalPerk.innerHTML = '<i class="fa-solid fa-star"></i> ' + (card.dataset.perk || 'Verified Opportunity')
-      if (modalDesc) modalDesc.textContent = card.dataset.desc || ''
+      // In Arabic, show the card's own (translated) text; the data-* attributes are English only.
+      const isArabic = (document.documentElement.lang || '').startsWith('ar')
+      const cardText = (sel, i = 0) => (card.querySelectorAll(sel)[i]?.textContent || '').trim()
+      const pick = (visible, fallback) => (isArabic && visible ? visible : fallback)
+      if (modalTag) modalTag.textContent = pick(cardText('.opp-thumb .tag'), card.dataset.tag || 'OPPORTUNITY')
+      if (modalTitle) modalTitle.textContent = pick(cardText('.opp-body h2'), card.dataset.title || '')
+      if (modalOrg) modalOrg.textContent = pick(cardText('.opp-meta span', 0), card.dataset.org || '')
+      if (modalLoc) modalLoc.textContent = pick(cardText('.opp-meta span', 1), card.dataset.loc || '')
+      if (modalDeadline) modalDeadline.textContent = pick(cardText('.opp-meta span', 2), card.dataset.deadline || '')
+      if (modalPerk) {
+        modalPerk.innerHTML = '<i class="fa-solid fa-star"></i> '
+        modalPerk.append(pick(cardText('.opp-perk'), card.dataset.perk || 'Verified Opportunity'))
+      }
+      if (modalDesc) modalDesc.textContent = (isArabic && card.dataset.descAr) || card.dataset.desc || ''
 
       if (modalSkills) {
         modalSkills.innerHTML = ''
@@ -425,7 +432,7 @@ export default function Landing() {
           <div className="slider" id="slider">
             <div className="slide slide-1 active">
               <div className="slide-bg">
-                <img src="/assets/images/event1.jpeg" alt="Students collaborating at an EVENTIFY hackathon" />
+                <img src="/assets/images/event1.jpeg" alt={language === 'ar' ? 'طلاب يتعاونون في هاكاثون على EVENTIFY' : 'Students collaborating at an EVENTIFY hackathon'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -545,7 +552,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-2">
               <div className="slide-bg">
-                <img src="/assets/images/event2.jpeg" alt="Teams competing in a hackathon" />
+                <img src="/assets/images/event2.jpeg" alt={language === 'ar' ? 'فرق تتنافس في هاكاثون' : 'Teams competing in a hackathon'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -580,7 +587,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-3">
               <div className="slide-bg">
-                <img src="/assets/images/event3.jpeg" alt="Workshop session in progress" />
+                <img src="/assets/images/event3.jpeg" alt={language === 'ar' ? 'جلسة ورشة عمل' : 'Workshop session in progress'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -615,7 +622,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-4">
               <div className="slide-bg">
-                <img src="/assets/images/event4.jpeg" alt="Students meeting hiring organizations" />
+                <img src="/assets/images/event4.jpeg" alt={language === 'ar' ? 'طلاب يلتقون بجهات التوظيف' : 'Students meeting hiring organizations'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -1102,7 +1109,7 @@ export default function Landing() {
               </button>
             </div>
             <div className="opp-grid" id="oppGrid">
-              <article className="opp-card spotlight" data-type="hackathon" data-id="1" data-title="Global AI Innovation Challenge" data-org="TechGenius Labs" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 3 days" data-perk="$5,000 Prize Pool" data-desc="Join over 90+ student teams to build generative AI and deep learning solutions tackling healthcare and climate challenges. Top 3 teams receive cash prizes, cloud credits, and direct investor pitches." data-skills="Python, PyTorch, Generative AI, Cloud">
+              <article className="opp-card spotlight" data-type="hackathon" data-id="1" data-desc-ar="انضم لأكثر من 90 فريقاً طلابياً لبناء حلول بالذكاء الاصطناعي التوليدي والتعلم العميق تعالج تحديات الصحة والمناخ. أفضل 3 فرق تحصل على جوائز نقدية ورصيد سحابي وفرصة عرض أمام مستثمرين." data-title="Global AI Innovation Challenge" data-org="TechGenius Labs" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 3 days" data-perk="$5,000 Prize Pool" data-desc="Join over 90+ student teams to build generative AI and deep learning solutions tackling healthcare and climate challenges. Top 3 teams receive cash prizes, cloud credits, and direct investor pitches." data-skills="Python, PyTorch, Generative AI, Cloud">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-code"></i>
@@ -1162,7 +1169,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="course" data-id="2" data-title="Deep Learning Mastery" data-org="University of Technology" data-tag="COURSE" data-loc="Hybrid" data-deadline="Starts Nov 12" data-perk="University Certificate" data-desc="An 8-week intensive bootcamp covering modern deep neural architectures, attention mechanisms, vision transformers, and production MLOps deployment." data-skills="Machine Learning, TensorFlow, Math for ML, Docker">
+              <article className="opp-card spotlight" data-type="course" data-id="2" data-desc-ar="معسكر مكثف لمدة 8 أسابيع يغطي البنى الحديثة للشبكات العصبية العميقة وآليات الانتباه ومحوّلات الرؤية ونشر النماذج عملياً (MLOps)." data-title="Deep Learning Mastery" data-org="University of Technology" data-tag="COURSE" data-loc="Hybrid" data-deadline="Starts Nov 12" data-perk="University Certificate" data-desc="An 8-week intensive bootcamp covering modern deep neural architectures, attention mechanisms, vision transformers, and production MLOps deployment." data-skills="Machine Learning, TensorFlow, Math for ML, Docker">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1555255707-c07966088b7b?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-graduation-cap"></i>
@@ -1222,7 +1229,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="competition" data-id="3" data-title="Frontend Wizards 2026" data-org="DevCommunity Hub" data-tag="COMPETITION" data-loc="London, UK & Remote" data-deadline="Closes Dec 05" data-perk="Mentorship & Tech Swag" data-desc="Showcase your UI engineering prowess by crafting lightning-fast, ultra-accessible modern web interfaces with micro-interactions and rich animations." data-skills="JavaScript, CSS3, React, Accessibility">
+              <article className="opp-card spotlight" data-type="competition" data-id="3" data-desc-ar="اعرض مهاراتك في هندسة الواجهات ببناء واجهات ويب حديثة سريعة جداً وسهلة الوصول، مع تفاعلات دقيقة وحركات غنية." data-title="Frontend Wizards 2026" data-org="DevCommunity Hub" data-tag="COMPETITION" data-loc="London, UK & Remote" data-deadline="Closes Dec 05" data-perk="Mentorship & Tech Swag" data-desc="Showcase your UI engineering prowess by crafting lightning-fast, ultra-accessible modern web interfaces with micro-interactions and rich animations." data-skills="JavaScript, CSS3, React, Accessibility">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1461749280684-dccba630e2f6?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-trophy"></i>
@@ -1282,7 +1289,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="internship" data-id="4" data-title="Machine Learning Intern — Summer 2026" data-org="Nabta Analytics" data-tag="INTERNSHIP" data-loc="Amman, Jordan" data-deadline="Closes Apr 20" data-perk="Paid · Fast-Track Full Time Hire" data-desc="Work alongside senior data scientists on real-world predictive models and telemetry processing. Guaranteed full-time employment interview upon successful completion." data-skills="Data Analysis, Pandas, Python, SQL">
+              <article className="opp-card spotlight" data-type="internship" data-id="4" data-desc-ar="اعمل مع علماء بيانات كبار على نماذج تنبؤية حقيقية ومعالجة بيانات القياس. مقابلة توظيف بدوام كامل مضمونة عند إتمام التدريب بنجاح." data-title="Machine Learning Intern — Summer 2026" data-org="Nabta Analytics" data-tag="INTERNSHIP" data-loc="Amman, Jordan" data-deadline="Closes Apr 20" data-perk="Paid · Fast-Track Full Time Hire" data-desc="Work alongside senior data scientists on real-world predictive models and telemetry processing. Guaranteed full-time employment interview upon successful completion." data-skills="Data Analysis, Pandas, Python, SQL">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-briefcase"></i>
@@ -1342,7 +1349,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="workshop" data-id="5" data-title="Product Design Sprint Weekend" data-org="DesignHub Amman" data-tag="WORKSHOP" data-loc="Amman, Jordan" data-deadline="Mar 28 — Mar 29" data-perk="Verified Portfolio Project" data-desc="An intensive 48-hour hands-on product design sprint from user research and wireframing to interactive prototyping and usability testing with industry mentors." data-skills="Figma, UI/UX Design, Wireframing, User Testing">
+              <article className="opp-card spotlight" data-type="workshop" data-id="5" data-desc-ar="سباق تصميم منتجات مكثف لمدة 48 ساعة، من بحث المستخدمين والمخططات الأولية إلى النماذج التفاعلية واختبار قابلية الاستخدام مع مرشدين من القطاع." data-title="Product Design Sprint Weekend" data-org="DesignHub Amman" data-tag="WORKSHOP" data-loc="Amman, Jordan" data-deadline="Mar 28 — Mar 29" data-perk="Verified Portfolio Project" data-desc="An intensive 48-hour hands-on product design sprint from user research and wireframing to interactive prototyping and usability testing with industry mentors." data-skills="Figma, UI/UX Design, Wireframing, User Testing">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-chalkboard-user"></i>
@@ -1402,7 +1409,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="hackathon" data-id="6" data-title="Cyber Sentinel CTF" data-org="SecureNet Foundation" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 9 days" data-perk="$3,000 + Security Interviews" data-desc="24-hour national capture-the-flag tournament featuring challenges in binary exploitation, reverse engineering, cryptography, and cloud network defense." data-skills="Network Security, Reverse Engineering, Cryptography, Linux">
+              <article className="opp-card spotlight" data-type="hackathon" data-id="6" data-desc-ar="بطولة وطنية لالتقاط العلم (CTF) لمدة 24 ساعة، فيها تحديات في استغلال الثنائيات والهندسة العكسية والتشفير والدفاع عن الشبكات السحابية." data-title="Cyber Sentinel CTF" data-org="SecureNet Foundation" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 9 days" data-perk="$3,000 + Security Interviews" data-desc="24-hour national capture-the-flag tournament featuring challenges in binary exploitation, reverse engineering, cryptography, and cloud network defense." data-skills="Network Security, Reverse Engineering, Cryptography, Linux">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-shield-halved"></i>

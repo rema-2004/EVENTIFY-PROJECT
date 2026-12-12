@@ -5,30 +5,30 @@ import './dashboard.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import '../../styles/admin/admin.css'
+import { useLanguage } from '../../hooks/useLanguage'
 
 export default function AdminDashboard() {
+    const { language } = useLanguage()
+    const ar = language === 'ar'
     useEffect(() => window.initAdminDashboard(), [])
 
     return (
         <>
-            <AppPageHead title="Overview | EVENTIFY" />
+            <AppPageHead title={ar ? 'نظرة عامة | EVENTIFY' : 'Overview | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
                 <main className="flex-1 w-full px-4 md:px-10 py-6 pb-24 lg:pb-10 admin-dash-glass">
-                    <AdminTopbar title="Overview" />
+                    <AdminTopbar title={{ en: 'Overview', ar: 'نظرة عامة' }} />
                     {/* Page content: description + page-specific actions (unchanged data/behavior) */}
                     <div
-                        className="flex flex-wrap items-center justify-between gap-4"
-                        style={{ marginBottom: 24 }}
+                        className="flex flex-wrap items-center justify-start gap-4"
+                        style={{ marginBottom: 16 }}
                     >
-                        <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                            Users, organizations, competitions, events and registrations at a
-                            glance. <span id="dash-updated" className="mono" />
-                        </p>
+                        <span id="dash-updated" className="mono sr-only" />
                         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                             <label className="sr-only" htmlFor="range-select">
-                                Date range
+                                {ar ? 'النطاق الزمني' : 'Date range'}
                             </label>
                             <select
                                 className="input-primary"
@@ -36,13 +36,13 @@ export default function AdminDashboard() {
                                 defaultValue="month"
                                 style={{ width: "auto" }}
                             >
-                                <option value="today">Today</option>
-                                <option value="week">This week</option>
+                                <option value="today">{ar ? 'اليوم' : 'Today'}</option>
+                                <option value="week">{ar ? 'هذا الأسبوع' : 'This week'}</option>
                                 <option value="month">
-                                    This month
+                                    {ar ? 'هذا الشهر' : 'This month'}
                                 </option>
-                                <option value="quarter">Last 3 months</option>
-                                <option value="year">This year</option>
+                                <option value="quarter">{ar ? 'آخر 3 أشهر' : 'Last 3 months'}</option>
+                                <option value="year">{ar ? 'هذا العام' : 'This year'}</option>
                             </select>
                             <button className="btn-secondary" type="button" id="btn-dash-refresh">
                                 <span
@@ -51,7 +51,7 @@ export default function AdminDashboard() {
                                 >
                                     refresh
                                 </span>{" "}
-                                Refresh
+                                {ar ? 'تحديث' : 'Refresh'}
                             </button>
                         </div>
                     </div>
@@ -64,28 +64,28 @@ export default function AdminDashboard() {
                             cloud_off
                         </span>
                         <h3 style={{ fontFamily: "var(--font-display)", fontWeight: 700 }}>
-                            The dashboard could not load
+                            {ar ? 'تعذّر تحميل لوحة التحكم' : 'The dashboard could not load'}
                         </h3>
                         <p
                             id="dash-error-message"
                             style={{ color: "var(--text-muted)", fontSize: 14 }}
                         />
                         <button className="btn-primary" type="button" id="dash-retry">
-                            Try again
+                            {ar ? 'حاول مرة أخرى' : 'Try again'}
                         </button>
                     </div>
                     <div
                         className="seg"
                         id="dashboard-tabs"
                         role="tablist"
-                        aria-label="Dashboard sections"
-                        style={{ marginBottom: 20 }}
+                        aria-label={ar ? 'أقسام لوحة التحكم' : 'Dashboard sections'}
+                        style={{ marginBottom: 16 }}
                     >
                         <button type="button" role="tab" data-tab="overview" aria-pressed="true">
-                            Overview
+                            {ar ? 'نظرة عامة' : 'Overview'}
                         </button>
                         <button type="button" role="tab" data-tab="analytics" aria-pressed="false">
-                            Analytics
+                            {ar ? 'التحليلات' : 'Analytics'}
                         </button>
                     </div>
                     <div data-tab-panel="overview">
@@ -96,14 +96,14 @@ export default function AdminDashboard() {
                         <article className="panel">
                             <div className="panel__head">
                                 <div>
-                                    <h3>Platform Growth</h3>
-                                    <p>Users, organizations, events and registrations over time</p>
+                                    <h3>{ar ? 'نمو المنصة' : 'Platform Growth'}</h3>
+                                    <p>{ar ? 'المستخدمون والمؤسسات والفعاليات والتسجيلات عبر الزمن' : 'Users, organizations, events and registrations over time'}</p>
                                 </div>
                                 <div
                                     className="seg"
                                     id="platform-growth-range"
                                     role="group"
-                                    aria-label="Platform growth range"
+                                    aria-label={ar ? 'نطاق نمو المنصة' : 'Platform growth range'}
                                 >
                                     <button type="button" data-range="7d" aria-pressed="false">
                                         7D
@@ -123,7 +123,7 @@ export default function AdminDashboard() {
                                 <canvas
                                     id="chart-platform-growth"
                                     role="img"
-                                    aria-label="Platform growth"
+                                    aria-label={ar ? 'نمو المنصة' : 'Platform growth'}
                                 />
                             </div>
                         </article>
@@ -136,22 +136,22 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>Competitions over time</h3>
-                                        <p>Created, active and completed</p>
+                                        <h3>{ar ? 'المسابقات عبر الزمن' : 'Competitions over time'}</h3>
+                                        <p>{ar ? 'تم إنشاؤها، نشطة ومكتملة' : 'Created, active and completed'}</p>
                                     </div>
                                 </div>
                                 <div className="chart-shell">
                                     <canvas
                                         id="chart-competitions"
                                         role="img"
-                                        aria-label="Competitions over time"
+                                        aria-label={ar ? 'المسابقات عبر الزمن' : 'Competitions over time'}
                                     />
                                 </div>
                             </article>
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>By category</h3>
+                                        <h3>{ar ? 'حسب الفئة' : 'By category'}</h3>
                                         <p id="categories-total" className="mono" />
                                     </div>
                                 </div>
@@ -159,7 +159,7 @@ export default function AdminDashboard() {
                                     <canvas
                                         id="chart-categories"
                                         role="img"
-                                        aria-label="Competitions by category"
+                                        aria-label={ar ? 'المسابقات حسب الفئة' : 'Competitions by category'}
                                     />
                                 </div>
                             </article>
@@ -171,8 +171,8 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>Participation Funnel</h3>
-                                        <p>From event views to actual participation</p>
+                                        <h3>{ar ? 'قمع المشاركة' : 'Participation Funnel'}</h3>
+                                        <p>{ar ? 'من مشاهدة الفعالية إلى المشاركة الفعلية' : 'From event views to actual participation'}</p>
                                     </div>
                                 </div>
                                 <div id="funnel" />
@@ -180,14 +180,14 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>Top competitions</h3>
+                                        <h3>{ar ? 'أفضل المسابقات' : 'Top competitions'}</h3>
                                     </div>
                                     <Link
                                         className="btn-secondary"
                                         style={{ padding: ".4rem .8rem" }}
                                         to="/admin/events"
                                     >
-                                        All competitions
+                                        {ar ? 'كل المسابقات' : 'All competitions'}
                                     </Link>
                                 </div>
                                 <div id="top-competitions" />
@@ -199,8 +199,8 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>Users Overview</h3>
-                                        <p>Growth and role distribution</p>
+                                        <h3>{ar ? 'نظرة عامة على المستخدمين' : 'Users Overview'}</h3>
+                                        <p>{ar ? 'النمو وتوزيع الأدوار' : 'Growth and role distribution'}</p>
                                     </div>
                                 </div>
                                 <div id="users-overview" style={{ marginBottom: 14 }} />
@@ -208,34 +208,34 @@ export default function AdminDashboard() {
                                     <canvas
                                         id="chart-users-growth"
                                         role="img"
-                                        aria-label="User growth"
+                                        aria-label={ar ? 'نمو المستخدمين' : 'User growth'}
                                     />
                                 </div>
                             </article>
                             <article className="panel panel--flush">
                                 <div className="panel__head" style={{ padding: "20px 20px 0" }}>
                                     <div>
-                                        <h3>Organization Performance</h3>
-                                        <p>Top organizations by activity</p>
+                                        <h3>{ar ? 'أداء المؤسسات' : 'Organization Performance'}</h3>
+                                        <p>{ar ? 'أفضل المؤسسات من حيث النشاط' : 'Top organizations by activity'}</p>
                                     </div>
                                     <Link
                                         className="btn-secondary"
                                         style={{ padding: ".4rem .8rem" }}
                                         to="/admin/verify-organizations"
                                     >
-                                        All organizations
+                                        {ar ? 'كل المؤسسات' : 'All organizations'}
                                     </Link>
                                 </div>
                                 <div className="table-scroll">
                                     <table className="dash-table">
-                                        <caption className="sr-only">Top organizations</caption>
+                                        <caption className="sr-only">{ar ? 'أفضل المؤسسات' : 'Top organizations'}</caption>
                                         <thead>
                                             <tr>
-                                                <th scope="col">Organization</th>
-                                                <th scope="col">Events</th>
-                                                <th scope="col">Registrations</th>
-                                                <th scope="col">Participants</th>
-                                                <th scope="col">Status</th>
+                                                <th scope="col">{ar ? 'المؤسسة' : 'Organization'}</th>
+                                                <th scope="col">{ar ? 'الفعاليات' : 'Events'}</th>
+                                                <th scope="col">{ar ? 'التسجيلات' : 'Registrations'}</th>
+                                                <th scope="col">{ar ? 'المشاركون' : 'Participants'}</th>
+                                                <th scope="col">{ar ? 'الحالة' : 'Status'}</th>
                                             </tr>
                                         </thead>
                                         <tbody id="top-organizations" />

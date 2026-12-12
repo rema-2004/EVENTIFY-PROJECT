@@ -629,7 +629,7 @@ export default function WizardForm() {
                                                     : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
                                             }`}
                                         >
-                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                            {isSelected && <span className="me-1 font-bold">✔</span>}
                                             <span>{ar ? major.ar : major.en}</span>
                                         </button>
                                     )
@@ -789,7 +789,7 @@ export default function WizardForm() {
                                 />
                             </div>
 
-                            <div className="max-h-56 overflow-y-auto pr-1 space-y-3">
+                            <div className="max-h-56 overflow-y-auto pe-1 space-y-3">
                                 {filteredSkillsFlat ? (
                                     filteredSkillsFlat.length > 0 ? (
                                         <div className="flex flex-wrap gap-2">
@@ -806,7 +806,7 @@ export default function WizardForm() {
                                                                 : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
                                                         }`}
                                                     >
-                                                        {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                        {isSelected && <span className="me-1 font-bold">✔</span>}
                                                         <span>{skill.label}</span>
                                                     </button>
                                                 )
@@ -837,7 +837,7 @@ export default function WizardForm() {
                                                                     : 'bg-[#F7F6F3] dark:bg-slate-900 text-gray-700 dark:text-gray-300 border-black/15 dark:border-white/15 hover:border-black/30 dark:hover:border-white/30'
                                                             }`}
                                                         >
-                                                            {isSelected && <span className="mr-1 font-bold">✔</span>}
+                                                            {isSelected && <span className="me-1 font-bold">✔</span>}
                                                             <span>{skill}</span>
                                                         </button>
                                                     )
@@ -868,7 +868,7 @@ export default function WizardForm() {
                                             <button
                                                 type="button"
                                                 onClick={() => toggleSkill(skill)}
-                                                className="hover:text-[#0E1116] dark:hover:text-white cursor-pointer ml-1"
+                                                className="hover:text-[#0E1116] dark:hover:text-white cursor-pointer ms-1"
                                                 aria-label={ar ? `حذف ${skill}` : `Remove ${skill}`}
                                             >
                                                 ×
@@ -925,7 +925,7 @@ export default function WizardForm() {
                             </p>
                         </div>
 
-                        <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                        <div className="space-y-3 max-h-[300px] overflow-y-auto pe-1">
                             {formData.experience.map((exp, index) => (
                                 <div
                                     key={index}
@@ -1058,7 +1058,7 @@ export default function WizardForm() {
                         </div>
 
                         {/* Interactive Interests Grid - Grouped by category, or flat when searching */}
-                        <div className="max-h-72 overflow-y-auto pr-1 space-y-4">
+                        <div className="max-h-72 overflow-y-auto pe-1 space-y-4">
                             {filteredInterestsFlat ? (
                                 filteredInterestsFlat.length > 0 ? (
                                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
@@ -1070,7 +1070,7 @@ export default function WizardForm() {
                                                     key={item.id}
                                                     type="button"
                                                     onClick={() => toggleInterest(label)}
-                                                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                                                    className={`p-3 rounded-xl border text-start transition-all cursor-pointer flex items-center gap-2.5 ${
                                                         isSelected
                                                             ? 'bg-[color:var(--accent)]/20 border-[color:var(--accent)] text-[#0E1116] dark:text-white shadow-[0_0_15px_rgb(var(--accent-rgb)/0.25)] ring-1 ring-[color:var(--accent)]'
                                                             : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
@@ -1108,7 +1108,7 @@ export default function WizardForm() {
                                                         key={item.id}
                                                         type="button"
                                                         onClick={() => toggleInterest(label)}
-                                                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                                                        className={`p-3 rounded-xl border text-start transition-all cursor-pointer flex items-center gap-2.5 ${
                                                             isSelected
                                                                 ? 'bg-[color:var(--accent)]/20 border-[color:var(--accent)] text-[#0E1116] dark:text-white shadow-[0_0_15px_rgb(var(--accent-rgb)/0.25)] ring-1 ring-[color:var(--accent)]'
                                                                 : 'bg-[#ffffff] dark:bg-slate-900/80 border-black/10 dark:border-white/10 hover:border-black/25 dark:hover:border-white/25 text-gray-700 dark:text-gray-300 hover:bg-[#FFF5F2] dark:hover:bg-slate-900'
@@ -1150,7 +1150,7 @@ export default function WizardForm() {
                                             <button
                                                 type="button"
                                                 onClick={() => toggleInterest(interest)}
-                                                className="hover:text-[#0E1116] dark:hover:text-white cursor-pointer ml-1"
+                                                className="hover:text-[#0E1116] dark:hover:text-white cursor-pointer ms-1"
                                                 aria-label={ar ? `حذف ${interest}` : `Remove ${interest}`}
                                             >
                                                 ×

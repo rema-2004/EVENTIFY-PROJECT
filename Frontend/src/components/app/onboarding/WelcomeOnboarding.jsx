@@ -70,7 +70,7 @@ export default function WelcomeOnboarding() {
                     <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-transparent via-[color:var(--accent)] to-transparent opacity-80 group-hover:opacity-100 transition-opacity" />
 
                     {/* Fastest Badge */}
-                    <div className="absolute top-4 right-4 text-[11px] bg-[#FFF0ED] dark:bg-gradient-to-r dark:from-[color:var(--accent)]/25 dark:to-[color:var(--accent-mid)]/25 border border-[color:var(--accent)]/30 dark:border-[color:var(--accent)]/40 text-[#D83A1E] dark:text-[color:var(--accent-light)] px-3 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
+                    <div className="absolute top-4 end-4 text-[11px] bg-[#FFF0ED] dark:bg-gradient-to-r dark:from-[color:var(--accent)]/25 dark:to-[color:var(--accent-mid)]/25 border border-[color:var(--accent)]/30 dark:border-[color:var(--accent)]/40 text-[#D83A1E] dark:text-[color:var(--accent-light)] px-3 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
                         <span className="material-symbols-outlined text-[14px]">bolt</span>
                         <span>{ar ? 'الأسرع (دقيقة واحدة)' : 'Fastest (1 Min)'}</span>
                     </div>
@@ -129,7 +129,7 @@ export default function WelcomeOnboarding() {
                     <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-transparent via-[color:var(--accent)]/40 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
 
                     {/* Step Count Badge */}
-                    <div className="absolute top-4 right-4 text-[11px] bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-gray-300 px-3 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
+                    <div className="absolute top-4 end-4 text-[11px] bg-slate-100 dark:bg-white/10 border border-slate-200 dark:border-white/15 text-slate-700 dark:text-gray-300 px-3 py-1 rounded-full font-bold flex items-center gap-1 shadow-sm">
                         <span className="material-symbols-outlined text-[14px]">format_list_numbered</span>
                         <span>{ar ? '4 خطوات سريعة' : '4 Quick Steps'}</span>
                     </div>

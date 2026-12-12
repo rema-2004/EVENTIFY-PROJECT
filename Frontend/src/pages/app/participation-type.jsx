@@ -63,13 +63,13 @@ export default function ParticipationType() {
     const getDisabledReason = (key) => {
         if (participationType === 'team' && key === 'solo') {
             return ar
-                ? '🔒 معطّل: المسابقة تشترط المشاركة ضمن فريق'
-                : '🔒 Disabled: Team required'
+                ? 'غير متاح: المسابقة تشترط المشاركة ضمن فريق'
+                : 'Not available: Team required'
         }
         if (participationType === 'solo' && (key === 'team' || key === 'create')) {
             return ar
-                ? '🔒 معطّل: المسابقة مخصصة للمتسابقين الأفراد فقط'
-                : '🔒 Disabled: Solo participants only'
+                ? 'غير متاح: المسابقة مخصصة للمتسابقين الأفراد فقط'
+                : 'Not available: Solo participants only'
         }
         return ''
     }
@@ -229,14 +229,14 @@ export default function ParticipationType() {
             <AppPageHead title={ar ? 'نوع المشاركة | EVENTIFY' : 'Participation Type | EVENTIFY'} />
 
             {/* Task-flow header with original platform logo */}
-            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center px-6">
+            <header className="glass-header sticky top-0 z-50 w-full h-16 border-b border-outline-variant/30 flex items-center gap-2 px-4 sm:px-6">
                 <Link className="flex items-center gap-2" to="/app">
                     <span className="material-symbols-outlined text-3xl" style={{ color: 'var(--accent)', fontVariationSettings: '"FILL" 1' }}>hub</span>
                     <span className="font-headline-md text-headline-md font-black" style={{ color: 'var(--accent)' }}>EVENTIFY</span>
                 </Link>
-                <AppLangToggle className="ml-auto mr-3" />
+                <AppLangToggle className="ms-auto me-3" />
                 <Link
-                    className="mr-3 font-label-md text-label-md"
+                    className="me-3 font-label-md text-label-md whitespace-nowrap"
                     style={{ color: 'var(--accent)' }}
                     to="/app/my-applications"
                 >
@@ -246,7 +246,7 @@ export default function ParticipationType() {
                     className="p-2 hover:bg-surface-container-low rounded-full transition-colors"
                     to={opportunityUrl(comp.slug)}
                     state={{ competition: comp }}
-                    aria-label="Close"
+                    aria-label={ar ? 'إغلاق' : 'Close'}
                 >
                     <span className="material-symbols-outlined text-on-surface-variant">close</span>
                 </Link>
@@ -261,7 +261,7 @@ export default function ParticipationType() {
 
                         {/* Active Competition Indicator & Simulation Switcher */}
                         <div className="max-w-3xl mx-auto p-4 rounded-2xl bg-surface-container-low/70 border border-outline-variant/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm shadow-sm backdrop-blur">
-                            <div className={`flex items-center gap-3 ${ar ? 'flex-row-reverse text-right' : ''}`}>
+                            <div className={`flex items-center gap-3 ${ar ? 'text-right' : ''}`}>
                                 <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
                                     <span className="material-symbols-outlined text-[22px]">emoji_events</span>
                                 </div>
@@ -269,14 +269,14 @@ export default function ParticipationType() {
                                     <div className="font-bold text-on-surface leading-tight text-base">
                                         {comp.title}
                                     </div>
-                                    <div className={`text-xs text-on-surface-variant flex items-center gap-1.5 mt-0.5 ${ar ? 'flex-row-reverse' : ''}`}>
-                                        <span>{ar ? 'نوع المشاركة المسموح:' : 'Allowed Mode:'}</span>
+                                    <div className={`text-xs text-on-surface-variant flex items-center gap-1.5 mt-0.5`}>
+                                        <span>{ar ? 'نوع المشاركة:' : 'Participation:'}</span>
                                         <span className="font-bold text-primary">
                                             {participationType === 'team'
-                                                ? (ar ? '👥 تيم (يتعطل الفردي)' : '👥 Team (Solo Disabled)')
+                                                ? (ar ? 'ضمن فريق فقط' : 'Teams only')
                                                 : participationType === 'solo'
-                                                ? (ar ? '👤 فردي (يتعطل التيم)' : '👤 Solo (Teams Disabled)')
-                                                : (ar ? '👥+👤 كلاهما (جميع الخيارات مفعلة)' : '👥+👤 Both (All Active)')}
+                                                ? (ar ? 'فردية فقط' : 'Solo only')
+                                                : (ar ? 'فردية أو ضمن فريق' : 'Solo or team')}
                                         </span>
                                     </div>
                                 </div>
@@ -284,7 +284,7 @@ export default function ParticipationType() {
 
                             {/* Live Simulation Switcher (Quick test pills) — dev-only, never shown in production */}
                             {import.meta.env.DEV && (
-                            <div className={`flex items-center gap-1 bg-surface rounded-xl p-1 border border-outline-variant/40 shrink-0 ${ar ? 'flex-row-reverse' : ''}`}>
+                            <div className={`flex items-center gap-1 bg-surface rounded-xl p-1 border border-outline-variant/40 shrink-0`}>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-on-surface-variant px-1.5 hidden sm:inline">
                                     {ar ? 'محاكاة:' : 'Test:'}
                                 </span>
@@ -343,7 +343,7 @@ export default function ParticipationType() {
                                         role="button"
                                         tabIndex={allowed ? 0 : -1}
                                         aria-disabled={!allowed}
-                                        className={`group relative p-6 rounded-3xl border-2 transition-all duration-300 text-left flex flex-col justify-between ${
+                                        className={`group relative p-6 rounded-3xl border-2 transition-all duration-300 flex flex-col justify-between ${
                                             ar ? 'text-right' : 'text-left'
                                         } ${
                                             !allowed
@@ -386,7 +386,7 @@ export default function ParticipationType() {
 
                                         {/* Content Block */}
                                         <div className="space-y-2 mb-6 flex-grow">
-                                            <div className={`flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                                            <div className={`flex items-center justify-between`}>
                                                 <h3 className={`font-bold text-xl transition-colors ${allowed ? 'text-on-surface group-hover:text-primary' : 'text-on-surface-variant'}`}>
                                                     {ar ? opt.title.ar : opt.title.en}
                                                 </h3>
@@ -397,7 +397,7 @@ export default function ParticipationType() {
 
                                             {/* Disabled explanation message */}
                                             {!allowed && (
-                                                <div className={`pt-2 text-xs font-bold text-error flex items-center gap-1 ${ar ? 'flex-row-reverse' : ''}`}>
+                                                <div className={`pt-2 text-xs font-bold text-error flex items-center gap-1`}>
                                                     <span className="material-symbols-outlined text-[15px]">info</span>
                                                     <span>{disabledReason}</span>
                                                 </div>
@@ -405,7 +405,7 @@ export default function ParticipationType() {
                                         </div>
 
                                         {/* Footer Badge & Arrow */}
-                                        <div className={`pt-3 border-t border-outline-variant/40 flex items-center justify-between ${ar ? 'flex-row-reverse' : ''}`}>
+                                        <div className={`pt-3 border-t border-outline-variant/40 flex items-center justify-between`}>
                                             <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold tracking-wider uppercase border ${allowed ? opt.badgeBg : 'bg-surface-container text-on-surface-variant/60 border-outline-variant/30'}`}>
                                                 {ar ? opt.badge.ar : opt.badge.en}
                                             </span>

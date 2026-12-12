@@ -29,7 +29,7 @@ export default function AdminEventRegistrations() {
 
     return (
         <>
-            <AppPageHead title="Event Registrations | EVENTIFY" />
+            <AppPageHead title={ar ? 'تسجيلات الفعالية | EVENTIFY' : 'Event Registrations | EVENTIFY'} />
             <AdminMobileHeader />
             <div className="flex min-h-screen">
                 <AdminSidebar />
