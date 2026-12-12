@@ -9,6 +9,7 @@ export default function Landing() {
   const { t } = useTranslation()
   const { language } = useLanguage()
   const rootRef = useRef(null)
+  const hashHandledRef = useRef(false) // the effect re-runs on language change; jump to /#section only on arrival
 
   useEffect(() => {
     const root = rootRef.current
@@ -180,17 +181,48 @@ export default function Landing() {
     )
 
     /* ===== SMOOTH ANCHORS ===== */
-    $$('a[href^="#"]').forEach((link) => {
+    // The gap under the fixed navbar comes from CSS scroll-margin-top on section[id]
+    // (sized for the shrunk navbar), so a section lands in the same place whether the
+    // click came from the page top (tall navbar) or mid-page (shrunk navbar).
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    const offFromTarget = (target) => target.getBoundingClientRect().top - (parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
+    const scrollToSection = (target, smooth = !reduceMotion) => {
+      if (!smooth) {
+        target.scrollIntoView({ behavior: 'instant', block: 'start' })
+        return
+      }
+      if (Math.abs(offFromTarget(target)) <= 2) return
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      // Content above can still move while the scroll runs (images, fonts): once it
+      // settles near the section, snap the last few pixels. A user who scrolled away is left alone.
+      const settle = () => {
+        const off = offFromTarget(target)
+        if (Math.abs(off) > 2 && Math.abs(off) < 200) target.scrollIntoView({ behavior: 'instant', block: 'start' })
+      }
+      if ('onscrollend' in window) window.addEventListener('scrollend', settle, { once: true })
+      else setTimeout(settle, 900)
+    }
+    $$('a[href^="#"]:not(.skip-link)').forEach((link) => {
       on(link, 'click', (e) => {
         const targetId = link.getAttribute('href') || ''
         if (targetId.length < 2) return
-        const target = document.querySelector(targetId)
+        const target = root.querySelector(targetId)
         if (!target) return
         e.preventDefault()
-        const navOffset = navbar?.getBoundingClientRect().height ?? 0
-        window.scrollTo({ top: target.getBoundingClientRect().top + window.scrollY - navOffset, behavior: 'smooth' })
+        scrollToSection(target)
       })
     })
+
+    // Coming from another page through /#faq (visitor Navbar / Footer / 404): React Router
+    // does not jump to the hash, so do it once the page is laid out.
+    if (!hashHandledRef.current && window.location.hash.length > 1) {
+      hashHandledRef.current = true
+      const target = document.getElementById(decodeURIComponent(window.location.hash.slice(1)))
+      if (target && root.contains(target)) {
+        const raf = requestAnimationFrame(() => scrollToSection(target, false))
+        cleanups.push(() => cancelAnimationFrame(raf))
+      }
+    }
 
     /* ===== ROTATING PLACEHOLDER ===== */
     const rpText = $('#rpText')

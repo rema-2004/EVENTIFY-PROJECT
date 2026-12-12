@@ -18,7 +18,7 @@ import './styles/org/org-reports.css'
 import './styles/admin/admin-reports.css'
 import './styles/admin/admin-audit-log.css'
 import { lazy, Suspense, useEffect } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import VisitorLayout from './layouts/VisitorLayout'
 import OrgLayout from './layouts/OrgLayout'
@@ -159,8 +159,20 @@ function useNavigationMenus() {
     }, [])
 }
 
+// Visitor + auth pages: a new page opens at its top, not at the scroll position of the
+// page before it. /app, /org and /admin already do this in their layouts. A /#section
+// link is left to Landing, which scrolls to that section itself.
+function useVisitorScrollTop() {
+    const { pathname, hash } = useLocation()
+    useEffect(() => {
+        if (hash || /^\/(app|org|admin)(\/|$)/.test(pathname)) return
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' })
+    }, [pathname, hash])
+}
+
 export default function App() {
     useNavigationMenus()
+    useVisitorScrollTop()
     const { t } = useTranslation()
     return (
         <>
