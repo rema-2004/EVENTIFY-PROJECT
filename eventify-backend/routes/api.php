@@ -244,6 +244,12 @@ Route::prefix('v1')->group(function () {
         // Users management (students)
                 // Dashboard (overview and analytics)
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+
+        // Admin's notifications (verification requests, events to review)
+        Route::get('/notifications', [NotificationController::class, 'index']);
+        Route::patch('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
         Route::get('/users', [UserManagementController::class, 'index']);
         Route::patch('/users/{user}/suspend', [UserManagementController::class, 'suspend']);
         Route::patch('/users/{user}/ban', [UserManagementController::class, 'ban']);

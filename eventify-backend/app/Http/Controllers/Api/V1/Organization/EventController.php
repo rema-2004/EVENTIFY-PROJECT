@@ -201,6 +201,10 @@ class EventController extends Controller
 
         $event->load(['organization', 'competition']);
 
+        if ($event->isPendingReview()) {
+            $this->notifyAdminsOfReview($event, false);
+        }
+
         return $this->success(
             new EventResource($event),
             $event->isPendingReview() ? 'Event submitted for review' : 'Draft saved',
@@ -234,6 +238,7 @@ class EventController extends Controller
         }
 
         $wasRejected = $event->status === Event::STATUS_REJECTED;
+        $statusBefore = $event->status;
         $wasPublished = $event->isPublished();
         $before = $this->notifiableSnapshot($event);
 
@@ -349,11 +354,32 @@ class EventController extends Controller
 
         $event->refresh()->load(['organization', 'competition']);
 
+        // A draft that was sent, or a rejected event sent again.
+        if ($event->isPendingReview() && $statusBefore !== Event::STATUS_PENDING_REVIEW) {
+            $this->notifyAdminsOfReview($event, $wasRejected);
+        }
+
         if ($wasPublished) {
             $this->notifyRegistrants($event, $before);
         }
 
         return $this->success($this->present($event), 'Event updated');
+    }
+
+    /**
+     * Tells the admins an event is waiting for their review.
+     */
+    private function notifyAdminsOfReview(Event $event, bool $resubmitted): void
+    {
+        $organizationName = $event->organization?->name;
+
+        PlatformNotification::sendToAdmins(
+            'event_submitted_for_review',
+            $resubmitted
+                ? "{$organizationName} fixed and resubmitted \"{$event->title}\" for review."
+                : "{$organizationName} submitted \"{$event->title}\" for review.",
+            PlatformNotification::context($event) + ['is_resubmission' => $resubmitted],
+        );
     }
 
     /**

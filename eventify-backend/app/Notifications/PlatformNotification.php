@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
@@ -65,6 +66,23 @@ class PlatformNotification extends Notification
         }
 
         return $data;
+    }
+
+    /**
+     * Tells every active admin about something that waits for them (a
+     * verification request, an event to review). Never throws.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    public static function sendToAdmins(string $kind, string $message, array $extra = []): void
+    {
+        try {
+            foreach (User::admins()->active()->get() as $admin) {
+                self::send($admin, $kind, $message, $extra);
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Admin notification failed', ['kind' => $kind, 'error' => $e->getMessage()]);
+        }
     }
 
     /**

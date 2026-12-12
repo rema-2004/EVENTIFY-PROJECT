@@ -7,6 +7,7 @@ use App\Http\Requests\Organization\SubmitVerificationRequest;
 use App\Http\Resources\OrganizationResource;
 use App\Models\AuditLog;
 use App\Models\Organization;
+use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -61,6 +62,18 @@ class VerificationController extends Controller
             target: $organization,
             sensitive: true,
             details: 'Organization sent its verification request and is awaiting admin review.',
+        );
+
+        // Every admin hears about it. rejection_count > 0 means the
+        // organization was rejected before and applied again.
+        PlatformNotification::sendToAdmins(
+            'organization_verification_submitted',
+            "{$organization->name} sent its verification request and is waiting for review.",
+            [
+                'organization_id' => $organization->id,
+                'organization_name' => $organization->name,
+                'is_reapplication' => (int) $organization->rejection_count > 0,
+            ],
         );
 
         // The sign-up token has done its job; login stays closed until approval.
