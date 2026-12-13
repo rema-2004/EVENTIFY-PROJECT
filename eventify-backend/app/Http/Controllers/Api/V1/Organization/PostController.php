@@ -188,9 +188,10 @@ class PostController extends Controller
     }
 
     /**
-     * Tells the students who registered for any of this organization's
-     * events (and did not cancel) about the new post. Only active student
-     * accounts are told.
+     * Tells the students who are registered (pending or confirmed) for any
+     * of this organization's events about the new post. Students whose
+     * registration was rejected or cancelled are not told. Only active
+     * student accounts are told.
      */
     private function notifyStudents(Post $post, Organization $organization): void
     {
@@ -202,7 +203,7 @@ class PostController extends Controller
             ->where('status', User::STATUS_ACTIVE)
             ->whereNull('deletion_scheduled_at')
             ->whereHas('registrations', fn ($q) => $q
-                ->where('status', '!=', EventRegistration::STATUS_CANCELLED)
+                ->whereIn('status', [EventRegistration::STATUS_PENDING, EventRegistration::STATUS_CONFIRMED])
                 ->whereHas('event', fn ($e) => $e->where('organization_id', $organization->id)))
             ->chunkById(200, function ($students) use ($post, $organization) {
                 foreach ($students as $student) {

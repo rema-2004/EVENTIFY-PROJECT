@@ -168,6 +168,42 @@ class PostNotificationLimitTest extends TestCase
             ->assertJsonPath('data.title', 'Three');
     }
 
+    public function test_only_pending_and_confirmed_students_are_notified(): void
+    {
+        $org = $this->makeOrg();
+        $event = $this->makeEvent($org);
+
+        $students = [];
+        foreach (['pending', 'confirmed', 'rejected', 'cancelled'] as $status) {
+            $students[$status] = User::factory()->create();
+            EventRegistration::create(['event_id' => $event->id, 'user_id' => $students[$status]->id, 'status' => $status]);
+        }
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+
+        $post = $this->postJson('/api/v1/org/posts', ['title' => 'Hello', 'body' => 'Body'])->assertStatus(201)->json('data.id');
+
+        $this->assertContains($post, $this->notifiedPostIds($students['pending']));
+        $this->assertContains($post, $this->notifiedPostIds($students['confirmed']));
+        $this->assertSame([], $this->notifiedPostIds($students['rejected']));
+        $this->assertSame([], $this->notifiedPostIds($students['cancelled']));
+    }
+
+    public function test_a_student_rejected_in_one_event_but_active_in_another_is_notified(): void
+    {
+        $org = $this->makeOrg();
+        $student = User::factory()->create();
+
+        EventRegistration::create(['event_id' => $this->makeEvent($org)->id, 'user_id' => $student->id, 'status' => 'rejected']);
+        EventRegistration::create(['event_id' => $this->makeEvent($org)->id, 'user_id' => $student->id, 'status' => 'confirmed']);
+
+        Sanctum::actingAs($org, ['*'], 'organization');
+
+        $post = $this->postJson('/api/v1/org/posts', ['title' => 'Hello', 'body' => 'Body'])->assertStatus(201)->json('data.id');
+
+        $this->assertSame([$post], $this->notifiedPostIds($student));
+    }
+
     // ── Helpers ───────────────────────────────────────────────
 
     /** @return array<int, int> the ids of the posts this student was told about */
