@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UserRestrictionRequest;
 use App\Http\Resources\UserResource;
+use App\Mail\AccountStatusMail;
 use App\Models\AuditLog;
 use App\Models\Organization;
 use App\Models\User;
@@ -15,6 +16,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class UserManagementController extends Controller
 {
@@ -176,6 +179,8 @@ class UserManagementController extends Controller
             metadata: ['status' => User::STATUS_ACTIVE],
         );
 
+        $this->emailStatusChange($user, User::STATUS_ACTIVE);
+
         return $this->success(new UserResource($user), 'User activated successfully');
     }
 
@@ -245,6 +250,26 @@ class UserManagementController extends Controller
             details: $reason,
             metadata: ['status' => $status],
         );
+
+        $this->emailStatusChange($user, $status, $reason);
+    }
+
+    /**
+     * Emails the student about the decision. A mail problem is only
+     * logged: the suspension, ban or activation has already happened and
+     * must not fail because of it.
+     */
+    private function emailStatusChange(User $user, string $status, ?string $reason = null): void
+    {
+        try {
+            Mail::to($user->email)->send(new AccountStatusMail($user->name, $status, $reason));
+        } catch (\Throwable $e) {
+            Log::warning('Account status email failed', [
+                'user_id' => $user->id,
+                'status' => $status,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**
