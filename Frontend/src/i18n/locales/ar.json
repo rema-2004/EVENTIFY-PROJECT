@@ -1924,5 +1924,35 @@
             "h9": "تواصل",
             "p9": "الأسئلة حول هذه الشروط تُرسل إلى hello@eventify.io."
         }
+    },
+    "adminAiHub": {
+        "pageTitle": "AI HUB | EVENTIFY",
+        "heading": "AI HUB",
+        "enabledSummary": "{{count}} من {{total}} مفعّل",
+        "defaultProviderLabel": "المزوّد الافتراضي للمنصة",
+        "defaultProviderAria": "المزوّد الافتراضي",
+        "enableProviderFirst": "فعّل مزوّداً أولاً",
+        "cardsAria": "بطاقات مزوّدي الذكاء الاصطناعي",
+        "statusEnabled": "مفعّل",
+        "statusOff": "غير مفعّل",
+        "enableAria": "تفعيل {{name}}",
+        "serverUrlLabel": "عنوان الخادم",
+        "apiKeyLabel": "مفتاح API",
+        "keyPlaceholder": "ألصق المفتاح",
+        "modelLabel": "النموذج",
+        "showKey": "إظهار المفتاح",
+        "hideKey": "إخفاء المفتاح",
+        "save": "حفظ",
+        "saving": "جاري الحفظ...",
+        "errKeyRequired": "أدخل مفتاح API قبل الحفظ.",
+        "errUrlRequired": "أدخل عنوان خادم صحيح مثل http://localhost:11434.",
+        "msgEnabled": "تم تفعيل {{name}}",
+        "msgDisabled": "تم تعطيل {{name}}",
+        "msgSaved": "تم حفظ إعدادات {{name}}",
+        "providers": {
+            "openai": "نماذج GPT",
+            "gemini": "نماذج Gemini",
+            "ollama": "نماذج محلية على جهازك"
+        }
     }
 }

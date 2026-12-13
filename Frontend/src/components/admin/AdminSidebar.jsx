@@ -62,6 +62,14 @@ export const ADMIN_NAV_ITEMS = [
         label: 'Audit log',
         labelAr: 'سجل العمليات',
     },
+    {
+        to: '/admin/ai-hub',
+        icon: 'smart_toy',
+        label: 'AI HUB',
+        labelAr: 'AI HUB',
+        noTranslate: true,
+        matchPaths: ['/admin/ai-hub', '/admin/ai-hub/provider'],
+    },
 ]
 
 /**
@@ -144,6 +152,29 @@ export default function AdminSidebar() {
         return pathname === item.to || pathname.startsWith(item.to + '/')
     }
 
+    const renderNavLink = (item) => {
+        const active = isCurrentActive(item)
+        return (
+            <Link
+                key={item.to}
+                className="nav-link"
+                to={item.to}
+                aria-current={active ? 'page' : undefined}
+            >
+                <span
+                    className="material-symbols-outlined"
+                    aria-hidden="true"
+                    style={active ? { fontVariationSettings: '"FILL" 1' } : {}}
+                >
+                    {item.icon}
+                </span>
+                <span translate={item.noTranslate ? 'no' : undefined}>
+                    {ar ? item.labelAr : item.label}
+                </span>
+            </Link>
+        )
+    }
+
     return (
         <>
             {/* Desktop Sticky Sidebar */}
@@ -167,26 +198,7 @@ export default function AdminSidebar() {
                 </span>
                 <nav className="flex flex-1 flex-col gap-1" aria-label="Admin sections">
                     <div className="nav-group">
-                        {ADMIN_NAV_ITEMS.map((item) => {
-                            const active = isCurrentActive(item)
-                            return (
-                                <Link
-                                    key={item.to}
-                                    className="nav-link"
-                                    to={item.to}
-                                    aria-current={active ? 'page' : undefined}
-                                >
-                                    <span
-                                        className="material-symbols-outlined"
-                                        aria-hidden="true"
-                                        style={active ? { fontVariationSettings: '"FILL" 1' } : {}}
-                                    >
-                                        {item.icon}
-                                    </span>
-                                    {ar ? item.labelAr : item.label}
-                                </Link>
-                            )
-                        })}
+                        {ADMIN_NAV_ITEMS.map(renderNavLink)}
                     </div>
                 </nav>
             </aside>
@@ -223,26 +235,7 @@ export default function AdminSidebar() {
                     {ar ? 'لوحة تحكم المشرف' : 'Admin console'}
                 </span>
                 <div className="nav-group flex flex-col gap-1">
-                    {ADMIN_NAV_ITEMS.map((item) => {
-                        const active = isCurrentActive(item)
-                        return (
-                            <Link
-                                key={item.to}
-                                className="nav-link"
-                                to={item.to}
-                                aria-current={active ? 'page' : undefined}
-                            >
-                                <span
-                                    className="material-symbols-outlined"
-                                    aria-hidden="true"
-                                    style={active ? { fontVariationSettings: '"FILL" 1' } : {}}
-                                >
-                                    {item.icon}
-                                </span>
-                                {ar ? item.labelAr : item.label}
-                            </Link>
-                        )
-                    })}
+                    {ADMIN_NAV_ITEMS.map(renderNavLink)}
                 </div>
             </nav>
 

@@ -1930,5 +1930,35 @@
             "h9": "Contact",
             "p9": "Questions about these terms go to hello@eventify.io."
         }
+    },
+    "adminAiHub": {
+        "pageTitle": "AI HUB | EVENTIFY",
+        "heading": "AI HUB",
+        "enabledSummary": "{{count}} of {{total}} enabled",
+        "defaultProviderLabel": "Default platform provider",
+        "defaultProviderAria": "Default platform provider",
+        "enableProviderFirst": "Enable a provider first",
+        "cardsAria": "AI provider cards",
+        "statusEnabled": "Enabled",
+        "statusOff": "Disabled",
+        "enableAria": "Enable {{name}}",
+        "serverUrlLabel": "Server URL",
+        "apiKeyLabel": "API Key",
+        "keyPlaceholder": "Paste API key",
+        "modelLabel": "Model",
+        "showKey": "Show API key",
+        "hideKey": "Hide API key",
+        "save": "Save",
+        "saving": "Saving...",
+        "errKeyRequired": "Enter an API key before saving.",
+        "errUrlRequired": "Enter a valid server URL (e.g. http://localhost:11434).",
+        "msgEnabled": "{{name}} enabled",
+        "msgDisabled": "{{name}} disabled",
+        "msgSaved": "{{name}} settings saved",
+        "providers": {
+            "openai": "GPT models",
+            "gemini": "Gemini models",
+            "ollama": "Local models on your device"
+        }
     }
 }

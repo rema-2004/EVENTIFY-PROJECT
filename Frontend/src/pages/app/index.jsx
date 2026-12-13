@@ -53,7 +53,6 @@ export default function AppHome() {
         rememberSelected(card)
         navigate(opportunityUrl(card.slug), { state: { competition: card } })
     }
-    const [isRafeeqOpen, setIsRafeeqOpen] = useState(false)
     const [eventFilter, setEventFilter] = useState('all')
     const [saved, toggleSaved] = useSavedSlugs()
     const [toast, setToast] = useState(null)
@@ -89,7 +88,6 @@ export default function AppHome() {
     const skill1 = userSkills[0] || 'AI'
     const skill2 = userSkills[1] || 'Backend'
     const skill3 = userSkills[2] || 'React'
-    const toggleRafeeq = () => setIsRafeeqOpen((prev) => !prev)
 
 
     const showToast = (msg, tone = 'success') => {
@@ -109,12 +107,6 @@ export default function AppHome() {
         `pb-4 font-label-md transition-colors ${eventFilter === filter
             ? 'text-primary border-b-2 border-primary'
             : 'text-on-surface-variant dark:text-[#c3c6d7] hover:text-primary'}`
-    useEffect(() => {
-        // On phones the popup would cover the hero, so it only opens by itself on wider screens.
-        if (window.innerWidth < 768) return undefined
-        const timer = setTimeout(() => setIsRafeeqOpen(true), 3000)
-        return () => clearTimeout(timer)
-    }, [])
 
     // Step 2 from Flow: If profile is not complete, render WelcomeOnboarding!
     if (!isProfileComplete) {
@@ -482,71 +474,6 @@ export default function AppHome() {
 
             </main>
             <AppFooter />
-
-{/* ── Rafeeq AI Assistant ───────────────────────────────────── */}
-{/* dir="ltr" keeps the button in its corner in Arabic too; the panel sets its own direction. */}
-<div dir="ltr" className="fixed bottom-24 right-4 md:bottom-8 md:right-8 z-[60] flex flex-col items-end pointer-events-none">
-    <div
-        className={`mb-4 w-72 bg-white dark:bg-slate-900/95 backdrop-blur-md rounded-xl shadow-2xl border border-outline-variant/50 dark:border-white/15 overflow-hidden pointer-events-auto transition-all duration-500 ${isRafeeqOpen ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10 pointer-events-none'}`}
-        dir={ar ? 'rtl' : 'ltr'}
-    >
-        <div className="p-4 flex items-center justify-between" style={{ background: 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)' }}>
-            <div className="flex items-center gap-2">
-                <span className="material-symbols-outlined text-white">smart_toy</span>
-                <span className="text-white font-bold font-label-md">{ar ? 'رفيق AI' : 'Rafeeq AI'}</span>
-            </div>
-            <button className="text-white/80 hover:text-white" onClick={toggleRafeeq} aria-label={ar ? 'إغلاق' : 'Close'}>
-                <span className="material-symbols-outlined">close</span>
-            </button>
-        </div>
-        <div className="p-4 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-                <p className="text-body-sm text-on-surface dark:text-white/90">
-                    {ar
-                        ? 'ما هي أحدث توصيات الذكاء الاصطناعي والفرص المنشورة مؤخراً لك؟'
-                        : 'What are the latest AI recommendations & recently posted opportunities for you?'}
-                </p>
-                <div className="voice-wave-container ms-2 flex-shrink-0">
-                    <span className="voice-bar"></span>
-                    <span className="voice-bar"></span>
-                    <span className="voice-bar"></span>
-                    <span className="voice-bar"></span>
-                    <span className="voice-bar"></span>
-                </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-                {[
-                    { icon: 'terminal',          color: 'text-primary',   label: ar ? 'الأوامر'        : 'Command' },
-                    { icon: 'format_align_left', color: 'text-secondary', label: ar ? 'تنسيق'          : 'Format' },
-                    { icon: 'update',            color: 'text-tertiary',  label: ar ? 'تحديث'          : 'Update' },
-                    { icon: 'description',       color: 'text-primary',   label: ar ? 'السيرة الذاتية' : 'Resume' },
-                ].map(({ icon, color, label }) => (
-                    <button key={label} className={`p-2.5 bg-surface dark:bg-slate-800 hover:bg-surface-container dark:hover:bg-slate-700/80 rounded-lg border border-outline-variant/30 dark:border-white/10 transition-colors ${ar ? 'text-right' : 'text-left'}`}>
-                        <span className={`material-symbols-outlined ${color} text-[18px] block mb-1`}>{icon}</span>
-                        <span className="font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{label}</span>
-                    </button>
-                ))}
-            </div>
-            <div className="flex items-center gap-2">
-                <Link className="flex-1 text-center py-2 bg-primary/5 hover:bg-primary/10 dark:hover:bg-primary/20 text-primary rounded-lg font-label-md text-label-md transition-colors" to="/app/profile">
-                    {ar ? 'عرض الملف الشخصي' : 'View AI Profile'}
-                </Link>
-                <Link className="px-4 py-2 rounded-lg font-label-sm font-bold transition-opacity hover:opacity-90 uppercase tracking-wide" style={{ backgroundColor: 'var(--accent)', color: '#fff' }} to="/app/rafeeq">
-                    {ar ? 'رفيق' : 'RAFEEQ'}
-                </Link>
-            </div>
-        </div>
-    </div>
-    <button
-        className="pointer-events-auto h-16 w-16 rounded-full shadow-xl flex items-center justify-center text-white hover:scale-110 active:scale-95 transition-all"
-        style={{ background: 'linear-gradient(135deg, var(--accent) 0%, #0E1116 100%)' }}
-        onClick={toggleRafeeq}
-        aria-label={ar ? 'ابدأ البحث الصوتي' : 'Start voice input'}
-    >
-        <span className="material-symbols-outlined text-[32px]">mic</span>
-    </button>
-</div>
-
         </>
     )
 }

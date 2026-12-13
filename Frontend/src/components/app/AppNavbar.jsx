@@ -146,6 +146,43 @@ export default function AppNavbar() {
 
                 {/* Far Right: Utility Actions */}
                 <div className="flex items-center gap-3 shrink-0">
+                    {/* Rafeeq AI Robot Shortcut */}
+                    <button
+                        type="button"
+                        onClick={() => {
+                            if (!isProfileComplete) {
+                                toast(
+                                    isAr
+                                        ? 'يرجى إكمال ملفك الشخصي أو رفع السيرة لفتح رفيق AI'
+                                        : 'Please complete your profile to unlock Rafeeq AI',
+                                    'warning',
+                                )
+                                return
+                            }
+                            navigate('/app/rafeeq')
+                        }}
+                        className={`rfq-nav-bot cursor-pointer ${!isProfileComplete ? 'opacity-65' : ''}`}
+                        title={isAr ? 'رفيق AI' : 'Rafeeq AI'}
+                        aria-label={isAr ? 'فتح مساعد رفيق الذكي' : 'Open Rafeeq AI assistant'}
+                    >
+                        <svg
+                            viewBox="0 0 24 24"
+                            className="w-[21px] h-[21px]"
+                            fill="none"
+                            xmlns="http://www.w3.org/2000/svg"
+                            aria-hidden="true"
+                        >
+                            <path d="M12 2.5V5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                            <circle cx="12" cy="2" r="1.25" fill="currentColor" />
+                            <rect x="4.5" y="6" width="15" height="12" rx="4.5" stroke="currentColor" strokeWidth="1.8" fill="rgba(255,255,255,0.12)" />
+                            <path d="M2.5 11V13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                            <path d="M21.5 11V13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                            <circle cx="9.25" cy="11.5" r="1.25" fill="currentColor" />
+                            <circle cx="14.75" cy="11.5" r="1.25" fill="currentColor" />
+                            <path d="M9.5 14.8C10.2 15.4 13.8 15.4 14.5 14.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                        </svg>
+                    </button>
+
                     {/* Language toggle */}
                     <AppLangToggle />
 
