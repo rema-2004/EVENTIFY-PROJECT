@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\User;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Log;
 
@@ -15,6 +16,9 @@ use Illuminate\Support\Facades\Log;
  */
 class PlatformNotification extends Notification
 {
+    /** The most notifications one account keeps; the oldest go first. */
+    public const MAX_PER_ACCOUNT = 70;
+
     /**
      * @param  array<string, mixed>  $extra
      */
@@ -99,8 +103,31 @@ class PlatformNotification extends Notification
 
         try {
             $notifiable->notify(new self($kind, $message, $extra));
+
+            self::trim($notifiable);
         } catch (\Throwable $e) {
             Log::warning('Notification failed', ['kind' => $kind, 'error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * Keeps an account at MAX_PER_ACCOUNT notifications: whatever is over
+     * the limit is deleted, oldest first (read or not).
+     */
+    private static function trim(object $notifiable): void
+    {
+        $mine = fn () => DatabaseNotification::query()
+            ->where('notifiable_type', $notifiable->getMorphClass())
+            ->where('notifiable_id', $notifiable->getKey());
+
+        $excess = $mine()->count() - self::MAX_PER_ACCOUNT;
+
+        if ($excess <= 0) {
+            return;
+        }
+
+        $oldest = $mine()->orderBy('created_at')->orderBy('id')->limit($excess)->pluck('id');
+
+        DatabaseNotification::whereIn('id', $oldest)->delete();
     }
 }
