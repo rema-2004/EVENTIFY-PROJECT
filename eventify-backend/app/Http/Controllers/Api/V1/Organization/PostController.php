@@ -14,6 +14,7 @@ use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -25,6 +26,12 @@ use Illuminate\Support\Facades\Validator;
 class PostController extends Controller
 {
     use ApiResponse;
+
+    /**
+     * An organization may publish as many posts as it likes, but only the
+     * first posts of each day (Amman time) send a notification to students.
+     */
+    public const NOTIFIED_POSTS_PER_DAY = 2;
 
     /**
      * GET /api/v1/org/posts?type=results&search=hack
@@ -187,6 +194,10 @@ class PostController extends Controller
      */
     private function notifyStudents(Post $post, Organization $organization): void
     {
+        if ($this->dailyNotificationLimitReached($organization)) {
+            return;
+        }
+
         User::where('role', User::ROLE_USER)
             ->where('status', User::STATUS_ACTIVE)
             ->whereNull('deletion_scheduled_at')
@@ -209,6 +220,34 @@ class PostController extends Controller
                     );
                 }
             });
+    }
+
+    /**
+     * True when this organization has already notified students about
+     * NOTIFIED_POSTS_PER_DAY different posts today. It counts the
+     * notifications that were really sent, not the posts, because a post
+     * can be deleted afterwards and the limit must not reset when it is.
+     */
+    private function dailyNotificationLimitReached(Organization $organization): bool
+    {
+        $notified = [];
+
+        $today = DatabaseNotification::query()
+            ->where('data->kind', 'new_post')
+            ->where('data->organization_id', $organization->id)
+            ->where('created_at', '>=', now()->startOfDay())
+            ->select('data')
+            ->cursor();
+
+        foreach ($today as $notification) {
+            $notified[$notification->data['post_id'] ?? 0] = true;
+
+            if (count($notified) >= self::NOTIFIED_POSTS_PER_DAY) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Someone else's post looks like a post that does not exist. */
