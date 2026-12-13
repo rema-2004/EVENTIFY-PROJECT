@@ -184,7 +184,7 @@ class TeamNotificationsTest extends TestCase
         return TeamInvitation::where('team_id', $team->id)->where('invited_user_id', $student->id)->latest('id')->firstOrFail();
     }
 
-    /** @return array{0: Organization, 1: Event} */
+    /** The organization and its published competition: [$org, $event]. */
     private function competition(): array
     {
         $org = Organization::create([
@@ -208,7 +208,7 @@ class TeamNotificationsTest extends TestCase
         return [$org, $event];
     }
 
-    /** @return array{0: User, 1: Team} */
+    /** A new leader with a draft team: [$leader, $team]. */
     private function draftTeam(Event $event, string $name = 'Alpha'): array
     {
         $leader = User::factory()->create();
@@ -219,7 +219,7 @@ class TeamNotificationsTest extends TestCase
         return [$leader, Team::findOrFail((int) $teamId)];
     }
 
-    /** @return array{0: User, 1: Team, 2: User} leader, team, one approved member */
+    /** A draft team with one approved member: [$leader, $team, $member]. */
     private function teamWithMember(Event $event, string $name = 'Alpha'): array
     {
         [$leader, $team] = $this->draftTeam($event, $name);
