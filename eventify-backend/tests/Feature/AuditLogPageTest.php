@@ -72,6 +72,40 @@ class AuditLogPageTest extends TestCase
             ->assertJsonPath('data.0.type', 'update');
     }
 
+    public function test_the_list_can_be_sorted_by_status(): void
+    {
+        $this->actAsAdmin();
+
+        $this->makeLog(['action' => 'Warn row', 'status' => AuditLog::STATUS_WARNING]);
+        $this->makeLog(['action' => 'Fail row', 'status' => AuditLog::STATUS_FAILED]);
+        $this->makeLog(['action' => 'Ok row', 'status' => AuditLog::STATUS_SUCCESS]);
+
+        // Alphabetical: failed, success, warning.
+        $this->getJson('/api/v1/admin/audit-logs?search=row&sort=status&direction=asc')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'failed')
+            ->assertJsonPath('data.1.status', 'success')
+            ->assertJsonPath('data.2.status', 'warning');
+
+        $this->getJson('/api/v1/admin/audit-logs?search=row&sort=status&direction=desc')
+            ->assertOk()
+            ->assertJsonPath('data.0.status', 'warning')
+            ->assertJsonPath('data.2.status', 'failed');
+    }
+
+    public function test_the_search_also_looks_in_the_location(): void
+    {
+        $this->actAsAdmin();
+
+        $this->makeLog(['action' => 'First', 'location' => AuditLog::LOCATION_USERS]);
+        $this->makeLog(['action' => 'Second', 'location' => AuditLog::LOCATION_EVENTS]);
+
+        $this->getJson('/api/v1/admin/audit-logs?search=Users Management')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.action', 'First');
+    }
+
     public function test_an_unknown_sort_is_refused(): void
     {
         $this->actAsAdmin();

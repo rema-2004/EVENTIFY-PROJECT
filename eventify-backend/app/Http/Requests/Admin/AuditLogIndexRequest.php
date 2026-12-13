@@ -17,7 +17,7 @@ class AuditLogIndexRequest extends FormRequest
     public const PER_PAGE_OPTIONS = [10, 20, 50, 100];
 
     /** Columns the list can be sorted by (the sortable table headers). */
-    public const SORTS = ['date', 'actor', 'action', 'type'];
+    public const SORTS = ['date', 'actor', 'action', 'type', 'status'];
 
     public function authorize(): bool
     {

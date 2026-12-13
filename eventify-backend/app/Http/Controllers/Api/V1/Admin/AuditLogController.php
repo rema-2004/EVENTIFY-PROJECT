@@ -25,13 +25,14 @@ class AuditLogController extends Controller
         'actor' => 'actor_name',
         'action' => 'action',
         'type' => 'type',
+        'status' => 'status',
     ];
 
     /**
      * GET /api/v1/admin/audit-logs
      * Newest first by default, 15 per page. Every filter is optional:
      * type, role, status, location, sensitive (1/0), from, to, search.
-     * Also: per_page (10, 20, 50 or 100), sort (date, actor, action, type)
+     * Also: per_page (10, 20, 50 or 100), sort (date, actor, action, type, status)
      * and direction (asc or desc).
      */
     public function index(AuditLogIndexRequest $request): JsonResponse
@@ -200,6 +201,7 @@ class AuditLogController extends Controller
             $query->where(function ($q) use ($term) {
                 $q->where('actor_name', 'like', $term)
                     ->orWhere('action', 'like', $term)
+                    ->orWhere('location', 'like', $term)
                     ->orWhere('target_label', 'like', $term)
                     ->orWhere('ip_address', 'like', $term)
                     ->orWhere('details', 'like', $term);
