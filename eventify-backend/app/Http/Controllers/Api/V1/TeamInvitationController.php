@@ -191,6 +191,15 @@ class TeamInvitationController extends Controller
 
         $invitation->update(['status' => TeamInvitation::STATUS_CANCELLED, 'responded_at' => now()]);
 
+        $event = $team->event;
+
+        PlatformNotification::send(
+            $invitation->invitee,
+            'team_invitation_cancelled',
+            Auth::user()->name . " cancelled the invitation to join the team \"{$team->name}\"" . ($event ? " for \"{$event->title}\"." : '.'),
+            PlatformNotification::context($event, $team) + ['invitation_id' => $invitation->id, 'leader_name' => Auth::user()->name],
+        );
+
         return $this->success(null, 'Invitation cancelled.');
     }
 

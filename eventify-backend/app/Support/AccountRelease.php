@@ -60,13 +60,14 @@ class AccountRelease
     public static function notifyNewLeaders(array $newLeaders): void
     {
         foreach ($newLeaders as [$leader, $teamId]) {
-            $team = Team::find($teamId);
+            $team = Team::with('event.organization')->find($teamId);
 
+            // Same fields as when a leader hands the team over by hand.
             PlatformNotification::send(
                 $leader,
                 'team_leader_changed',
                 'You are now the leader of the team "' . ($team?->name ?? '') . '".',
-                ['team_id' => $teamId, 'event_id' => $team?->event_id],
+                PlatformNotification::context($team?->event, $team) + ['team_id' => $teamId, 'event_id' => $team?->event_id],
             );
         }
     }
