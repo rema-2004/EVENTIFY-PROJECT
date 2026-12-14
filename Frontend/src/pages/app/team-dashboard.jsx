@@ -7,7 +7,6 @@ import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import RecruitMemberModal from '../../components/app/RecruitMemberModal'
 import TeamSettingsModal from '../../components/app/TeamSettingsModal'
-import { readJSON, writeJSON } from '../../utils/storage'
 import { useAuth } from '../../hooks/useAuth'
 import { teamService } from '../../services/user/teamService.js'
 import { eventService } from '../../services/user/eventService.js'
@@ -149,29 +148,50 @@ export default function TeamDashboard() {
         }
     }, [])
 
-    // Invitations have no API yet: they stay in this browser, per team.
-    const pendingInvitesKey = `eventify:pending-invites:team-${teamId ?? 'none'}`
-
+    // Pending invitations sent by the leader (GET /teams/{team}/invitations — leader only).
     const [pendingInvites, setPendingInvites] = useState([])
+    const [invitesReloadKey, setInvitesReloadKey] = useState(0)
+    const reloadInvites = () => setInvitesReloadKey((k) => k + 1)
     useEffect(() => {
-        setPendingInvites(teamId ? readJSON(pendingInvitesKey, []) : [])
-    }, [teamId, pendingInvitesKey])
+        if (!teamId || !isLeader) { setPendingInvites([]); return undefined }
+        let cancelled = false
+        teamService.invitations(teamId)
+            .then((res) => {
+                if (cancelled) return
+                const list = (res?.data || [])
+                    .filter((inv) => inv.status === 'pending')
+                    .map((inv) => ({
+                        id: inv.id,
+                        userId: inv.student?.id,
+                        name: inv.student?.name || '',
+                        major: inv.student?.major || '',
+                        city: inv.student?.city || '',
+                        createdAt: inv.created_at,
+                    }))
+                setPendingInvites(list)
+            })
+            .catch(() => { if (!cancelled) setPendingInvites([]) })
+        return () => { cancelled = true }
+    }, [teamId, isLeader, invitesReloadKey])
 
     const maxMembers = team?.max_members || 0
     const totalOccupied = members.length + pendingInvites.length
     const isTeamFull = totalOccupied >= maxMembers
 
-    const cancelInvite = (targetInvite, index) => {
-        if (!isLeader) return
-        const targetId = typeof targetInvite === 'object' ? (targetInvite.id || targetInvite.name) : targetInvite
-        const updated = pendingInvites.filter((inv, i) => {
-            if (targetId && (inv.id || inv.name)) {
-                return (inv.id || inv.name) !== targetId
-            }
-            return i !== index
-        })
-        setPendingInvites(updated)
-        writeJSON(pendingInvitesKey, updated)
+    const [cancellingInviteId, setCancellingInviteId] = useState(null)
+    const cancelInvite = async (targetInvite) => {
+        if (!isLeader || !teamId || !targetInvite?.id || cancellingInviteId) return
+        setCancellingInviteId(targetInvite.id)
+        try {
+            await teamService.cancelInvitation(teamId, targetInvite.id)
+            setPendingInvites((prev) => prev.filter((inv) => inv.id !== targetInvite.id))
+            triggerNotice(ar ? `تم إلغاء دعوة "${targetInvite.name}".` : `Invitation to "${targetInvite.name}" cancelled.`, 4000)
+        } catch (err) {
+            toastApiError(err, ar)
+            reloadInvites()
+        } finally {
+            setCancellingInviteId(null)
+        }
     }
 
     // Handle Transfer Leadership (PATCH /teams/{team}/leader)
@@ -681,9 +701,9 @@ export default function TeamDashboard() {
                                     </h3>
                                 </div>
                                 <div className="space-y-3">
-                                    {pendingInvites.map((inv, idx) => (
+                                    {pendingInvites.map((inv) => (
                                         <div
-                                            key={inv.id || `${inv.name}-${inv.role || ''}-${idx}`}
+                                            key={inv.id}
                                             className="flex items-center justify-between p-4 bg-surface-container-lowest border border-dashed border-[color:var(--accent)]/40 rounded-2xl shadow-sm"
                                         >
                                             <div className="flex items-center gap-3">
@@ -702,16 +722,19 @@ export default function TeamDashboard() {
                                                         </span>
                                                     </div>
                                                     <p className="text-xs text-on-surface-variant mt-0.5">
-                                                        {ar ? `الدور المطلوب: ${inv.role}` : `Role: ${inv.role}`}
+                                                        {[inv.major, inv.city, inv.createdAt ? relativeTime(inv.createdAt, ar) : '']
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
                                                     </p>
                                                 </div>
                                             </div>
                                             {isLeader ? (
                                                 <button
-                                                    onClick={() => cancelInvite(inv, idx)}
-                                                    className="text-xs font-semibold text-error hover:bg-error/10 px-3 py-1.5 rounded-lg transition-colors active:scale-95 flex items-center gap-1"
+                                                    onClick={() => cancelInvite(inv)}
+                                                    disabled={cancellingInviteId === inv.id}
+                                                    className="text-xs font-semibold text-error hover:bg-error/10 px-3 py-1.5 rounded-lg transition-colors active:scale-95 flex items-center gap-1 disabled:opacity-50"
                                                 >
-                                                    <span className="material-symbols-outlined text-sm">cancel</span>
+                                                    <span className={`material-symbols-outlined text-sm ${cancellingInviteId === inv.id ? 'animate-spin' : ''}`}>{cancellingInviteId === inv.id ? 'progress_activity' : 'cancel'}</span>
                                                     <span>{ar ? 'إلغاء الدعوة' : 'Cancel Invite'}</span>
                                                 </button>
                                             ) : (
@@ -758,8 +781,10 @@ export default function TeamDashboard() {
                 </div>
             </main>
 
-            {/* In-Dashboard Member Recruitment Modal */}
-            {isLeader && (
+            {/* In-Dashboard Member Recruitment Modal: mounted only while open, so every
+                opening starts clean (no old search results, and the vacancy form shows the
+                team's current vacancy). */}
+            {isLeader && recruitModalOpen && (
                 <RecruitMemberModal
                     isOpen={recruitModalOpen}
                     onClose={() => setRecruitModalOpen(false)}
@@ -769,23 +794,20 @@ export default function TeamDashboard() {
                     currentMemberCount={members.length}
                     pendingInvitesCount={pendingInvites.length}
                     pendingInvites={pendingInvites}
-                    pendingInvitesKey={pendingInvitesKey}
+                    teamId={teamId}
                     existingMembers={members}
-                    onInviteSent={(inv) => {
-                        const invList = Array.isArray(inv) ? inv : [inv]
-                        setPendingInvites((prev) => {
-                            const existingKeys = new Set(
-                                prev.map((p) => (p.email || p.name || p.id || '').toString().toLowerCase().trim())
-                            )
-                            const uniqueNew = invList.filter(
-                                (item) => !existingKeys.has((item.email || item.name || item.id || '').toString().toLowerCase().trim())
-                            )
-                            return [...prev, ...uniqueNew]
-                        })
-                        triggerNotice(ar ? `تم إرسال ${invList.length > 1 ? `${invList.length} دعوات` : 'الدعوة'} بنجاح` : `Invitation(s) sent successfully`, 4000)
+                    onInviteSent={(sent) => {
+                        reloadInvites()
+                        triggerNotice(ar ? `تم إرسال ${sent.length > 1 ? `${sent.length} دعوات` : 'الدعوة'} بنجاح` : `Invitation(s) sent successfully`, 4000)
                     }}
+                    currentVacancy={team?.vacancy || null}
                     onVacancyPublished={(vac) => {
+                        reload()
                         triggerNotice(ar ? `تم نشر شاغر "${vac.role}" بنجاح في المنصة` : `Vacancy for "${vac.role}" published live`, 4000)
+                    }}
+                    onVacancyRemoved={() => {
+                        reload()
+                        triggerNotice(ar ? 'تم إيقاف الشاغر، والفريق لم يعد يبحث عن أعضاء.' : 'Vacancy taken down; the team is no longer looking for members.', 4000)
                     }}
                 />
             )}

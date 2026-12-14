@@ -161,7 +161,7 @@ export default function AppNavbar() {
                             }
                             navigate('/app/rafeeq')
                         }}
-                        className={`rfq-nav-bot cursor-pointer ${!isProfileComplete ? 'opacity-65' : ''}`}
+                        className={`rfq-nav-bot rfq-nav-bot--labeled cursor-pointer ${!isProfileComplete ? 'opacity-65' : ''}`}
                         title={isAr ? 'رفيق AI' : 'Rafeeq AI'}
                         aria-label={isAr ? 'فتح مساعد رفيق الذكي' : 'Open Rafeeq AI assistant'}
                     >
@@ -181,6 +181,7 @@ export default function AppNavbar() {
                             <circle cx="14.75" cy="11.5" r="1.25" fill="currentColor" />
                             <path d="M9.5 14.8C10.2 15.4 13.8 15.4 14.5 14.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
                         </svg>
+                        <span className="rfq-nav-bot__label">{isAr ? 'رفيق' : 'Rafeeq'}</span>
                     </button>
 
                     {/* Language toggle */}

@@ -260,6 +260,28 @@
     transform: scale(0.95);
 }
 
+/* Text label next to the robot — wide screens only; smaller screens keep the round icon. */
+.rfq-nav-bot__label {
+    display: none;
+}
+
+@media (min-width: 1280px) {
+    .rfq-nav-bot--labeled {
+        width: auto;
+        gap: 6px;
+        padding-inline: 10px 14px;
+    }
+
+    .rfq-nav-bot--labeled .rfq-nav-bot__label {
+        display: inline-flex;
+        align-items: center;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+    }
+}
+
 /* Inline Voice Mic Button + Live Voice Strip */
 .rfq-mic-btn {
     position: relative;

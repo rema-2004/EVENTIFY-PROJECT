@@ -26,6 +26,11 @@ const EXACT = {
     'This password reset link is invalid or has expired.': 'رابط إعادة تعيين كلمة المرور غير صالح أو منتهي الصلاحية.',
     'This confirmation link is invalid or has expired.': 'رابط التأكيد غير صالح أو منتهي الصلاحية.',
     'The current password is incorrect.': 'كلمة المرور الحالية غير صحيحة.',
+    // Account deletion (DELETE /profile)
+    'The password is incorrect.': 'كلمة المرور غير صحيحة.',
+    'Please type the confirmation words to delete your account.': 'اكتب عبارة التأكيد لحذف حسابك.',
+    'The confirmation words do not match.': 'عبارة التأكيد غير مطابقة.',
+    'Your account is already scheduled for deletion.': 'حسابك مجدول للحذف مسبقاً.',
     'The new password must be different from the current password.': 'يجب أن تختلف كلمة المرور الجديدة عن الحالية.',
     'Your current password is required to change the email.': 'أدخل كلمة المرور الحالية لتغيير البريد الإلكتروني.',
     'Please enter a valid phone number (8-15 digits, optionally starting with +).': 'أدخل رقم هاتف صحيحاً (8-15 رقماً، ويمكن أن يبدأ بـ +).',
@@ -128,6 +133,33 @@ const EXACT = {
     'Your team is under review. You cannot leave until the organization responds.': 'فريقك قيد المراجعة، ولا يمكنك المغادرة حتى ترد المنظمة.',
     'Join request not found.': 'طلب الانضمام غير موجود.',
     'No pending request found.': 'لا يوجد طلب معلّق.',
+
+    // Team invitations
+    'Type at least 2 letters of the name, or the full email.': 'اكتب حرفين على الأقل من الاسم، أو البريد الإلكتروني كاملاً.',
+    'Only the team leader can invite students.': 'قائد الفريق فقط يمكنه دعوة الطلاب.',
+    'Only the team leader can view the invitations.': 'قائد الفريق فقط يمكنه عرض الدعوات.',
+    'Only the team leader can cancel invitations.': 'قائد الفريق فقط يمكنه إلغاء الدعوات.',
+    'No available student was found.': 'لم يُعثر على طالب متاح بهذه البيانات.',
+    'This student can no longer apply to this event.': 'لم يعد بإمكان هذا الطالب التقديم على هذه الفعالية.',
+    'This student already has a pending request or membership in the team.': 'لدى هذا الطالب طلب معلّق أو عضوية في الفريق مسبقاً.',
+    'This student is already registered for this event.': 'هذا الطالب مسجّل في هذه الفعالية مسبقاً.',
+    'This student was already invited.': 'تمت دعوة هذا الطالب مسبقاً.',
+    'No room: members and pending invitations already fill the team.': 'لا توجد مقاعد: الأعضاء والدعوات المعلّقة تملأ الفريق.',
+    'This team is closed.': 'هذا الفريق مغلق.',
+    'This team is under review. Wait for the organization to respond.': 'الفريق قيد المراجعة. انتظر رد المنظمة.',
+    'This team was rejected and cannot invite students.': 'تم رفض هذا الفريق ولا يمكنه دعوة الطلاب.',
+    'Invitation not found.': 'الدعوة غير موجودة.',
+    'This invitation was already answered.': 'تم الرد على هذه الدعوة مسبقاً.',
+    'This invitation was already handled.': 'تم التعامل مع هذه الدعوة مسبقاً.',
+    'This team is no longer taking members.': 'هذا الفريق لم يعد يستقبل أعضاء.',
+    'Your registration was rejected and you can no longer apply to this event.': 'تم رفض تسجيلك ولم يعد بإمكانك التقديم على هذه الفعالية.',
+    'You are already registered for this event. Cancel your registration first to join this team.': 'أنت مسجّل في هذه الفعالية كفرد. ألغِ تسجيلك أولاً لتنضم إلى هذا الفريق.',
+    'Send the email of the student, or pick one from the search results.': 'اكتب بريد الطالب، أو اختره من نتائج البحث.',
+
+    // Team vacancy / looking for members
+    'Say which role the team is looking for.': 'اكتب الدور الذي يبحث عنه الفريق.',
+    'Only the team leader can change this.': 'قائد الفريق فقط يمكنه تغيير ذلك.',
+    'This team was rejected and cannot look for members.': 'تم رفض هذا الفريق ولا يمكنه البحث عن أعضاء.',
 
     // Notifications / profile extras
     'Notification not found.': 'الإشعار غير موجود.',

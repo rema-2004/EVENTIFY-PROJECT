@@ -84,3 +84,24 @@
 :root.dark[data-bg="indigo"] { --bgp-page: #111854; --bgp-card: #182379; --bgp-low: #2230a8; --bgp-cont: #293aca; }
 :root[data-bg="fuchsia"] { --bgp-page: #d878c6; --bgp-card: #edc2e5; --bgp-low: #c970b8; --bgp-cont: #ba67aa; }
 :root.dark[data-bg="fuchsia"] { --bgp-page: #350e35; --bgp-card: #4c144c; --bgp-low: #6a1c6a; --bgp-cont: #7f227f; }
+
+/* Pop-up windows (edit profile, delete account...) follow the chosen background softly:
+   the window takes the card shade and the fields inside get a lighter tint of it, instead of
+   white windows with the strong page colour in every field. Re-pointing the --bgp-* values on
+   the dialog makes every surface class inside it use the softer shades. */
+:root[data-bg] [role="dialog"] {
+    --bgp-page: color-mix(in srgb, var(--bgp-card) 40%, #ffffff);
+    --bgp-low: color-mix(in srgb, var(--bgp-card) 93%, #000000);
+    --bgp-cont: color-mix(in srgb, var(--bgp-card) 86%, #000000);
+    --color-background: var(--bgp-page); --color-surface: var(--bgp-page); --color-surface-dim: var(--bgp-page);
+    --color-surface-container-low: var(--bgp-low);
+    --color-surface-container: var(--bgp-cont); --color-surface-container-high: var(--bgp-cont);
+    --color-surface-variant: var(--bgp-cont);
+}
+:root.dark[data-bg] [role="dialog"] {
+    --bgp-page: color-mix(in srgb, var(--bgp-card) 70%, #000000);
+    --bgp-low: color-mix(in srgb, var(--bgp-card) 92%, #ffffff);
+    --bgp-cont: color-mix(in srgb, var(--bgp-card) 85%, #ffffff);
+}
+:root[data-bg][data-bg] [role="dialog"].bg-white,
+:root[data-bg][data-bg] [role="dialog"] footer.bg-white { background-color: var(--bgp-card) !important; }

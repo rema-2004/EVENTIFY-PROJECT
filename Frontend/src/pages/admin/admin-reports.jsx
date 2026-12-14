@@ -105,7 +105,6 @@ export default function AdminReports() {
                                     <option value="Events">{ar ? 'الفعاليات' : 'Events'}</option>
                                     <option value="Registration">{ar ? 'التسجيلات' : 'Registrations'}</option>
                                     <option value="Organizations">{ar ? 'المنظمات' : 'Organizations'}</option>
-                                    <option value="Platform Performance">{ar ? 'أداء المنصة' : 'Platform Performance'}</option>
                                 </select>
                                 <button
                                     type="button"
@@ -217,7 +216,6 @@ export default function AdminReports() {
                                 <option value="Events">{ar ? 'تقرير الفعاليات' : 'Events Report'}</option>
                                 <option value="Registration">{ar ? 'تقرير التسجيلات' : 'Registration Report'}</option>
                                 <option value="Organizations">{ar ? 'تقرير المنظمات' : 'Organizations Report'}</option>
-                                <option value="Platform Performance">{ar ? 'أداء المنصة' : 'Platform Performance'}</option>
                             </select>
                         </label>
                         <label>

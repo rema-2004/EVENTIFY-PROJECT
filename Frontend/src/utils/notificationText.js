@@ -37,6 +37,20 @@ const ARABIC = {
         const who = data?.student_name || String(n.message || '').split(' asked to join')[0].trim()
         return `طلب ${who} الانضمام إلى فريقك "${team}" في "${event}".`
     },
+    team_invitation: ([team, event], n, data) => {
+        const who = data?.leader_name || String(n.message || '').split(' invited you')[0].trim()
+        return `دعاك ${who} للانضمام إلى الفريق "${team}" في "${event}".`
+    },
+    team_invitation_cancelled: ([team, event], n, data) => {
+        const who = data?.leader_name || String(n.message || '').split(' cancelled the invitation')[0].trim()
+        return event
+            ? `ألغى ${who} دعوتك للانضمام إلى الفريق "${team}" في "${event}".`
+            : `ألغى ${who} دعوتك للانضمام إلى الفريق "${team}".`
+    },
+    team_invitation_accepted: ([team], n, data) =>
+        `قبل ${studentName(n, data, ' accepted your invitation')} دعوتك وانضم إلى الفريق "${team}".`,
+    team_invitation_rejected: ([team], n, data) =>
+        `رفض ${studentName(n, data, ' declined your invitation')} دعوتك للانضمام إلى الفريق "${team}".`,
     team_join_approved: ([team]) => `تم قبولك في الفريق "${team}".`,
     team_join_rejected: ([team]) => `تم رفض طلب انضمامك إلى الفريق "${team}".`,
     event_updated: ([event], n, data) => `قام المنظم بتحديث "${event}".${changesAr(data.changes)}`,
@@ -81,6 +95,8 @@ const NAME_FIELDS = {
     team_leader_changed: ['team_name'],
     team_join_approved: ['team_name'],
     team_join_rejected: ['team_name'],
+    team_invitation_accepted: ['team_name'],
+    team_invitation_rejected: ['team_name'],
     team_below_minimum: ['team_name'],
 }
 
@@ -101,5 +117,11 @@ export function notificationText(n, ar) {
     const data = n.data && !Array.isArray(n.data) ? n.data : n
     const names = namesFor(n, data)
     if (!names[0]) return message
-    return build(names, n, data)
+    return isolateNames(build(names, n, data))
+}
+
+// "Name" -> «Name» with the name wrapped in Unicode isolates (FSI … PDI), so an
+// English name's quotes, brackets and final dot stay in place inside Arabic text.
+function isolateNames(text) {
+    return text.replace(/"([^"]*)"/g, '«⁨$1⁩»')
 }

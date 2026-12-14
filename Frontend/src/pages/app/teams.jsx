@@ -34,6 +34,15 @@ function teamToCard(team, idx) {
     }
 }
 
+// "N spots open" with the right Arabic number form (1 / 2 / 3–10 / 11+).
+function spotsOpenLabel(n, ar) {
+    if (!ar) return n === 1 ? '1 spot open' : `${n} spots open`
+    if (n === 1) return 'مكان واحد متاح'
+    if (n === 2) return 'مكانان متاحان'
+    if (n <= 10) return `${n} أماكن متاحة`
+    return `${n} مكاناً متاحاً`
+}
+
 export default function Teams() {
     const { language } = useLanguage()
     const ar = language === 'ar'
@@ -353,7 +362,7 @@ export default function Teams() {
                                     </p>
                                     <div className="flex flex-wrap gap-2 mb-8">
                                         {team.skills.map((s) => (
-                                            <span key={s} className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
+                                            <span key={s} translate="no" className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
                                         ))}
                                     </div>
                                     <div className="grid grid-cols-2 gap-3 mt-auto">
@@ -415,9 +424,9 @@ export default function Teams() {
                                         <img className="w-full h-full object-cover" src={card.logo} alt="" />
                                     </div>
                                     <div className="min-w-0">
-                                        <h2 id="team-details-title" className="text-title-lg font-title-lg truncate">{t?.name || card.name}</h2>
+                                        <h2 id="team-details-title" translate="no" className="text-title-lg font-title-lg truncate">{t?.name || card.name}</h2>
                                         <p className="text-on-surface-variant text-label-md font-label-md">
-                                            {ar ? `القائد: ${t?.leader?.name || card.leader.ar}` : `Leader: ${t?.leader?.name || card.leader.en}`}
+                                            {ar ? 'القائد: ' : 'Leader: '}<span translate="no">{t?.leader?.name || (ar ? card.leader.ar : card.leader.en)}</span>
                                         </p>
                                     </div>
                                 </div>
@@ -445,13 +454,30 @@ export default function Teams() {
                                         </span>
                                         {t.is_recruiting && !isFull && (
                                             <span className="px-3 py-1 rounded-full text-label-sm font-label-sm" style={{ backgroundColor: '#FF4D2E1A', color: 'var(--accent)' }}>
-                                                {ar ? `${max - count} أماكن متاحة` : `${max - count} spots open`}
+                                                {spotsOpenLabel(max - count, ar)}
                                             </span>
                                         )}
                                     </div>
 
+                                    {t.vacancy && !isFull && (
+                                        <div className="mb-5 p-4 rounded-2xl border border-[color:var(--accent)]/20 bg-[color:var(--accent)]/5">
+                                            <p className="flex items-center gap-1.5 font-label-md text-label-md text-[color:var(--accent)] mb-1">
+                                                <span className="material-symbols-outlined text-[18px]">campaign</span>
+                                                {ar ? 'يبحث الفريق عن' : 'The team is looking for'}
+                                            </p>
+                                            <p dir="auto" translate="no" className="font-bold text-body-md text-on-surface">{t.vacancy.role}</p>
+                                            {t.vacancy.skills?.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                                    {t.vacancy.skills.map((sk) => (
+                                                        <span key={sk} dir="auto" translate="no" className="bg-surface-container-lowest border border-outline-variant px-2.5 py-0.5 rounded-full text-label-sm font-label-sm">{sk}</span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
                                     <h3 className="font-label-md text-label-md text-on-surface-variant mb-1">{ar ? 'عن الفريق' : 'About the team'}</h3>
-                                    <p dir="auto" className="text-body-md mb-5 whitespace-pre-line">
+                                    <p dir="auto" translate={t.description ? 'no' : undefined} className="text-body-md mb-5 whitespace-pre-line">
                                         {t.description || (ar ? 'لا يوجد وصف.' : 'No description.')}
                                     </p>
 
@@ -460,7 +486,7 @@ export default function Teams() {
                                             <h3 className="font-label-md text-label-md text-on-surface-variant mb-2">{ar ? 'المهارات المطلوبة' : 'Skills needed'}</h3>
                                             <div className="flex flex-wrap gap-2 mb-5">
                                                 {t.skills.map((s) => (
-                                                    <span key={s} className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
+                                                    <span key={s} translate="no" className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{s}</span>
                                                 ))}
                                             </div>
                                         </>
@@ -472,7 +498,7 @@ export default function Teams() {
                                             <li key={m.user_id} className="flex items-center justify-between gap-3 bg-surface-container-low rounded-xl px-3 py-2">
                                                 <span className="flex items-center gap-2 min-w-0">
                                                     <img className="w-8 h-8 rounded-full object-cover" src={initialsAvatar(m.name)} alt="" />
-                                                    <span className="text-body-md truncate">{m.name}</span>
+                                                    <span dir="auto" translate="no" className="text-body-md truncate">{m.name}</span>
                                                 </span>
                                                 {m.role === 'leader' && (
                                                     <span className="text-label-sm font-label-sm flex items-center gap-1" style={{ color: 'var(--accent)' }}>

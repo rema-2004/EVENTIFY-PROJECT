@@ -1,144 +1,92 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../hooks/useLanguage';
-import { readJSON, writeJSON } from '../../utils/storage';
-import { APP_TIME_ZONE } from '../../utils/dateTime';
-
-const SUGGESTED_CANDIDATES = [
-  {
-    id: 101,
-    name: { en: 'Tariq Mansoor', ar: 'طارق منصور' },
-    role: { en: 'Senior UI/UX & Product Designer', ar: 'مصمم واجهات وتجربة مستخدم' },
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    match: '98%',
-    skills: ['Figma', 'Design Systems', 'UX Research', 'Mobile UI'],
-    email: 'tariq.m@eventify.com',
-  },
-  {
-    id: 102,
-    name: { en: 'Mariam Al-Ahmad', ar: 'مريم الأحمد' },
-    role: { en: 'Product Designer & Prototyper', ar: 'مصممة منتجات ونماذج أولية' },
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80',
-    match: '94%',
-    skills: ['Figma', 'Wireframing', 'User Testing', 'Tailwind'],
-    email: 'mariam.ahmad@eventify.com',
-  },
-  {
-    id: 103,
-    name: { en: 'Omar Ziad', ar: 'عمر زياد' },
-    role: { en: 'Frontend & UI Developer', ar: 'مطور واجهات أمامية ومصمم' },
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
-    match: '90%',
-    skills: ['React', 'Figma', 'UI Design', 'CSS Animation'],
-    email: 'omar.z@eventify.com',
-  },
-  {
-    id: 104,
-    name: { en: 'Laila Kassem', ar: 'ليلى قاسم' },
-    role: { en: 'Data Engineer & Analyst', ar: 'مهندسة بيانات ومحللة نظم' },
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80',
-    match: '89%',
-    skills: ['Python', 'SQL', 'Data Pipelines', 'ETL'],
-    email: 'laila.k@eventify.com',
-  },
-];
+import { teamService } from '../../services/user/teamService.js';
+import { apiErrorMessage, initialsAvatar } from '../../pages/app/studentApi.js';
 
 export default function RecruitMemberModal({
   isOpen,
   onClose,
   vacantRoles = [{ en: 'Product Design', ar: 'تصميم المنتج' }],
   teamName = 'AI Pioneers',
+  teamId = null,
+  currentVacancy = null,
   maxMembers = 6,
   currentMemberCount = 4,
   pendingInvitesCount = 0,
   pendingInvites = [],
-  pendingInvitesKey = 'eventify:pending-invites',
-  existingMembers = [],
   onInviteSent,
   onVacancyPublished,
+  onVacancyRemoved,
 }) {
   const { language } = useLanguage();
   const ar = language === 'ar';
 
   const defaultRole = ar ? (vacantRoles[0]?.ar || 'تصميم المنتج') : (vacantRoles[0]?.en || 'Product Design');
-  
-  // Real remaining available slots based on team limit (6) minus members (4) minus pending invites
+
+  // Free seats = team limit minus members minus pending invitations.
   const effectiveInvitesCount = Math.max(pendingInvitesCount, pendingInvites.length);
   const totalOpenSlots = Math.max(0, maxMembers - currentMemberCount - effectiveInvitesCount);
 
   // Mode: 'by-name' | 'public'
   const [method, setMethod] = useState('by-name');
 
-  // Multi-invite list: [{ id, name, role, email, avatar }]
+  // Multi-invite list: [{ id, userId?, email?, name, role, avatar }]
   const [selectedList, setSelectedList] = useState([]);
 
-  // Search & custom inputs
+  // Search & manual inputs
   const [searchQuery, setSearchQuery] = useState('');
-  const [customNameInput, setCustomNameInput] = useState('');
-  const [customRoleInput, setCustomRoleInput] = useState(defaultRole);
   const [customEmailInput, setCustomEmailInput] = useState('');
+  const [customRoleInput, setCustomRoleInput] = useState(defaultRole);
+
+  // Students found by GET /teams/{team}/candidates (it already leaves out members and invited students).
+  const [candidates, setCandidates] = useState([]);
+  const [searchState, setSearchState] = useState('idle'); // idle | loading | done | error
+  const [searchError, setSearchError] = useState('');
 
   // Public vacancy state: multiple roles support
   const [vacancyCount, setVacancyCount] = useState(Math.min(totalOpenSlots, Math.max(1, vacantRoles.length)));
-  const [vacancyRole, setVacancyRole] = useState(defaultRole);
-  const [vacancySkills, setVacancySkills] = useState('Figma, React, Python, Data Engineering');
+  // The team's published vacancy (team.vacancy from the API) fills the form so the leader can edit it.
+  const [vacancyRole, setVacancyRole] = useState(currentVacancy?.role || '');
+  const [vacancySkills, setVacancySkills] = useState((currentVacancy?.skills || []).join(', '));
+  const [vacancyError, setVacancyError] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [warningMessage, setWarningMessage] = useState(null);
 
-  // Helper extraction for robust normalization
-  const getNameEn = (c) => (c?.name?.en || (typeof c?.name === 'string' ? c.name : '')).toLowerCase().trim();
-  const getNameAr = (c) => (c?.name?.ar || (typeof c?.name === 'string' ? c.name : '')).trim();
-  const getEmail = (c) => (c?.email || '').toLowerCase().trim();
-
-  // Check if candidate is already in existing team members
-  const isAlreadyMember = (cand) => {
-    const cEn = getNameEn(cand);
-    const cAr = getNameAr(cand);
-    const cEmail = getEmail(cand);
-
-    return existingMembers.some((m) => {
-      const mEn = getNameEn(m);
-      const mAr = getNameAr(m);
-      const mEmail = getEmail(m);
-      if (cEmail && mEmail && cEmail === mEmail) return true;
-      if (cEn && mEn && cEn === mEn) return true;
-      if (cAr && mAr && cAr === mAr) return true;
-      return false;
-    });
+  const showWarning = (msg, ms = 5000) => {
+    setWarningMessage(msg);
+    if (ms) setTimeout(() => setWarningMessage((cur) => (cur === msg ? null : cur)), ms);
   };
 
-  // Check if candidate is already in pending invitations
-  const isAlreadyInvited = (cand) => {
-    const cId = cand?.id;
-    const cEn = getNameEn(cand);
-    const cAr = getNameAr(cand);
-    const cEmail = getEmail(cand);
-
-    return pendingInvites.some((inv) => {
-      if (cId && inv?.id && String(cId) === String(inv.id)) return true;
-      const invEn = getNameEn(inv);
-      const invAr = getNameAr(inv);
-      const invEmail = getEmail(inv);
-      if (cEmail && invEmail && cEmail === invEmail) return true;
-      if (cEn && invEn && cEn === invEn) return true;
-      if (cAr && invAr && cAr === invAr) return true;
-      return false;
-    });
-  };
-
-  // Filter candidates
-  const filteredCandidates = useMemo(() => {
-    if (!searchQuery.trim()) return SUGGESTED_CANDIDATES;
-    const q = searchQuery.toLowerCase().trim();
-    return SUGGESTED_CANDIDATES.filter(
-      (c) =>
-        c.name.ar.toLowerCase().includes(q) ||
-        c.name.en.toLowerCase().includes(q) ||
-        c.role.ar.toLowerCase().includes(q) ||
-        c.role.en.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q)
-    );
-  }, [searchQuery]);
+  // Search as the leader types (350ms pause): an email searches exactly, otherwise 2+ letters of the name.
+  useEffect(() => {
+    if (!isOpen || !teamId) return undefined;
+    const q = searchQuery.trim();
+    const isEmail = q.includes('@');
+    if (!isEmail && q.length < 2) {
+      setCandidates([]);
+      setSearchState('idle');
+      setSearchError('');
+      return undefined;
+    }
+    let cancelled = false;
+    setSearchState('loading');
+    const timer = setTimeout(() => {
+      teamService.candidates(teamId, isEmail ? { email: q } : { name: q })
+        .then((res) => {
+          if (cancelled) return;
+          setCandidates(res?.data || []);
+          setSearchState('done');
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setCandidates([]);
+          setSearchError(apiErrorMessage(err, ar));
+          setSearchState('error');
+        });
+    }, 350);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [searchQuery, teamId, isOpen, ar]);
 
   // While open, the page behind it must not scroll; Escape closes it.
   useEffect(() => {
@@ -154,155 +102,62 @@ export default function RecruitMemberModal({
 
   if (!isOpen) return null;
 
-  // Toggle selection of a suggested candidate
+  const seatsFullWarning = () =>
+    showWarning(
+      ar
+        ? `لا يمكن دعوة أعضاء إضافيين: وصل الفريق للحد الأقصى (${maxMembers} أعضاء ودعوات معلقة).`
+        : `Cannot invite more members: Team reached maximum capacity (${maxMembers}).`
+    );
+
+  // Toggle selection of a found student
   const toggleCandidate = (cand) => {
-    // 1. Check if already a member of the team
-    if (isAlreadyMember(cand)) {
-      setWarningMessage(
-        ar
-          ? `لا يمكن دعوة ${ar ? cand.name.ar : cand.name.en}: إنه عضو حالي في الفريق بالفعل.`
-          : `Cannot invite ${cand.name.en}: they are already a member of this team.`
-      );
-      setTimeout(() => setWarningMessage(null), 5000);
+    const key = `user-${cand.id}`;
+    if (selectedList.some((item) => item.id === key)) {
+      setSelectedList((prev) => prev.filter((item) => item.id !== key));
+      setWarningMessage(null);
       return;
     }
-
-    // 2. Check if already has a pending invitation
-    if (isAlreadyInvited(cand)) {
-      setWarningMessage(
+    if (totalOpenSlots === 0) { seatsFullWarning(); return; }
+    if (selectedList.length >= totalOpenSlots) {
+      showWarning(
         ar
-          ? `لا يمكن دعوة ${ar ? cand.name.ar : cand.name.en} مرتين: توجد دعوة معلقة بالفعل بانتظار رده.`
-          : `Cannot invite ${cand.name.en} twice: an invitation is already pending for them.`
+          ? `لا يمكنك دعوة أكثر من ${totalOpenSlots} (المتبقي ${totalOpenSlots} مقعد فقط لتصل للحد الأقصى ${maxMembers}).`
+          : `You can only invite up to ${totalOpenSlots} member(s) (remaining slots out of ${maxMembers}).`
       );
-      setTimeout(() => setWarningMessage(null), 5000);
       return;
     }
-
-    const exists = selectedList.some((item) => item.id === cand.id);
-    if (exists) {
-      setSelectedList((prev) => prev.filter((item) => item.id !== cand.id));
-      setWarningMessage(null);
-    } else {
-      if (totalOpenSlots === 0) {
-        setWarningMessage(
-          ar
-            ? `لا يمكن دعوة أعضاء إضافيين: وصل الفريق للحد الأقصى (${maxMembers} أعضاء ودعوات معلقة).`
-            : `Cannot invite more members: Team reached maximum capacity (${maxMembers}).`
-        );
-        setTimeout(() => setWarningMessage(null), 5000);
-        return;
-      }
-      if (selectedList.length >= totalOpenSlots) {
-        setWarningMessage(
-          ar
-            ? `لا يمكنك دعوة أكثر من ${totalOpenSlots} (المتبقي ${totalOpenSlots} مقعد فقط لتصل للحد الأقصى ${maxMembers}).`
-            : `You can only invite up to ${totalOpenSlots} member(s) (remaining slots out of ${maxMembers}).`
-        );
-        setTimeout(() => setWarningMessage(null), 5000);
-        return;
-      }
-      setSelectedList((prev) => [
-        ...prev,
-        {
-          id: cand.id,
-          name: ar ? cand.name.ar : cand.name.en,
-          role: ar ? cand.role.ar : cand.role.en,
-          email: cand.email,
-          avatar: cand.avatar,
-        },
-      ]);
-      setWarningMessage(null);
-    }
+    setSelectedList((prev) => [
+      ...prev,
+      { id: key, userId: cand.id, name: cand.name, role: cand.major || '', avatar: cand.avatar },
+    ]);
+    setWarningMessage(null);
   };
 
-  // Add custom member to the list
+  // Add someone by email (the API finds the account; it answers the same way when none is available).
   const addCustomMember = () => {
-    const name = customNameInput.trim();
-    if (!name) return;
-
-    const email = customEmailInput.trim() || `${name.toLowerCase().replace(/\s+/g, '.')}@eventify.com`;
-    const normName = name.toLowerCase();
-
-    // 1. Prevent duplicate in current selected list
-    const inCurrentBatch = selectedList.some(
-      (item) =>
-        item.name.toLowerCase() === normName ||
-        (item.email && item.email.toLowerCase() === email.toLowerCase())
-    );
-    if (inCurrentBatch) {
-      setWarningMessage(
-        ar
-          ? `هذا الشخص ("${name}") مضاف بالفعل في قائمة الدعوات الحالية.`
-          : `"${name}" is already in the current invitation list.`
-      );
-      setTimeout(() => setWarningMessage(null), 5000);
+    const email = customEmailInput.trim().toLowerCase();
+    if (!email) return;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      showWarning(ar ? 'اكتب بريداً إلكترونياً صحيحاً.' : 'Enter a valid email address.');
       return;
     }
-
-    // 2. Prevent duplicate of existing team members
-    const inTeam = existingMembers.some((m) => {
-      const mEn = getNameEn(m);
-      const mAr = getNameAr(m);
-      const mEmail = getEmail(m);
-      return mEn === normName || mAr === name || (mEmail && mEmail === email.toLowerCase());
-    });
-    if (inTeam) {
-      setWarningMessage(
-        ar
-          ? `لا يمكن دعوة "${name}": إنه عضو حالي في الفريق بالفعل.`
-          : `Cannot invite "${name}": they are already a member of the team.`
-      );
-      setTimeout(() => setWarningMessage(null), 5000);
+    if (selectedList.some((item) => item.email === email)) {
+      showWarning(ar ? `"${email}" مضاف بالفعل في قائمة الدعوات الحالية.` : `"${email}" is already in the current invitation list.`);
       return;
     }
-
-    // 3. Prevent duplicate of pending invites
-    const inPending = pendingInvites.some((inv) => {
-      const invEn = getNameEn(inv);
-      const invAr = getNameAr(inv);
-      const invEmail = getEmail(inv);
-      return invEn === normName || invAr === name || (invEmail && invEmail === email.toLowerCase());
-    });
-    if (inPending) {
-      setWarningMessage(
-        ar
-          ? `لا يمكن دعوة نفس الشخص مرتين: توجد دعوة معلقة بالفعل لـ "${name}".`
-          : `Cannot invite the same person twice: an invitation is already pending for "${name}".`
-      );
-      setTimeout(() => setWarningMessage(null), 5000);
-      return;
-    }
-
-    if (totalOpenSlots === 0) {
-      setWarningMessage(
-        ar
-          ? `لا يمكن دعوة أعضاء إضافيين: وصل الفريق للحد الأقصى (${maxMembers} أعضاء ودعوات معلقة).`
-          : `Cannot invite more members: Team reached maximum capacity (${maxMembers}).`
-      );
-      setTimeout(() => setWarningMessage(null), 5000);
-      return;
-    }
-
+    if (totalOpenSlots === 0) { seatsFullWarning(); return; }
     if (selectedList.length >= totalOpenSlots) {
-      setWarningMessage(
+      showWarning(
         ar
           ? `تم بلوغ الحد الأقصى للمقاعد المتاحة (${totalOpenSlots} من أصل ${maxMembers}).`
           : `Maximum vacant slots reached (${totalOpenSlots} out of ${maxMembers}).`
       );
-      setTimeout(() => setWarningMessage(null), 5000);
       return;
     }
-
-    const newCustom = {
-      id: 'custom-' + Date.now(),
-      name,
-      role: customRoleInput || defaultRole,
-      email,
-      avatar: null,
-    };
-
-    setSelectedList((prev) => [...prev, newCustom]);
-    setCustomNameInput('');
+    setSelectedList((prev) => [
+      ...prev,
+      { id: `email-${email}`, email, name: email, role: customRoleInput.trim(), avatar: null },
+    ]);
     setCustomEmailInput('');
   };
 
@@ -311,54 +166,75 @@ export default function RecruitMemberModal({
     setSelectedList((prev) => prev.filter((item) => item.id !== id));
   };
 
-  // Handle Multi-Invite Submit
-  const handleSendMultiInvites = (e) => {
+  // Send every invitation (POST /teams/{team}/invitations). Failed ones stay selected with the reason.
+  const handleSendMultiInvites = async (e) => {
     e.preventDefault();
-    if (selectedList.length === 0) return;
+    if (selectedList.length === 0 || isSubmitting || !teamId) return;
 
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
+    const sent = [];
+    const failed = [];
+    for (const item of selectedList) {
+      try {
+        const res = await teamService.invite(teamId, item.userId ? { user_id: item.userId } : { email: item.email });
+        sent.push({ ...item, invitation: res?.data });
+      } catch (err) {
+        failed.push({ item, message: apiErrorMessage(err, ar) });
+      }
+    }
+    setIsSubmitting(false);
 
-      const newInvites = selectedList.map((item) => ({
-        ...item,
-        date: new Date().toLocaleDateString(ar ? 'ar-JO' : 'en-US', { timeZone: APP_TIME_ZONE }),
-      }));
-
-      const current = readJSON(pendingInvitesKey, []);
-      writeJSON(pendingInvitesKey, [...current, ...newInvites]);
-
-      if (onInviteSent) onInviteSent(newInvites);
+    if (sent.length && onInviteSent) onInviteSent(sent);
+    if (failed.length === 0) {
+      setSelectedList([]);
       onClose();
-    }, 700);
+      return;
+    }
+    setSelectedList(failed.map((f) => f.item));
+    showWarning(
+      failed.map((f) => `${f.item.name}: ${f.message}`).join(' — '),
+      0
+    );
   };
 
-  // Handle Public Vacancies Publish
-  const handlePublishPublic = (e) => {
+  // Publish the vacancy (PUT /teams/{team}/vacancy): one role + up to 10 skills; it replaces the old one
+  // and marks the team as looking for members.
+  const handlePublishPublic = async (e) => {
     e.preventDefault();
-    if (!vacancyRole.trim()) return;
-
+    const role = vacancyRole.trim();
+    if (!role || isSubmitting || !teamId) return;
+    const skills = vacancySkills.split(/[,،]/).map((x) => x.trim()).filter(Boolean);
+    if (skills.length > 10) {
+      setVacancyError(ar ? 'يمكنك إضافة 10 مهارات كحد أقصى.' : 'You can add up to 10 skills.');
+      return;
+    }
     setIsSubmitting(true);
-    setTimeout(() => {
-      setIsSubmitting(false);
-      const pubData = {
-        active: true,
-        role: vacancyRole,
-        count: vacancyCount,
-        skills: vacancySkills,
-        teamName,
-        date: new Date().toISOString(),
-      };
-
-      try {
-        localStorage.setItem('eventify:team-recruiting', JSON.stringify(pubData));
-      } catch (err) {
-        console.error(err);
-      }
-
-      if (onVacancyPublished) onVacancyPublished(pubData);
+    setVacancyError('');
+    try {
+      const res = await teamService.setVacancy(teamId, { role, skills });
+      if (onVacancyPublished) onVacancyPublished({ role, skills, count: vacancyCount, team: res?.data });
       onClose();
-    }, 700);
+    } catch (err) {
+      setVacancyError(apiErrorMessage(err, ar));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Take the vacancy down (DELETE /teams/{team}/vacancy); the team stops looking for members.
+  const handleRemoveVacancy = async () => {
+    if (isSubmitting || !teamId) return;
+    setIsSubmitting(true);
+    setVacancyError('');
+    try {
+      await teamService.clearVacancy(teamId);
+      if (onVacancyRemoved) onVacancyRemoved();
+      onClose();
+    } catch (err) {
+      setVacancyError(apiErrorMessage(err, ar));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -471,7 +347,7 @@ export default function RecruitMemberModal({
                       className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[color:var(--accent)]/10 text-[color:var(--accent)] border border-[color:var(--accent)]/20"
                     >
                       <span>{item.name}</span>
-                      <span className="text-[10px] opacity-75">({item.role})</span>
+                      {item.role && <span className="text-[10px] opacity-75">({item.role})</span>}
                       <button
                         type="button"
                         onClick={() => removeFromList(item.id)}
@@ -488,7 +364,7 @@ export default function RecruitMemberModal({
             {/* Candidate Search */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                {ar ? 'اختر شخصاً أو أكثر من المقترحين بالمنصة:' : 'Pick one or more suggested candidates:'}
+                {ar ? 'ابحث عن طالب واختر شخصاً أو أكثر:' : 'Search for students and pick one or more:'}
               </label>
               <div className="relative">
                 <span
@@ -502,7 +378,7 @@ export default function RecruitMemberModal({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={ar ? 'ابحث بالاسم، التخصص أو الإيميل...' : 'Search by name, role or email...'}
+                  placeholder={ar ? 'ابحث بالاسم أو البريد الإلكتروني...' : 'Search by name or email...'}
                   className={`w-full py-2.5 ${
                     ar ? 'pr-10 pl-3 text-right' : 'pl-10 pr-3 text-left'
                   } text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none transition-all`}
@@ -510,70 +386,68 @@ export default function RecruitMemberModal({
               </div>
             </div>
 
-            {/* Suggestions Checklist */}
-            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-              {filteredCandidates.map((cand) => {
-                const isSelected = selectedList.some((item) => item.id === cand.id);
-                const isMember = isAlreadyMember(cand);
-                const isInvited = isAlreadyInvited(cand);
-                const isDisabled = isMember || isInvited;
+            {/* Search results */}
+            <div className="space-y-2 max-h-48 overflow-y-auto pr-1" aria-live="polite">
+              {searchState === 'idle' && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                  {ar ? 'اكتب حرفين على الأقل من الاسم، أو البريد الإلكتروني كاملاً.' : 'Type at least 2 letters of the name, or the full email.'}
+                </p>
+              )}
+              {searchState === 'loading' && (
+                <p className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                  <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+                  {ar ? 'جارٍ البحث...' : 'Searching...'}
+                </p>
+              )}
+              {searchState === 'error' && (
+                <p className="text-[11px] text-error px-1">{searchError}</p>
+              )}
+              {searchState === 'done' && candidates.length === 0 && (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                  {ar ? 'لا يوجد طالب متاح بهذا الاسم أو البريد.' : 'No available student matches this name or email.'}
+                </p>
+              )}
+              {searchState === 'done' && candidates.map((cand) => {
+                const isSelected = selectedList.some((item) => item.id === `user-${cand.id}`);
+                const subLine = [cand.major, cand.city].filter(Boolean).join(' · ');
 
                 return (
                   <div
                     key={cand.id}
                     data-testid={`candidate-card-${cand.id}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={isSelected}
                     onClick={() => toggleCandidate(cand)}
-                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
-                      isDisabled
-                        ? 'opacity-60 bg-slate-100 dark:bg-slate-800/40 border-slate-200 dark:border-slate-800 cursor-not-allowed'
-                        : isSelected
-                        ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/5 shadow-sm cursor-pointer'
-                        : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800/60 hover:border-[color:var(--accent)]/50 cursor-pointer'
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCandidate(cand); } }}
+                    className={`flex items-center justify-between p-2.5 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/5 shadow-sm'
+                        : 'border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-800/60 hover:border-[color:var(--accent)]/50'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <img
-                        src={cand.avatar}
-                        alt={cand.name.en}
+                        src={cand.avatar || initialsAvatar(cand.name)}
+                        alt=""
                         className="w-8 h-8 rounded-full object-cover shrink-0"
                       />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {ar ? cand.name.ar : cand.name.en}
-                          </p>
-                          {isMember ? (
-                            <span className="text-[10px] font-bold text-sky-600 bg-sky-500/10 px-1.5 py-0.5 rounded-full">
-                              {ar ? 'عضو بالفريق' : 'In Team'}
-                            </span>
-                          ) : isInvited ? (
-                            <span className="text-[10px] font-bold text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded-full">
-                              {ar ? 'تمت دعوته مسبقاً' : 'Invite Pending'}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-bold text-emerald-600 bg-emerald-500/10 px-1.5 py-0.5 rounded-full">
-                              {cand.match}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {ar ? cand.role.ar : cand.role.en}
+                        <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {cand.name}
                         </p>
+                        {subLine && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{subLine}</p>
+                        )}
                       </div>
                     </div>
-                    {isDisabled ? (
-                      <span className="material-symbols-outlined text-lg text-slate-400">
-                        {isMember ? 'verified' : 'history_toggle_off'}
-                      </span>
-                    ) : (
-                      <span
-                        className={`material-symbols-outlined text-lg ${
-                          isSelected ? 'text-[color:var(--accent)]' : 'text-slate-300'
-                        }`}
-                      >
-                        {isSelected ? 'check_box' : 'check_box_outline_blank'}
-                      </span>
-                    )}
+                    <span
+                      className={`material-symbols-outlined text-lg ${
+                        isSelected ? 'text-[color:var(--accent)]' : 'text-slate-300'
+                      }`}
+                    >
+                      {isSelected ? 'check_box' : 'check_box_outline_blank'}
+                    </span>
                   </div>
                 );
               })}
@@ -582,14 +456,16 @@ export default function RecruitMemberModal({
             {/* Add Custom Person Manually */}
             <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
               <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">
-                {ar ? 'أو أضف شخصاً يدوياً بالاسم إلى قائمة الدعوات:' : 'Or manually add someone by name:'}
+                {ar ? 'أو أضف شخصاً بالبريد الإلكتروني إلى قائمة الدعوات:' : 'Or add someone by email:'}
               </label>
               <div className="flex gap-2">
                 <input
-                  type="text"
-                  value={customNameInput}
-                  onChange={(e) => setCustomNameInput(e.target.value)}
-                  placeholder={ar ? 'اسم العضو (مثال: أحمد خالد)' : 'Member Name'}
+                  type="email"
+                  dir={customEmailInput ? 'ltr' : undefined}
+                  value={customEmailInput}
+                  onChange={(e) => setCustomEmailInput(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addCustomMember(); } }}
+                  placeholder={ar ? 'بريد العضو (مثال: ahmad@example.com)' : 'Member email'}
                   className="flex-1 py-2 px-3 text-xs sm:text-sm rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:border-[color:var(--accent)] focus:outline-none"
                 />
                 <input
@@ -602,7 +478,7 @@ export default function RecruitMemberModal({
                 <button
                   type="button"
                   onClick={addCustomMember}
-                  disabled={!customNameInput.trim()}
+                  disabled={!customEmailInput.trim()}
                   className="px-3.5 py-2 rounded-xl text-xs font-bold text-white bg-slate-800 dark:bg-slate-700 hover:bg-slate-900 transition-colors disabled:opacity-40"
                 >
                   {ar ? '+ إضافة' : '+ Add'}
@@ -724,6 +600,10 @@ export default function RecruitMemberModal({
               </p>
             </div>
 
+            {vacancyError && (
+              <p className="text-xs text-error" role="alert">{vacancyError}</p>
+            )}
+
             <div className="flex gap-2.5 pt-2">
               <button
                 type="submit"
@@ -756,6 +636,18 @@ export default function RecruitMemberModal({
                 {ar ? 'إلغاء' : 'Cancel'}
               </button>
             </div>
+
+            {currentVacancy && (
+              <button
+                type="button"
+                onClick={handleRemoveVacancy}
+                disabled={isSubmitting}
+                className="w-full flex items-center justify-center gap-1.5 py-2 text-xs font-semibold text-error hover:bg-error/10 rounded-xl transition-colors disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-base">delete</span>
+                {ar ? `إيقاف الشاغر المنشور حالياً (${currentVacancy.role})` : `Take down the current vacancy (${currentVacancy.role})`}
+              </button>
+            )}
           </form>
         )}
       </div>

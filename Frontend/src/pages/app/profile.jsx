@@ -1,7 +1,7 @@
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import AppSidebar from '../../components/app/AppSidebar'
-import { Link, useNavigate, useLocation } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useTheme } from '../../hooks/useTheme'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useState, useRef, useEffect, useCallback } from 'react'
@@ -192,8 +192,11 @@ export default function Profile() {
         setDeleteBusy(true)
         setDeleteError('')
         try {
+            // DELETE /profile — { password, confirmation, reason? }. The phrase was already
+            // checked above; the API accepts 'حذف حسابي' or 'DELETE' as the confirmation.
             const res = await profileService.deleteAccount({
-                current_password: deletePassword,
+                password: deletePassword,
+                confirmation: ar ? 'حذف حسابي' : 'DELETE',
                 ...(reasonText ? { reason: reasonText } : {}),
             })
             // The server says when the account is deleted for good; fall back to today + grace days.
@@ -206,10 +209,10 @@ export default function Profile() {
             navigate('/auth/login', { replace: true })
             showGlobalToast(ar
                 ? `سيُحذف حسابك نهائياً بتاريخ ${whenText}. سجّل الدخول قبل ذلك لإلغاء الحذف.`
-                : `Your account will be deleted on ${whenText}. Sign in before then to cancel.`)
+                : `Your account will be deleted on ${whenText}. Sign in before then to cancel.`, 'success', 10000)
         } catch (err) {
-            if (err?.errors?.current_password?.[0]) {
-                setDeleteError(err.errors.current_password[0])
+            if (err?.errors?.password?.[0]) {
+                setDeleteError(err.errors.password[0])
             } else if (err?.status === 404 || err?.status === 405) {
                 // The endpoint is not on the server yet.
                 setDeleteError(ar ? 'حذف الحساب غير متاح حالياً، حاول لاحقاً.' : 'Account deletion is not available yet. Please try later.')
@@ -311,17 +314,57 @@ export default function Profile() {
         }
     }
 
-    const handleCvChange = async (e) => {
-        const file = e.target.files[0]
-        e.target.value = ''
-        if (!file) return
+    const [cvDragging, setCvDragging] = useState(false)
+    const [cvUploading, setCvUploading] = useState(false)
+    const [cvDeleting, setCvDeleting] = useState(false)
+
+    // Delete the CV straight away (no confirm dialog) — the card flips back to the upload box.
+    const deleteCvNow = async () => {
+        if (cvDeleting) return
+        setCvDeleting(true)
+        try {
+            await profileService.deleteCv()
+            await refresh()
+            showToast(ar ? 'تم حذف السيرة الذاتية' : 'CV deleted')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
+        } finally {
+            setCvDeleting(false)
+        }
+    }
+
+    const uploadCvFile = async (file) => {
+        if (!file || cvUploading) return
+        if (!/\.(pdf|docx)$/i.test(file.name)) {
+            showToast(ar ? 'الصيغ المدعومة: PDF أو DOCX فقط' : 'Only PDF or DOCX files are supported', 'error')
+            return
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            showToast(ar ? 'حجم الملف أكبر من 10MB' : 'File is larger than 10MB', 'error')
+            return
+        }
+        setCvUploading(true)
         try {
             await profileService.uploadCv(file)
             await refresh()
             showToast(ar ? `تم رفع ${file.name} بنجاح` : `${file.name} uploaded successfully`)
         } catch (err) {
             showToast(apiErrorMessage(err, ar), 'error')
+        } finally {
+            setCvUploading(false)
         }
+    }
+
+    const handleCvChange = async (e) => {
+        const file = e.target.files[0]
+        e.target.value = ''
+        await uploadCvFile(file)
+    }
+
+    const handleCvDrop = (e) => {
+        e.preventDefault()
+        setCvDragging(false)
+        uploadCvFile(e.dataTransfer.files?.[0])
     }
 
     const handleAvatarChange = async (e) => {
@@ -645,8 +688,6 @@ export default function Profile() {
             bg: 'bg-primary/10',
             value: String(account?.stats?.competitions_joined ?? 0),
             label: ar ? 'مسابقات انضممت إليها' : 'Competitions Joined',
-            sub: ar ? 'انقر للعرض' : 'Click to view',
-            to: '/app/my-applications',
         },
         {
             icon: 'event_available',
@@ -654,8 +695,6 @@ export default function Profile() {
             bg: 'bg-secondary/10',
             value: String(eventsJoined),
             label: ar ? 'فعاليات وورش ودورات شاركت فيها' : 'Events, Workshops & Courses Joined',
-            sub: ar ? 'انقر للعرض' : 'Click to view',
-            to: '/app/my-applications',
         },
         {
             icon: 'group',
@@ -663,8 +702,6 @@ export default function Profile() {
             bg: 'bg-tertiary/10',
             value: String(account?.stats?.teams_led ?? 0),
             label: ar ? 'فرق قدتها' : 'Teams Led',
-            sub: ar ? 'انقر للعرض' : 'Click to view',
-            to: '/app/team-dashboard',
         },
     ]
 
@@ -1070,7 +1107,7 @@ export default function Profile() {
             {deleteOpen && (
                 <div className="fixed inset-0 z-[9998] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 fade-in" onMouseDown={(e) => { if (e.target === e.currentTarget) closeDelete() }}>
                     <form
-                        className="ev-fade-up bg-white dark:bg-slate-800 rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
+                        className="ev-fade-up bg-surface-container-lowest rounded-2xl max-w-md w-full flex flex-col max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl border border-gray-100 dark:border-white/10"
                         dir={ar ? 'rtl' : 'ltr'}
                         role="dialog"
                         aria-modal="true"
@@ -1184,9 +1221,17 @@ export default function Profile() {
                                         </span>
                                         <input
                                             className={INPUT}
-                                            name="confirm_phrase"
+                                            // Unique name + no history/autofill, so Chrome stops
+                                            // offering earlier entries (blue fill) in this box.
+                                            name="eventify-delete-confirmation-words"
                                             type="text"
                                             autoComplete="off"
+                                            autoCorrect="off"
+                                            autoCapitalize="off"
+                                            spellCheck={false}
+                                            data-lpignore="true"
+                                            data-1p-ignore="true"
+                                            data-form-type="other"
                                             value={deletePhrase}
                                             onChange={(e) => setDeletePhrase(e.target.value)}
                                             aria-invalid={deletePhrase && !phraseOk ? true : undefined}
@@ -1414,43 +1459,22 @@ export default function Profile() {
 
                     {/* Stats */}
                     <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {STATS.map(({ icon, color, bg, value, label, sub, to }, i) => {
+                        {STATS.map(({ icon, color, bg, value, label }, i) => {
                             const CardInner = (
                                 <>
                                     <div className={`flex justify-between items-start mb-4`}>
-                                        <span className={`material-symbols-outlined ${color} p-2 ${bg} rounded-lg group-hover:scale-110 transition-transform duration-300`}>{icon}</span>
-                                        <div className={`flex items-center gap-1 text-outline group-hover:text-primary transition-colors font-label-sm text-label-sm`}>
-                                            <span>{sub}</span>
-                                            {to && (
-                                                <span
-                                                    className="material-symbols-outlined text-[16px] transition-transform duration-300 group-hover:translate-x-1"
-                                                    style={{ transform: ar ? 'scaleX(-1)' : 'none' }}
-                                                >
-                                                    arrow_forward
-                                                </span>
-                                            )}
-                                        </div>
+                                        <span className={`material-symbols-outlined ${color} p-2 ${bg} rounded-lg`}>{icon}</span>
                                     </div>
                                     <p className="font-mono text-headline-lg text-on-surface" data-count>
                                         <AnimatedCounter value={parseInt(value, 10)} />
                                     </p>
-                                    <p className="font-label-md text-label-md text-on-surface-variant group-hover:text-on-surface transition-colors">{label}</p>
+                                    <p className="font-label-md text-label-md text-on-surface-variant">{label}</p>
                                 </>
                             )
 
-                            const cardClasses = "ev-card spotlight row-animated bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/50 premium-shadow group hover:-translate-y-1.5 hover:shadow-xl hover:border-[color:var(--accent)]/40 transition-all duration-300 block text-start cursor-pointer"
+                            const cardClasses = "ev-card spotlight row-animated bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/50 premium-shadow group transition-all duration-300 block text-start"
 
-                            return to ? (
-                                <Link
-                                    key={label}
-                                    to={to}
-                                    className={cardClasses}
-                                    style={{ '--stagger-idx': i }}
-                                    title={ar ? `الانتقال إلى ${label}` : `Go to ${label}`}
-                                >
-                                    {CardInner}
-                                </Link>
-                            ) : (
+                            return (
                                 <div
                                     key={label}
                                     className={cardClasses}
@@ -1537,43 +1561,114 @@ export default function Profile() {
                     <section className="bg-surface-container-lowest p-8 rounded-2xl border border-outline-variant/50 premium-shadow">
                         <div className="flex flex-col gap-4">
                             <div className={`flex items-center justify-between mb-4`}>
-                                <h3 className="font-headline-md text-headline-md">{ar ? 'رفع السيرة الذاتية' : 'Upload Your CV'}</h3>
+                                <h3 className="font-headline-md text-headline-md">{ar ? 'السيرة الذاتية' : 'Your CV'}</h3>
                                 <span className="material-symbols-outlined text-primary">upload_file</span>
                             </div>
-                            <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-container p-6 text-center">
-                                <span className="material-symbols-outlined text-5xl text-primary">cloud_upload</span>
-                                <p className="mt-4 font-label-md text-label-md">
-                                    {ar ? 'احتفظ بملفك الشخصي محدّثًا بأحدث سيرة ذاتية.' : 'Keep your profile updated with your latest resume.'}
-                                </p>
-                                <p className="mt-2 font-label-md text-label-md text-on-surface-variant">
-                                    {ar ? 'الصيغ المدعومة: PDF, DOCX • الحجم الأقصى: 10MB' : 'Supported formats: PDF, DOCX • Max size: 10MB'}
-                                </p>
-                            </div>
-                            <div className={`flex items-center justify-between rounded-xl bg-surface-container-low p-4 border border-outline-variant`}>
-                                <div className={ar ? 'text-right' : ''}>
-                                    <p className="font-label-md text-label-md">{ar ? 'السيرة الذاتية الحالية' : 'Current resume'}</p>
-                                    <p className="font-label-md text-label-md text-on-surface-variant">
-                                        {account?.has_cv ? `${account.cv_name || 'CV'} • ${ar ? 'محفوظة' : 'Saved'}` : (ar ? 'لم ترفع سيرة ذاتية بعد' : 'No CV uploaded yet')}
-                                    </p>
-                                </div>
-                                <div className={`flex gap-2 shrink-0`}>
-                                    {account?.has_cv && (
+                            {account?.has_cv && !cvUploading ? (
+                                /* Uploaded state */
+                                <div
+                                    onDragOver={(e) => { e.preventDefault(); if (!cvDragging) setCvDragging(true) }}
+                                    onDragLeave={() => setCvDragging(false)}
+                                    onDrop={handleCvDrop}
+                                    className={`ev-fade-up relative overflow-hidden rounded-2xl border transition-all duration-200 ${cvDragging ? 'border-2 border-dashed border-primary bg-primary/10' : 'border-outline-variant/60 bg-surface-container-lowest hover:shadow-md'}`}
+                                >
+                                    {/* accent strip */}
+                                    <span className="absolute inset-y-0 start-0 w-1 bg-gradient-to-b from-emerald-500 to-emerald-400" aria-hidden="true" />
+
+                                    <div className="flex items-center gap-4 p-5 ps-6">
+                                        {/* document tile */}
+                                        <div className="relative shrink-0">
+                                            <div className="w-14 h-[68px] rounded-xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex flex-col items-center justify-center gap-0.5">
+                                                <span className="material-symbols-outlined text-[26px] text-primary">description</span>
+                                                <span className="text-[10px] font-bold tracking-wider text-primary uppercase">
+                                                    {((account.cv_name || '').split('.').pop() || 'pdf').slice(0, 4)}
+                                                </span>
+                                            </div>
+                                            <span
+                                                className="material-symbols-outlined absolute -top-2 -end-2 text-[22px] text-emerald-500 bg-surface-container-lowest rounded-full"
+                                                style={{ fontVariationSettings: "'FILL' 1" }}
+                                            >
+                                                check_circle
+                                            </span>
+                                        </div>
+
+                                        {/* info */}
+                                        <div className="flex-1 min-w-0 text-start">
+                                            <p className="font-label-md text-label-md font-semibold text-on-surface truncate" title={account.cv_name || 'CV'}>
+                                                {account.cv_name || 'CV'}
+                                            </p>
+                                            {cvDragging ? (
+                                                <p className="mt-2 font-label-sm text-label-sm text-primary">
+                                                    {ar ? 'أفلت الملف لاستبدال سيرتك الحالية' : 'Drop the file to replace your current CV'}
+                                                </p>
+                                            ) : (
+                                                <div className="mt-2 flex flex-wrap items-center gap-2">
+                                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[12px] font-semibold text-emerald-700 dark:text-emerald-400">
+                                                        <span className="material-symbols-outlined text-[14px]">cloud_done</span>
+                                                        {ar ? 'تم الرفع' : 'Uploaded'}
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+
+                                    {/* actions */}
+                                    <div className="grid grid-cols-3 border-t border-outline-variant/50 divide-x divide-outline-variant/50">
                                         <button
                                             type="button"
-                                            className="rounded-full border border-error/60 px-4 py-2 text-error font-label-md text-label-md hover:bg-error/5 transition-colors"
-                                            onClick={() => askDelete('cv')}
+                                            onClick={handlePreviewCv}
+                                            className="flex items-center justify-center gap-1.5 py-3 font-label-md text-label-md text-primary hover:bg-primary/5 transition-colors"
                                         >
+                                            <span className="material-symbols-outlined text-[18px]">visibility</span>
+                                            {ar ? 'معاينة' : 'Preview'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => cvInputRef.current?.click()}
+                                            className="flex items-center justify-center gap-1.5 py-3 font-label-md text-label-md text-on-surface hover:bg-surface-container transition-colors"
+                                        >
+                                            <span className="material-symbols-outlined text-[18px]">sync</span>
+                                            {ar ? 'استبدال' : 'Replace'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={cvDeleting}
+                                            onClick={deleteCvNow}
+                                            className="flex items-center justify-center gap-1.5 py-3 font-label-md text-label-md text-error hover:bg-error/5 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                                        >
+                                            <span className={`material-symbols-outlined text-[18px] ${cvDeleting ? 'animate-spin' : ''}`}>
+                                                {cvDeleting ? 'progress_activity' : 'delete'}
+                                            </span>
                                             {ar ? 'حذف' : 'Delete'}
                                         </button>
-                                    )}
-                                    <button
-                                        className="rounded-full border border-primary px-4 py-2 text-primary font-label-md text-label-md hover:bg-primary/5 transition-colors"
-                                        onClick={handlePreviewCv}
-                                    >
-                                        {ar ? 'معاينة' : 'Preview'}
-                                    </button>
+                                    </div>
                                 </div>
-                            </div>
+                            ) : (
+                                /* Empty / uploading state */
+                                <button
+                                    type="button"
+                                    disabled={cvUploading}
+                                    onClick={() => cvInputRef.current?.click()}
+                                    onDragOver={(e) => { e.preventDefault(); if (!cvDragging) setCvDragging(true) }}
+                                    onDragLeave={() => setCvDragging(false)}
+                                    onDrop={handleCvDrop}
+                                    className={`w-full rounded-2xl border-2 border-dashed p-6 text-center transition-colors duration-200 cursor-pointer disabled:cursor-wait focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${cvDragging ? 'border-primary bg-primary/10' : 'border-outline-variant bg-surface-container hover:border-primary/60 hover:bg-primary/5'}`}
+                                >
+                                    <span className={`material-symbols-outlined text-5xl text-primary ${cvUploading ? 'animate-spin' : ''}`}>
+                                        {cvUploading ? 'progress_activity' : 'cloud_upload'}
+                                    </span>
+                                    <p className="mt-4 font-label-md text-label-md">
+                                        {cvUploading
+                                            ? (ar ? 'جارٍ رفع السيرة الذاتية...' : 'Uploading your CV...')
+                                            : cvDragging
+                                                ? (ar ? 'أفلت الملف هنا' : 'Drop the file here')
+                                                : (ar ? 'اسحب سيرتك الذاتية هنا أو انقر لاختيار ملف' : 'Drag your CV here or click to choose a file')}
+                                    </p>
+                                    <p className="mt-2 font-label-md text-label-md text-on-surface-variant">
+                                        {ar ? 'الصيغ المدعومة: PDF, DOCX • الحجم الأقصى: 10MB' : 'Supported formats: PDF, DOCX • Max size: 10MB'}
+                                    </p>
+                                </button>
+                            )}
                         </div>
                     </section>
 
@@ -1689,35 +1784,55 @@ export default function Profile() {
                 </main>
 
                 {/* Right Settings Panel */}
-                <aside className="hidden lg:flex flex-col gap-4 sticky top-[calc(72px+24px)] max-h-[calc(100vh-120px)] overflow-y-auto w-56 shrink-0 glass-sidebar border border-outline-variant/30 rounded-xl p-4">
-                    <h3 className="font-label-md text-label-md text-on-surface dark:text-white px-2 mb-2">
-                        {ar ? 'إدارة الملف الشخصي' : 'Profile Management'}
-                    </h3>
-                    <div className="flex flex-col gap-1">
-                        {[
-                            { icon: 'person_edit', label: ar ? 'تعديل الملف' : 'Edit Profile', action: openEdit },
-                            { icon: 'upload_file', label: ar ? 'تحديث السيرة' : 'Update CV', cv: true },
-                            { icon: 'privacy_tip', label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings', action: openPrivacy },
-                        ].map(({ icon, label, cv, action }) => (
-                            <button key={label} onClick={() => (cv ? cvInputRef.current?.click() : action?.())} className={`flex items-center justify-between w-full p-3 hover:bg-surface-container dark:hover:bg-slate-800 rounded-lg transition-colors group text-on-surface dark:text-gray-200`}>
-                                <div className={`flex items-center gap-3`}>
-                                    <span className="material-symbols-outlined text-outline group-hover:text-primary">{icon}</span>
-                                    <span className="font-label-md text-label-md">{label}</span>
-                                </div>
-                                <span className={`material-symbols-outlined text-outline text-[18px] ${ar ? 'rotate-180' : ''}`}>chevron_right</span>
-                            </button>
-                        ))}
+                <aside className="hidden lg:flex flex-col gap-5 self-start sticky top-[calc(72px+24px)] h-[calc(100vh-120px)] overflow-y-auto w-60 shrink-0 glass-sidebar border border-outline-variant/30 rounded-2xl p-4">
+                    <div className="flex flex-col gap-3">
+                        <h3 className="flex items-center gap-2 px-1 font-label-md text-label-md text-on-surface dark:text-white">
+                            <span className="material-symbols-outlined text-primary text-[20px]">manage_accounts</span>
+                            {ar ? 'إدارة الملف الشخصي' : 'Profile Management'}
+                        </h3>
+                        <div className="flex flex-col gap-2.5">
+                            {[
+                                {
+                                    icon: 'person_edit',
+                                    tint: 'bg-primary/10 text-primary',
+                                    label: ar ? 'تعديل الملف' : 'Edit Profile',
+                                    hint: ar ? 'الاسم، النبذة والمهارات' : 'Name, bio & skills',
+                                    action: openEdit,
+                                },
+                                {
+                                    icon: 'shield_lock',
+                                    tint: 'bg-secondary/10 text-secondary',
+                                    label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings',
+                                    hint: ar ? 'تحكّم بمن يرى ملفك' : 'Control who sees you',
+                                    action: openPrivacy,
+                                },
+                            ].map(({ icon, tint, label, hint, action }) => (
+                                <button
+                                    key={label}
+                                    type="button"
+                                    onClick={action}
+                                    className="group flex items-center gap-3 w-full p-3 rounded-xl border border-outline-variant/40 bg-surface-container-lowest/70 dark:bg-slate-800/60 hover:border-primary/40 hover:shadow-sm hover:-translate-y-0.5 transition-all duration-200 text-start text-on-surface dark:text-gray-200"
+                                >
+                                    <span className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${tint} group-hover:scale-105 transition-transform`}>
+                                        <span className="material-symbols-outlined text-[20px]">{icon}</span>
+                                    </span>
+                                    <span className="flex-1 min-w-0">
+                                        <span className="block font-label-md text-label-md leading-tight">{label}</span>
+                                        <span className="block mt-0.5 text-[11px] leading-snug text-on-surface-variant">{hint}</span>
+                                    </span>
+                                    <span className={`material-symbols-outlined shrink-0 text-outline text-[18px] group-hover:text-primary transition-colors ${ar ? 'rotate-180' : ''}`}>chevron_right</span>
+                                </button>
+                            ))}
+                        </div>
                     </div>
 
-                    <div className="mt-4 pt-4 border-t border-outline-variant/30 dark:border-white/10">
-                        <div className={`flex items-center gap-2 px-2 mb-2`}>
-                            <span className="material-symbols-outlined text-outline dark:text-gray-400 text-[20px]">palette</span>
-                            <h3 className="font-label-md text-label-md text-on-surface dark:text-white">
-                                {ar ? 'الثيم' : 'Theme'}
-                            </h3>
-                        </div>
-                        <div className="flex flex-col items-center gap-2 p-3">
-                            <div className="grid grid-cols-5 gap-2 justify-items-center bg-slate-100 dark:bg-slate-800 rounded-2xl px-3 py-2.5 border border-slate-200 dark:border-white/10" role="radiogroup" aria-label={ar ? 'الثيم' : 'Theme'}>
+                    <div className="pt-5 border-t border-outline-variant/30 dark:border-white/10 flex flex-col gap-3">
+                        <h3 className="flex items-center gap-2 px-1 font-label-md text-label-md text-on-surface dark:text-white">
+                            <span className="material-symbols-outlined text-primary text-[20px]">palette</span>
+                            {ar ? 'الثيم' : 'Theme'}
+                        </h3>
+                        <div className="rounded-xl border border-outline-variant/40 bg-surface-container-lowest/70 dark:bg-slate-800/60 p-3 flex flex-col items-center gap-2.5">
+                            <div className="flex items-center justify-center gap-2.5" role="radiogroup" aria-label={ar ? 'الثيم' : 'Theme'}>
                                 {BG_LIST.map((b) => (
                                     <button
                                         key={b.key}
@@ -1727,14 +1842,14 @@ export default function Profile() {
                                         aria-label={ar ? b.ar : b.en}
                                         title={ar ? b.ar : b.en}
                                         onClick={() => setBg(b.key)}
-                                        className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center border border-slate-300 dark:border-white/20 transition-transform hover:scale-110 cursor-pointer ${bg === b.key ? 'ring-2 ring-slate-500 dark:ring-white/70' : ''}`}
+                                        className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center border border-slate-300 dark:border-white/20 transition-transform hover:scale-110 cursor-pointer ${bg === b.key ? 'ring-2 ring-offset-2 ring-primary ring-offset-white dark:ring-offset-slate-900' : ''}`}
                                         style={{ backgroundColor: isDark ? b.dark : b.light }}
                                     >
-                                        {bg === b.key && <span className="material-symbols-outlined text-[14px] text-slate-700 dark:text-white">check</span>}
+                                        {bg === b.key && <span className="material-symbols-outlined text-[16px] text-slate-700 dark:text-white">check</span>}
                                     </button>
                                 ))}
                             </div>
-                            <span className="font-label-md text-label-md text-on-surface-variant">{ar ? (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).ar : (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).en}</span>
+                            <span className="text-[12px] font-semibold text-on-surface-variant">{ar ? (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).ar : (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).en}</span>
                         </div>
                     </div>
                 </aside>

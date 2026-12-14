@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { eventService } from '../../services/user/eventService.js'
-import { INITIAL_POSTS, loadSavedPostIds, storeSavedPostIds } from './postsData.js'
+import { postService } from '../../services/user/postService.js'
+import { postToView } from './postsApi.js'
 import { eventToCard, typeMeta, fetchAllPages, forgetSaved, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
 
 const CATEGORY_TAGS = {
@@ -55,8 +56,9 @@ export default function Saved() {
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
     const [toast, setToast] = useState(null)
-    const [savedPostIds, setSavedPostIds] = useState(loadSavedPostIds)
-    const savedPosts = INITIAL_POSTS.filter((post) => savedPostIds.has(post.id))
+    const [savedPosts, setSavedPosts] = useState([])
+    const [postsLoading, setPostsLoading] = useState(true)
+    const [postsError, setPostsError] = useState('')
 
     // Opportunities and posts are kept apart; ?tab=posts keeps the choice on refresh.
     const [searchParams, setSearchParams] = useSearchParams()
@@ -70,6 +72,16 @@ export default function Saved() {
             .then(({ items: rows }) => { if (alive) setItems(rows.filter((r) => r.event).map(savedToItem)) })
             .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, false)) })
             .finally(() => { if (alive) setLoading(false) })
+        return () => { alive = false }
+    }, [])
+
+    // GET /my/saved-posts
+    useEffect(() => {
+        let alive = true
+        fetchAllPages(postService.saved)
+            .then(({ items: rows }) => { if (alive) setSavedPosts(rows.filter((r) => r.post).map((r) => postToView(r.post))) })
+            .catch((err) => { if (alive) setPostsError(apiErrorMessage(err, false)) })
+            .finally(() => { if (alive) setPostsLoading(false) })
         return () => { alive = false }
     }, [])
 
@@ -98,12 +110,15 @@ export default function Saved() {
         }
     }
 
-    const removePost = (id) => {
-        const next = new Set(savedPostIds)
-        next.delete(id)
-        storeSavedPostIds(next)
-        setSavedPostIds(next)
-        showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
+    // DELETE /posts/{id}/save
+    const removePost = async (id) => {
+        try {
+            await postService.unsave(id)
+            setSavedPosts((prev) => prev.filter((post) => post.id !== id))
+            showToast(ar ? 'تمت إزالته من المحفوظات' : 'Removed from saved')
+        } catch (err) {
+            showToast(apiErrorMessage(err, ar), 'error')
+        }
     }
 
     const TABS = [
@@ -167,7 +182,7 @@ export default function Saved() {
                                 >
                                     <span className="material-symbols-outlined text-[20px]">{t.icon}</span>
                                     <span>{t.label}</span>
-                                    {!(t.id === 'opportunities' && loading) && (
+                                    {!(t.id === 'opportunities' ? loading : postsLoading) && (
                                         <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${active ? 'bg-primary/10 text-primary' : 'bg-surface-container text-on-surface-variant'}`}>{t.count}</span>
                                     )}
                                 </button>
@@ -176,7 +191,16 @@ export default function Saved() {
                     </div>
 
                     {tab === 'posts' ? (
-                        savedPosts.length === 0 ? (
+                        postsLoading ? (
+                            <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
+                                <span className="material-symbols-outlined text-6xl text-outline animate-spin">progress_activity</span>
+                            </div>
+                        ) : postsError ? (
+                            <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
+                                <span className="material-symbols-outlined text-6xl text-error">cloud_off</span>
+                                <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{postsError}</p>
+                            </div>
+                        ) : savedPosts.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
                                 <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
                                 <h3 className="font-title-lg text-title-lg">

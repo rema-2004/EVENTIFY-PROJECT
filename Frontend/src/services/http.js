@@ -70,6 +70,7 @@ async function send(method, path, { body, params, raw = false, headers } = {}) {
 export const http = {
     get: (path, params, opts) => send('GET', path, { ...opts, params }),
     post: (path, body, opts) => send('POST', path, { ...opts, body }),
+    put: (path, body, opts) => send('PUT', path, { ...opts, body }),
     patch: (path, body, opts) => send('PATCH', path, { ...opts, body }),
     delete: (path, opts) => send('DELETE', path, opts),
 }

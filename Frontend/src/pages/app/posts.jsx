@@ -1,9 +1,11 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
-import { useState, useMemo } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { INITIAL_POSTS, loadSavedPostIds, storeSavedPostIds } from './postsData.js'
+import { postService } from '../../services/user/postService.js'
+import { POST_TYPES, postToView } from './postsApi.js'
+import { apiErrorMessage, toastApiError } from './studentApi.js'
 
 const PAGE_SIZE = 3
 
@@ -11,10 +13,14 @@ export default function Posts() {
     const { language } = useLanguage()
     const ar = language === 'ar'
 
-    const [posts] = useState(INITIAL_POSTS)
+    const [posts, setPosts] = useState([])
+    const [totalPages, setTotalPages] = useState(1)
+    const [loading, setLoading] = useState(true)
+    const [loadError, setLoadError] = useState('')
     const [searchQuery, setSearchQuery] = useState('')
+    const [debouncedSearch, setDebouncedSearch] = useState('')
     const [selectedType, setSelectedType] = useState('all')
-    const [savedPostIds, setSavedPostIds] = useState(loadSavedPostIds)
+    const [savingIds, setSavingIds] = useState(new Set())
     const [expandedIds, setExpandedIds] = useState(new Set())
     const [copyToast, setCopyToast] = useState(false)
     const [page, setPage] = useState(1)
@@ -27,23 +33,36 @@ export default function Posts() {
         { id: 'announcement', label: { en: 'General News', ar: 'أخبار عامة' } },
     ]
 
-    const filteredPosts = useMemo(() => {
-        return posts.filter(post => {
-            const matchesType = selectedType === 'all' || post.type === selectedType
-            const q = searchQuery.toLowerCase().trim()
-            if (!q) return matchesType
+    // Wait for the student to stop typing before asking the server.
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 350)
+        return () => clearTimeout(timer)
+    }, [searchQuery])
 
-            const title = (ar ? post.title.ar : post.title.en).toLowerCase()
-            const text = (ar ? post.text.ar : post.text.en).toLowerCase()
-            const orgName = (typeof post.org === 'object' ? (ar ? post.org.ar : post.org.en) : post.org).toLowerCase()
-            return matchesType && (title.includes(q) || text.includes(q) || orgName.includes(q))
+    // GET /posts — type, search and page are filtered on the server.
+    useEffect(() => {
+        let alive = true
+        setLoading(true)
+        setLoadError('')
+        postService.list({
+            type: selectedType === 'all' ? undefined : POST_TYPES[selectedType]?.api,
+            search: debouncedSearch || undefined,
+            page,
+            per_page: PAGE_SIZE,
         })
-    }, [posts, selectedType, searchQuery, ar])
+            .then((res) => {
+                if (!alive) return
+                setPosts((res?.data || []).map(postToView))
+                setTotalPages(Math.max(1, res?.meta?.last_page || 1))
+            })
+            .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, ar)) })
+            .finally(() => { if (alive) setLoading(false) })
+        return () => { alive = false }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedType, debouncedSearch, page])
 
-    // Numbered pages: a new search or category goes back to page 1.
-    const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE))
     const safePage = Math.min(page, totalPages)
-    const pagePosts = filteredPosts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+    const pagePosts = posts
     const goToPage = (n) => {
         setPage(n)
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -58,14 +77,24 @@ export default function Posts() {
         })
     }
 
-    const toggleSave = (id) => {
-        setSavedPostIds(prev => {
-            const next = new Set(prev)
-            if (next.has(id)) next.delete(id)
-            else next.add(id)
-            storeSavedPostIds(next)
-            return next
-        })
+    // POST / DELETE /posts/{id}/save
+    const toggleSave = async (post) => {
+        if (savingIds.has(post.id)) return
+        setSavingIds(prev => new Set(prev).add(post.id))
+        const wasSaved = post.isSaved
+        try {
+            if (wasSaved) await postService.unsave(post.id)
+            else await postService.save(post.id)
+            setPosts(prev => prev.map(p => (p.id === post.id ? { ...p, isSaved: !wasSaved } : p)))
+        } catch (err) {
+            toastApiError(err, ar)
+        } finally {
+            setSavingIds(prev => {
+                const next = new Set(prev)
+                next.delete(post.id)
+                return next
+            })
+        }
     }
 
     const handleShare = (post) => {
@@ -154,19 +183,30 @@ export default function Posts() {
 
                 {/* Announcements Feed */}
                 <div className="space-y-5">
-                    {filteredPosts.length === 0 ? (
+                    {loading ? (
+                        <div className="flex justify-center py-16">
+                            <span className="material-symbols-outlined text-4xl text-outline animate-spin">progress_activity</span>
+                        </div>
+                    ) : loadError ? (
+                        <div className="text-center py-16 bg-surface-container-lowest rounded-3xl border border-dashed border-outline-variant/60 p-8 space-y-3">
+                            <span className="material-symbols-outlined text-4xl text-error">cloud_off</span>
+                            <p className="text-sm text-on-surface-variant max-w-sm mx-auto">{loadError}</p>
+                        </div>
+                    ) : pagePosts.length === 0 ? (
                         <div className="text-center py-16 bg-surface-container-lowest rounded-3xl border border-dashed border-outline-variant/60 p-8 space-y-3">
                             <span className="material-symbols-outlined text-4xl text-outline">search_off</span>
                             <h3 className="font-bold text-on-surface text-base">
                                 {ar ? 'لا توجد إعلانات مطابقة' : 'No announcements found'}
                             </h3>
                             <p className="text-xs text-on-surface-variant max-w-sm mx-auto">
-                                {ar ? 'جرب البحث بكلمات أخرى أو اختر تصنيفاً مختلفاً من شريط الفلاتر أعلاه.' : 'Try adjusting your search query or select another category.'}
+                                {debouncedSearch || selectedType !== 'all'
+                                    ? (ar ? 'جرب البحث بكلمات أخرى أو اختر تصنيفاً مختلفاً من شريط الفلاتر أعلاه.' : 'Try adjusting your search query or select another category.')
+                                    : (ar ? 'لم تنشر المنظمات أي إعلانات بعد.' : 'Organizations have not posted anything yet.')}
                             </p>
                         </div>
                     ) : (
                         pagePosts.map((post) => {
-                            const isSaved = savedPostIds.has(post.id)
+                            const isSaved = post.isSaved
                             const isExpanded = expandedIds.has(post.id)
 
                             return (
@@ -182,8 +222,10 @@ export default function Posts() {
                                                 const orgName = typeof post.org === 'object' ? (ar ? post.org.ar : post.org.en) : post.org
                                                 return (
                                                     <>
-                                                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-primary text-base shrink-0 shadow-inner">
-                                                            {orgName.substring(0, 2).toUpperCase()}
+                                                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-primary text-base shrink-0 shadow-inner overflow-hidden">
+                                                            {post.orgLogo
+                                                                ? <img src={post.orgLogo} alt="" className="w-full h-full object-cover" />
+                                                                : orgName.substring(0, 2).toUpperCase()}
                                                         </div>
 
                                                         <div>
@@ -202,8 +244,12 @@ export default function Posts() {
                                                                 )}
                                                             </div>
                                                             <div className="flex items-center gap-2 text-xs text-on-surface-variant/80 mt-0.5">
-                                                                <span>{ar ? post.orgType.ar : post.orgType.en}</span>
-                                                                <span>•</span>
+                                                                {post.orgType && (
+                                                                    <>
+                                                                        <span>{ar ? post.orgType.ar : post.orgType.en}</span>
+                                                                        <span>•</span>
+                                                                    </>
+                                                                )}
                                                                 <span>{ar ? post.time.ar : post.time.en}</span>
                                                             </div>
                                                         </div>
@@ -256,10 +302,12 @@ export default function Posts() {
                                                 <h4 className="font-bold text-sm text-on-surface">
                                                     {ar ? post.attachedEvent.title.ar : post.attachedEvent.title.en}
                                                 </h4>
-                                                <div className="flex items-center gap-3 text-xs text-on-surface-variant">
-                                                    <span>📅 {ar ? post.attachedEvent.date.ar : post.attachedEvent.date.en}</span>
-                                                    <span>🎁 {ar ? post.attachedEvent.prize.ar : post.attachedEvent.prize.en}</span>
-                                                </div>
+                                                {(post.attachedEvent.date || post.attachedEvent.prize) && (
+                                                    <div className="flex items-center gap-3 text-xs text-on-surface-variant">
+                                                        {post.attachedEvent.date && <span>📅 {ar ? post.attachedEvent.date.ar : post.attachedEvent.date.en}</span>}
+                                                        {post.attachedEvent.prize && <span>🎁 {ar ? post.attachedEvent.prize.ar : post.attachedEvent.prize.en}</span>}
+                                                    </div>
+                                                )}
                                             </div>
 
                                             <Link
@@ -268,7 +316,7 @@ export default function Posts() {
                                             >
                                                 <span>{ar ? 'الانتقال للتسجيل' : 'View & Register'}</span>
                                                 <span className="material-symbols-outlined text-sm">
-                                                    {ar ? 'arrow_left' : 'arrow_right'}
+                                                    {ar ? 'arrow_back' : 'arrow_forward'}
                                                 </span>
                                             </Link>
                                         </div>
@@ -306,7 +354,8 @@ export default function Posts() {
                                             {/* Bookmark / Save Button */}
                                             <button
                                                 type="button"
-                                                onClick={() => toggleSave(post.id)}
+                                                onClick={() => toggleSave(post)}
+                                                disabled={savingIds.has(post.id)}
                                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg transition-colors font-medium ${
                                                     isSaved
                                                         ? 'text-primary bg-primary/10'
@@ -331,7 +380,7 @@ export default function Posts() {
                 </div>
 
                 {/* Page numbers */}
-                {totalPages > 1 && (
+                {!loading && !loadError && totalPages > 1 && (
                     <nav className="flex items-center justify-center gap-1.5 pt-2" aria-label={ar ? 'صفحات الإعلانات' : 'Announcement pages'}>
                         <button
                             type="button"

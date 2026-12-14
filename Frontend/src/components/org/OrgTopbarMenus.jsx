@@ -5,7 +5,7 @@ import { clearSession } from '../../services/api.js'
 import { notificationService, notifyUnreadChanged, NOTIFICATIONS_CHANGED_EVENT } from '../../services/notificationService'
 import { useLanguage } from '../../hooks/useLanguage'
 import { notificationText } from '../../utils/notificationText.js'
-import { orgInitials, orgStatusLine, timeAgo } from './orgFormat'
+import { orgInitials, timeAgo } from './orgFormat'
 import { orgNotifLook } from './orgNotifKinds'
 
 // Shared pieces of the organization topbar (notifications bell + organization
@@ -197,7 +197,6 @@ export function OrgProfileMenu({ ar: arProp = false, accent = false }) {
             >
                 <div className="px-3 py-2 border-b border-outline-variant/40 mb-1">
                     <p className="font-semibold text-xs text-on-surface">{name}</p>
-                    <p className="text-[11px] text-on-surface-variant truncate">{orgStatusLine(account, ar)}</p>
                 </div>
                 <Link className="org-dropdown__item text-error hover:bg-error/10" to="/auth/login" onClick={clearSession}>
                     <span className="material-symbols-outlined text-[18px] text-error" aria-hidden="true">logout</span>

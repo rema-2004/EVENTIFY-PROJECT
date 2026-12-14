@@ -4,7 +4,7 @@
    for both freshly-created reports and re-opened ones.
    Swap this file for a real API later — every function keeps its return shape. */
 (function () {
-    const TYPES = ['Users', 'Events', 'Registration', 'Organizations', 'Platform Performance'];
+    const TYPES = ['Users', 'Events', 'Registration', 'Organizations'];
     const STATUSES = ['Completed', 'In Progress', 'Failed', 'Scheduled'];
     const FORMATS = ['PDF', 'Excel'];
     const CREATORS = ['Platform Admin', 'Admin Reviewer'];
@@ -22,8 +22,7 @@
             Users: ['Monthly Users Report', 'New Signups Overview', 'User Demographics Report', 'Active Users Snapshot'],
             Events: ['Events Performance Report', 'Competitions Summary', 'Upcoming Events Report', 'Events by Category'],
             Registration: ['Registrations Overview', 'Weekly Registration Report', 'Registration Funnel Report'],
-            Organizations: ['Organizations Activity Report', 'Verified Organizations Report', 'Top Organizations Report'],
-            'Platform Performance': ['Platform Performance Report', 'System Health & Latency Report', 'Uptime & Resource Audit']
+            Organizations: ['Organizations Activity Report', 'Verified Organizations Report', 'Top Organizations Report']
         };
 
         const rows = [];
@@ -140,6 +139,7 @@
                     }
                 };
             case 'Organizations':
+            default:
                 return {
                     summary: [
                         { label: 'Total Organizations', value: '312' },
@@ -158,26 +158,6 @@
                             ['TechGenius Labs', 'Company', 'Yes', 12],
                             ['DevCommunity Hub', 'Company', 'Yes', 8],
                             ['DesignHub Amman', 'Student Club', '', 0]
-                        ]
-                    }
-                };
-            default: // Platform Performance
-                return {
-                    summary: [
-                        { label: 'Uptime (Availability)', value: '99.95%' },
-                        { label: 'Avg Latency (Response)', value: '212ms' },
-                        { label: 'Active Concurrent Sessions', value: '1,340' },
-                        { label: 'System Error Rate', value: '0.08%' }
-                    ],
-                    chart: {
-                        type: 'line',
-                        labels: ['00:00', '06:00', '12:00', '18:00'],
-                        datasets: [{ label: 'Avg response (ms)', data: [198, 205, 232, 212] }]
-                    },
-                    table: {
-                        headers: ['Service Component', 'Health Status', 'Uptime SLA'],
-                        rows: [
-                            ['Core REST API Gateway', 'Healthy (Operational)', '99.98%']
                         ]
                     }
                 };

@@ -125,7 +125,7 @@ export default function OrgOpportunities() {
         setCancelling(true)
         const markCancelled = () => {
             setOpportunities((list) => list.filter((o) => o.id !== slug))
-            toast(isRtl ? 'تم إلغاء الفعالية وإشعار جميع المسجّلين' : 'Event cancelled and all registrants notified', 'success')
+            toast(isRtl ? 'تم حذف الفعالية وإشعار جميع المسجّلين' : 'Event deleted and all registrants notified', 'success')
         }
         try {
             await eventService.cancelEvent(slug)
@@ -139,7 +139,7 @@ export default function OrgOpportunities() {
                 markCancelled()
                 return true
             }
-            toast(err?.message || (isRtl ? 'تعذر إلغاء الفعالية' : 'Could not cancel the event'), 'error')
+            toast(err?.message || (isRtl ? 'تعذر حذف الفعالية' : 'Could not delete the event'), 'error')
             return false
         } finally {
             // The modal <dialog> sits on top of the toast, so it must close before the message is readable.
@@ -512,11 +512,11 @@ export default function OrgOpportunities() {
             {/* Cancel an event during registration: registrants are notified, then it is deleted for good */}
             <ConfirmDialog
                 open={cancelModal.open}
-                title={isRtl ? 'هل أنت متأكد من إلغاء هذه الفعالية؟' : 'Are you sure you want to cancel this event?'}
+                title={isRtl ? 'هل أنت متأكد من حذف هذه الفعالية؟' : 'Are you sure you want to delete this event?'}
                 message={`${cancelModal.name} — ${isRtl
-                    ? 'سيصل لكل المسجّلين (المقبولين والمنتظرين) إشعار بأن المنظّم ألغى الفعالية، وبعدها تُحذف الفعالية نهائياً من النظام ولا يمكن استرجاعها.'
-                    : 'Every registrant (accepted and pending) will be notified that the organizer cancelled the event. The event is then deleted permanently and cannot be restored.'}`}
-                confirmLabel={isRtl ? 'نعم، ألغِ الفعالية' : 'Yes, cancel the event'}
+                    ? 'سيصل لكل المسجّلين (المقبولين والمنتظرين) إشعار بأن المنظّم حذف الفعالية، وبعدها تُحذف نهائياً من النظام ولا يمكن استرجاعها.'
+                    : 'Every registrant (accepted and pending) will be notified that the organizer deleted the event. It is then removed permanently and cannot be restored.'}`}
+                confirmLabel={isRtl ? 'نعم، احذف الفعالية' : 'Yes, delete the event'}
                 busy={cancelling}
                 onConfirm={handleCancelEvent}
                 onCancel={() => setCancelModal({ open: false, id: null, name: '' })}

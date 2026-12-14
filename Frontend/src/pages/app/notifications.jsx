@@ -14,6 +14,25 @@ const KIND_LOOK = {
         accent: 'var(--accent)', badge: { en: 'Join Request', ar: 'طلب انضمام' }, badgeColor: 'text-primary',
         action: { en: 'View request', ar: 'عرض الطلب' }, target: 'team',
     },
+    team_invitation: {
+        category: 'team', icon: 'mail', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
+        accent: 'var(--accent)', badge: { en: 'Team Invitation', ar: 'دعوة فريق' }, badgeColor: 'text-primary',
+        action: { en: 'View invitation', ar: 'عرض الدعوة' }, target: 'invitations',
+    },
+    team_invitation_cancelled: {
+        category: 'team', icon: 'cancel_schedule_send', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
+        accent: 'var(--accent)', badge: { en: 'Team Invitation', ar: 'دعوة فريق' }, badgeColor: 'text-error', target: 'none',
+    },
+    team_invitation_accepted: {
+        category: 'team', icon: 'how_to_reg', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
+        action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
+    },
+    team_invitation_rejected: {
+        category: 'team', icon: 'person_remove', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
+        accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-error',
+        action: { en: 'View team dashboard', ar: 'عرض لوحة الفريق' }, target: 'team',
+    },
     team_join_approved: {
         category: 'team', icon: 'how_to_reg', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
         accent: 'var(--accent)', badge: { en: 'Team Update', ar: 'تحديث الفريق' }, badgeColor: 'text-primary',
@@ -99,6 +118,8 @@ function toNotif(n) {
         ? `/app/team-dashboard?team=${data.team_id}`
         : look.target === 'event' && data.event_slug
         ? opportunityUrl(data.event_slug)
+        : look.target === 'invitations'
+        ? `/app/my-applications?tab=pending${data.invitation_id ? `&invitation=${data.invitation_id}` : ''}`
         : look.target === 'none'
         ? null
         : '/app/my-applications'

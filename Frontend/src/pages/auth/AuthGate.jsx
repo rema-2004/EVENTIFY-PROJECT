@@ -6,6 +6,7 @@ import { useOnboarding } from '../../context/OnboardingContext'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/http'
 import { errorText } from '../../utils/errorText'
+import { toast } from '../../utils/toast'
 import { VISUAL_BADGE, VisualRow, VisualShell } from './AuthVisual'
 
 const isEmail = (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)
@@ -88,7 +89,7 @@ const LOGIN_ROLES = [
 const emptySignupErrors = { fullName: '', phone: '', email: '', password: '', confirmPassword: '' }
 
 export default function AuthGate({ initialMode = 'login' }) {
-    const { t } = useTranslation()
+    const { t, i18n } = useTranslation()
     const navigate = useNavigate()
     const { setIsProfileComplete } = useOnboarding()
     const { loginUser, loginOrganization, registerUser, registerOrganization } = useAuth()
@@ -156,7 +157,17 @@ export default function AuthGate({ initialMode = 'login' }) {
         try {
             const userRole = roleConfig.id === 'organization'
                 ? await loginOrganization({ email: idValue, password })
-                : await loginUser({ login: idValue, password })
+                : await loginUser({
+                    login: idValue,
+                    password,
+                    onDeletionCancelled: () => toast(
+                        i18n.language?.startsWith('ar')
+                            ? 'أهلاً بعودتك! تم إلغاء حذف حسابك وأصبح نشطاً من جديد.'
+                            : 'Welcome back! Your account deletion was cancelled and your account is active again.',
+                        'success',
+                        10000,
+                    ),
+                })
 
             if (userRole === 'organization') {
                 localStorage.setItem('eventify_org_name', idValue.split('@')[0])
