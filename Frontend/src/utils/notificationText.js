@@ -55,6 +55,8 @@ const ARABIC = {
     team_join_rejected: ([team]) => `تم رفض طلب انضمامك إلى الفريق "${team}".`,
     event_updated: ([event], n, data) => `قام المنظم بتحديث "${event}".${changesAr(data.changes)}`,
     event_cancelled: ([event]) => `تم إلغاء الفعالية "${event}" من قبل المنظّم.`,
+    // Sent when the organization deletes a published event (EventDeletion).
+    cancelled_event: ([event]) => `ألغت المنظمة الفعالية "${event}" وحذفتها، وتم إلغاء تسجيلك فيها.`,
     registration_cancelled: ([event], n, data) =>
         `ألغى ${studentName(n, data, ' cancelled')} التسجيل في "${event}".`,
     team_member_joined: ([team, event], n, data) =>
@@ -89,6 +91,7 @@ const NAME_FIELDS = {
     registration_rejected: ['event_title'],
     event_updated: ['event_title'],
     event_cancelled: ['event_title'],
+    cancelled_event: ['event_title'],
     event_approved: ['event_title'],
     event_rejected: ['event_title'],
     registration_cancelled: ['event_title'],

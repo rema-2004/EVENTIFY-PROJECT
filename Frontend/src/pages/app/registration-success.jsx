@@ -19,7 +19,10 @@ export default function RegistrationSuccess() {
     const type = state?.type ?? 'solo'
     const team = state?.team || (ar ? 'فريقك' : 'your team')
     const mode = state?.mode ?? 'ready'
-    const members = state?.members ?? []
+    // Invitations sent right after the team was created: [{ label, ok, error? }].
+    const invites = state?.invites ?? []
+    const sentInvites = invites.filter((i) => i.ok)
+    const failedInvites = invites.filter((i) => !i.ok)
     // The registration / team the API just created (pending until the organization reviews it).
     const registrationStatus = state?.registration?.status ?? null
     const teamId = state?.teamId ?? null
@@ -97,17 +100,18 @@ export default function RegistrationSuccess() {
                 icon: mode === 'ready' ? 'groups' : 'add_circle',
                 pending: false,
                 stepBadge: ar ? 'الخطوة 3 من 3 · تأكيد التسجيل' : 'Step 3 of 3 · Confirmation',
-                title: mode === 'ready'
-                    ? (ar ? 'تم تسجيل وتوثيق الفريق بنجاح!' : 'Complete Team Registered!')
+                title: sentInvites.length > 0
+                    ? (ar ? 'تم إنشاء الفريق وإرسال الدعوات!' : 'Team Created & Invitations Sent!')
                     : (ar ? 'تم إنشاء الفريق!' : 'Team Created!'),
+                // The team holds only its leader until the invited students accept.
                 body: ar
-                    ? (mode === 'ready'
-                        ? <>سُجِّل فريقك <bdi className="font-bold text-on-surface">"{team}"</bdi> رسمياً في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> وعدد أعضائه الحالي <span className="font-bold text-primary">{members.length}</span>.</>
-                        : <>أنشأت فريق <bdi className="font-bold text-on-surface">"{team}"</bdi> وسُجِّلت كقائد له في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. فريقك الآن معروض في لوحة الاستكشاف لاستقبال المتسابقين.</>)
-                    : (mode === 'ready'
-                        ? <>Your squad <bdi className="font-bold text-on-surface">"{team}"</bdi> was officially registered for <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi> with <span className="font-bold text-primary">{members.length}</span> members.</>
-                        : <>You created <bdi className="font-bold text-on-surface">"{team}"</bdi> as team leader in <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>. Your team is now live on Explore ready to receive candidate requests.</>),
-                label: mode === 'ready' ? (ar ? 'فريق مسجّل' : 'Registered team') : (ar ? 'قائد فريق (يبحث عن أعضاء)' : 'Team Leader (Recruiting)'),
+                    ? <>أنشأت فريق <bdi className="font-bold text-on-surface">"{team}"</bdi> وأنت قائده في <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>.
+                        {sentInvites.length > 0 && <> انبعتت دعوة لـ <span className="font-bold text-primary">{sentInvites.length}</span> {sentInvites.length === 1 ? 'عضو' : 'أعضاء'}، وبينضموا للفريق لما يقبلوا الدعوة.</>}
+                        {mode !== 'ready' && <> فريقك معروض في صفحة الفرق لاستقبال طلبات الانضمام.</>}</>
+                    : <>You created <bdi className="font-bold text-on-surface">"{team}"</bdi> as team leader in <bdi className="font-bold text-on-surface">"{opportunityTitle}"</bdi>.
+                        {sentInvites.length > 0 && <> An invitation was sent to <span className="font-bold text-primary">{sentInvites.length}</span> {sentInvites.length === 1 ? 'teammate' : 'teammates'}; they join once they accept.</>}
+                        {mode !== 'ready' && <> Your team is listed on the Teams page to receive join requests.</>}</>,
+                label: mode === 'ready' ? (ar ? 'قائد فريق (قيد التكوين)' : 'Team Leader (Forming)') : (ar ? 'قائد فريق (يبحث عن أعضاء)' : 'Team Leader (Recruiting)'),
                 emailNote: ar
                     ? 'ستصلك تحديثات فريقك وطلبات الانضمام إليه في إشعارات المنصة.'
                     : 'Updates about your team and join requests will reach you in your notifications.',
@@ -248,20 +252,38 @@ export default function RegistrationSuccess() {
                                 </span>
                             </div>
 
-                            {/* Linked members preview (if any for created team) */}
-                            {type === 'create' && members.length > 0 && (
+                            {/* Invitations sent after the team was created */}
+                            {type === 'create' && sentInvites.length > 0 && (
                                 <div className="pt-3 border-t border-outline-variant/40 space-y-2">
                                     <span className="text-xs font-bold text-on-surface-variant block">
-                                        {ar ? `الأعضاء المسجلون في الفريق (${members.length}):` : `Linked Teammates (${members.length}):`}
+                                        {ar ? `انبعتت دعوة لـ (${sentInvites.length}) · بانتظار الموافقة:` : `Invitation sent to (${sentInvites.length}) · awaiting their answer:`}
                                     </span>
                                     <div className={`flex flex-wrap gap-2`}>
-                                        {members.map((m) => (
-                                            <span key={m} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-medium">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                                {m}
+                                        {sentInvites.map((m) => (
+                                            <span key={m.label} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-medium">
+                                                <span className="material-symbols-outlined text-[14px]" aria-hidden="true">schedule_send</span>
+                                                <bdi>{m.label}</bdi>
                                             </span>
                                         ))}
                                     </div>
+                                </div>
+                            )}
+                            {type === 'create' && failedInvites.length > 0 && (
+                                <div className="pt-3 border-t border-outline-variant/40 space-y-2">
+                                    <span className="text-xs font-bold text-error block">
+                                        {ar ? `ما انبعتت الدعوة لـ (${failedInvites.length}):` : `Could not invite (${failedInvites.length}):`}
+                                    </span>
+                                    <ul className="space-y-1.5">
+                                        {failedInvites.map((m) => (
+                                            <li key={m.label} className="text-xs text-on-surface-variant">
+                                                <bdi className="font-semibold text-on-surface">{m.label}</bdi>
+                                                {m.error ? <> — {m.error}</> : null}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                    <span className="text-[11px] text-on-surface-variant block">
+                                        {ar ? 'بتقدر تدعوهم من جديد من لوحة الفريق.' : 'You can invite them again from the team dashboard.'}
+                                    </span>
                                 </div>
                             )}
                         </div>
@@ -276,13 +298,15 @@ export default function RegistrationSuccess() {
                                 {outcome.detailsBtn}
                             </Link>
 
-                            {cat === 'competition' && type === 'create' && mode === 'recruiting' && (
+                            {cat === 'competition' && type === 'create' && (mode === 'recruiting' || invites.length > 0) && (
                                 <Link
                                     className="w-full sm:w-auto py-3.5 px-8 rounded-full border border-outline-variant text-on-surface font-bold text-sm hover:bg-surface-container-high active:scale-95 transition-all text-center flex items-center justify-center gap-1.5"
                                     to={teamId ? `/app/team-dashboard?team=${teamId}` : '/app/team-dashboard'}
                                 >
                                     <span className="material-symbols-outlined text-[18px]">group_add</span>
-                                    {ar ? 'لوحة استقطاب الأعضاء' : 'Recruitment Dashboard'}
+                                    {mode === 'recruiting'
+                                        ? (ar ? 'لوحة استقطاب الأعضاء' : 'Recruitment Dashboard')
+                                        : (ar ? 'لوحة الفريق' : 'Team Dashboard')}
                                 </Link>
                             )}
 

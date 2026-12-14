@@ -458,6 +458,41 @@ html.dark .filter-btn .filter-count {
     width: 22%;
 }
 
+/* Teams table: five columns (team, members, skills, status, decision),
+   so it gets its own widths instead of the four-column ones above. */
+.applicants-table--teams {
+    min-width: 900px;
+}
+
+.applicants-table--teams th:nth-child(1),
+.applicants-table--teams td:nth-child(1) {
+    width: 24%;
+}
+
+.applicants-table--teams th:nth-child(2),
+.applicants-table--teams td:nth-child(2) {
+    width: 22%;
+}
+
+.applicants-table--teams th:nth-child(3),
+.applicants-table--teams td:nth-child(3) {
+    width: 20%;
+}
+
+.applicants-table--teams th:nth-child(4),
+.applicants-table--teams td:nth-child(4) {
+    width: 16%;
+}
+
+.applicants-table--teams th:nth-child(5),
+.applicants-table--teams td:nth-child(5) {
+    width: 18%;
+}
+
+.applicants-table--teams .status-cell {
+    white-space: nowrap;
+}
+
 .applicants-table th {
     font-family: var(--font-body);
     font-size: 11px;
@@ -1050,4 +1085,77 @@ button.applicant-name {
     justify-content: flex-end;
     padding: 12px 24px;
     border-top: 1px solid var(--border);
+}
+
+/* ===== Team window (TeamProfileDialog): member list ===== */
+.team-profile__members {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.team-profile__member {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md, 12px);
+    background: var(--surface);
+    color: var(--text);
+    text-align: start;
+    font: inherit;
+    cursor: pointer;
+    transition: background-color var(--transition), border-color var(--transition);
+}
+
+.team-profile__member:hover:not(:disabled) {
+    background: var(--surface-2);
+    border-color: var(--border-strong);
+}
+
+.team-profile__member:disabled {
+    cursor: default;
+}
+
+.team-profile__member-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.team-profile__member-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.team-profile__member-meta {
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.team-profile__leader {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 1px 8px;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text-muted);
+    border: 1px solid var(--border);
+}
+
+.team-profile__chevron {
+    font-size: 20px;
+    color: var(--text-muted);
 }

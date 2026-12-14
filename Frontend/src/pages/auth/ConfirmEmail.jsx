@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import AuthLayout from '../../layouts/AuthLayout'
-import { authService } from '../../services/authService'
+import { authService } from '../../services/user/authService.js'
 import { orgAuthService } from '../../services/organization/orgAuthService.js'
 import { ApiError } from '../../services/http'
 

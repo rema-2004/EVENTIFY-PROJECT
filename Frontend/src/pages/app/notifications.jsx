@@ -96,6 +96,11 @@ const KIND_LOOK = {
         category: 'application', icon: 'event_busy', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
         accent: 'bg-error', badge: { en: 'Event Cancelled', ar: 'إلغاء فعالية' }, badgeColor: 'text-error', target: 'none',
     },
+    // The kind the API actually sends when the organization deletes a published event.
+    cancelled_event: {
+        category: 'application', icon: 'event_busy', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
+        accent: 'bg-error', badge: { en: 'Event Cancelled', ar: 'إلغاء فعالية' }, badgeColor: 'text-error', target: 'none',
+    },
 }
 const DEFAULT_LOOK = {
     category: null, icon: 'notifications', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',

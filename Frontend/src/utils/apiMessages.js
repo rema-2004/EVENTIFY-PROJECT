@@ -126,6 +126,7 @@ const EXACT = {
     'Only the team leader can respond to join requests.': 'قائد الفريق فقط يمكنه الرد على طلبات الانضمام.',
     'Only the team leader can view join requests.': 'قائد الفريق فقط يمكنه عرض طلبات الانضمام.',
     'Respond to all pending join requests before submitting the team.': 'رُدّ على كل طلبات الانضمام المعلّقة قبل إرسال الفريق.',
+    'Wait for the invited students to answer, or cancel the pending invitations, before submitting the team.': 'انتظر رد المدعوين على الدعوات أو ألغِ الدعوات المعلّقة قبل إرسال الفريق.',
     'You already have a pending request or membership in this team.': 'لديك طلب معلّق أو عضوية في هذا الفريق مسبقاً.',
     'You are already the leader of this team.': 'أنت قائد هذا الفريق مسبقاً.',
     'The new leader must be an approved member of this team.': 'يجب أن يكون القائد الجديد عضواً مقبولاً في الفريق.',

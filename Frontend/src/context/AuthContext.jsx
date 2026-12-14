@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthContext } from './auth-context'
-import { authService } from '../services/authService'
+import { authService } from '../services/user/authService.js'
 import { orgAuthService } from '../services/organization/orgAuthService.js'
 import {
     getToken,

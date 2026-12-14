@@ -24,8 +24,9 @@ const STATUS_LOOK = {
     rejected: {
         badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
     },
+    // Not listed on this page (see loadApplications); kept so the lookup never misses.
     cancelled: {
-        badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
+        badge: { en: 'Cancelled', ar: 'ملغي' }, badgeCls: 'bg-slate-500/10 text-slate-600 dark:text-slate-300', dim: true,
     },
 }
 
@@ -117,13 +118,11 @@ const TABS = [
     { key: 'all',          labelEn: 'All',           labelAr: 'الكل' },
     { key: 'pending',      labelEn: 'Pending',       labelAr: 'قيد المراجعة' },
     { key: 'accepted',     labelEn: 'Accepted',      labelAr: 'المقبولة' },
-    // "Rejected" groups both not-selected and cancelled registrations.
+    // "Rejected" holds only what the organization rejected.
     { key: 'rejected',     labelEn: 'Rejected',      labelAr: 'المرفوضة' },
 ]
 
-const inTab = (app, tab) => tab === 'all'
-    || app.status === tab
-    || (tab === 'rejected' && app.status === 'cancelled')
+const inTab = (app, tab) => tab === 'all' || app.status === tab
 
 // "N spots open" with the right Arabic number form (1 / 2 / 3–10 / 11+).
 function spotsOpenLabel(n, ar) {
@@ -148,7 +147,10 @@ export default function MyApplications() {
     // GET /my/registrations (+ GET /teams/{id} for team entries, to know members and the leader).
     const loadApplications = useCallback(async () => {
         try {
-            const { items } = await fetchAllPages(eventService.myRegistrations)
+            // Withdrawn or cancelled registrations are not shown: only what is pending,
+            // accepted or rejected by the organization.
+            const { items: allItems } = await fetchAllPages(eventService.myRegistrations)
+            const items = allItems.filter((reg) => reg.status !== 'cancelled')
             const teamIds = [...new Set(items.map((r) => r.team?.id).filter(Boolean))]
             const teams = await Promise.all(teamIds.map((id) => teamService.show(id).then((r) => r.data).catch(() => null)))
             const teamsById = Object.fromEntries(teams.filter(Boolean).map((t) => [t.id, t]))
@@ -793,12 +795,10 @@ export default function MyApplications() {
                                     <p className="font-bold text-on-surface">{ar ? 'حالة الطلب:' : 'Application Status:'}</p>
                                     <p className="text-xs">{ar ? detailsModal.app.sub.ar : detailsModal.app.sub.en}</p>
                                 </div>
-                                {detailsModal.app.status !== 'cancelled' && (
-                                    <span className={`ev-badge inline-flex items-center gap-1 ${detailsModal.app.badgeCls}`}>
-                                        {detailsModal.app.badgeIcon && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{detailsModal.app.badgeIcon}</span>}
-                                        {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
-                                    </span>
-                                )}
+                                <span className={`ev-badge inline-flex items-center gap-1 shrink-0 ${detailsModal.app.badgeCls}`}>
+                                    {detailsModal.app.badgeIcon && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{detailsModal.app.badgeIcon}</span>}
+                                    {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
+                                </span>
                             </div>
                         </div>
 

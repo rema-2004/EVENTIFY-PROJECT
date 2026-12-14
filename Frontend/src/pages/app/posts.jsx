@@ -1,7 +1,7 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { postService } from '../../services/user/postService.js'
 import { POST_TYPES, postToView } from './postsApi.js'
@@ -25,6 +25,14 @@ export default function Posts() {
     const [copyToast, setCopyToast] = useState(false)
     const [page, setPage] = useState(1)
 
+    // ?organization={slug}&name={name} — opened from an organization's profile: show only its posts.
+    const [searchParams, setSearchParams] = useSearchParams()
+    const orgSlug = searchParams.get('organization') || ''
+    const orgName = searchParams.get('name') || orgSlug
+    const clearOrg = () => { setSearchParams({}); setPage(1) }
+    // ?post={id} — a shared post link: show only that post (GET /posts/{id}).
+    const sharedPostId = searchParams.get('post') || ''
+
     const CATEGORIES = [
         { id: 'all', label: { en: 'All Updates', ar: 'جميع الإعلانات' } },
         { id: 'opportunity', label: { en: 'Competitions & Events', ar: 'المسابقات والفعاليات' } },
@@ -39,17 +47,21 @@ export default function Posts() {
         return () => clearTimeout(timer)
     }, [searchQuery])
 
-    // GET /posts — type, search and page are filtered on the server.
+    // GET /posts — type, search, organization and page are filtered on the server.
     useEffect(() => {
         let alive = true
         setLoading(true)
         setLoadError('')
-        postService.list({
-            type: selectedType === 'all' ? undefined : POST_TYPES[selectedType]?.api,
-            search: debouncedSearch || undefined,
-            page,
-            per_page: PAGE_SIZE,
-        })
+        const request = sharedPostId
+            ? postService.show(sharedPostId).then((res) => ({ data: res?.data ? [res.data] : [], meta: { last_page: 1 } }))
+            : postService.list({
+                type: selectedType === 'all' ? undefined : POST_TYPES[selectedType]?.api,
+                search: debouncedSearch || undefined,
+                organization: orgSlug || undefined,
+                page,
+                per_page: PAGE_SIZE,
+            })
+        request
             .then((res) => {
                 if (!alive) return
                 setPosts((res?.data || []).map(postToView))
@@ -59,7 +71,7 @@ export default function Posts() {
             .finally(() => { if (alive) setLoading(false) })
         return () => { alive = false }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedType, debouncedSearch, page])
+    }, [selectedType, debouncedSearch, orgSlug, sharedPostId, page])
 
     const safePage = Math.min(page, totalPages)
     const pagePosts = posts
@@ -101,7 +113,9 @@ export default function Posts() {
         const orgName = typeof post.org === 'object' ? (ar ? post.org.ar : post.org.en) : post.org
         const text = `${ar ? post.title.ar : post.title.en} - ${orgName} | Eventify`
         if (navigator.clipboard) {
-            navigator.clipboard.writeText(`${text}\n${window.location.href}`)
+            // The link opens this post on its own (?post={id}).
+            const link = `${window.location.origin}/app/posts?post=${encodeURIComponent(post.id)}`
+            navigator.clipboard.writeText(`${text}\n${link}`)
             setCopyToast(true)
             setTimeout(() => setCopyToast(false), 2500)
         }
@@ -159,6 +173,42 @@ export default function Posts() {
                         )}
                     </div>
                 </div>
+
+                {/* A shared post link: only that post is shown */}
+                {sharedPostId && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/30">
+                            <span className="material-symbols-outlined text-base">link</span>
+                            <span>{ar ? 'منشور تمت مشاركته' : 'Shared post'}</span>
+                            <button
+                                type="button"
+                                onClick={clearOrg}
+                                className="inline-flex hover:opacity-70"
+                                aria-label={ar ? 'عرض كل المنشورات' : 'Show all posts'}
+                            >
+                                <span className="material-symbols-outlined text-base">close</span>
+                            </button>
+                        </span>
+                    </div>
+                )}
+
+                {/* Organization filter (from an organization's profile) */}
+                {orgSlug && (
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-primary/10 text-primary border border-primary/30">
+                            <span className="material-symbols-outlined text-base">apartment</span>
+                            <span>{ar ? 'منشورات:' : 'Posts by:'} <bdi>{orgName}</bdi></span>
+                            <button
+                                type="button"
+                                onClick={clearOrg}
+                                className="inline-flex hover:opacity-70"
+                                aria-label={ar ? 'عرض منشورات كل المنظمات' : 'Show posts from all organizations'}
+                            >
+                                <span className="material-symbols-outlined text-base">close</span>
+                            </button>
+                        </span>
+                    </div>
+                )}
 
                 {/* Filter Categories Pills */}
                 <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
