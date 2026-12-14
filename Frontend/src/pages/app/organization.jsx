@@ -6,14 +6,17 @@ import OrgProfileView from '../../components/org/OrgProfileView'
 import { sortPrograms } from '../../components/org/programOrder.js'
 import '../../styles/org/org-profile.css'
 import { useLanguage } from '../../hooks/useLanguage'
-import { eventService } from '../../services/user/eventService.js'
-import { fetchAllPages, opportunityUrl, typeMeta } from './studentApi.js'
+import { organizationService } from '../../services/user/organizationService.js'
+import { ammanYear } from '../../utils/dateTime'
+import { opportunityUrl, typeMeta } from './studentApi.js'
 
 // A student's view of an organization profile: the same look as /org/profile,
 // but every program tile opens its opportunity.
-// Data today: the organization's published events from GET /events (each one
-// carries organization { id, name, slug, logo }). The about / type / contact
-// fields fill in once a public GET /organizations/{slug} exists.
+// Data: GET /organizations/{slug} — the organization's public details and its published events;
+// Its posts: a link to the posts page filtered on this organization (/app/posts?organization={slug}).
+// Its email and phone are private, so the page shows no work email.
+
+const ORG_TYPE_AR = { University: 'جامعة', Company: 'شركة', NGO: 'منظمة غير ربحية', Government: 'جهة حكومية', Startup: 'شركة ناشئة', Other: 'أخرى' }
 
 export default function OrganizationProfile() {
     const { slug } = useParams()
@@ -23,20 +26,27 @@ export default function OrganizationProfile() {
     const t = (arText, enText) => (ar ? arText : enText)
 
     // Result tagged with the slug it belongs to, so switching organizations shows loading again.
-    const [loaded, setLoaded] = useState({ slug: null, events: null, failed: false })
-    const events = loaded.slug === slug ? loaded.events : null // null while loading
-    const failed = loaded.slug === slug && loaded.failed
+    const [loaded, setLoaded] = useState({ slug: null, org: null, failed: false })
+    const current = loaded.slug === slug
+    const orgInfo = current ? loaded.org : null
+    const events = orgInfo ? orgInfo.events || [] : current ? [] : null // null while loading
+    const failed = current && loaded.failed
 
     useEffect(() => {
         let alive = true
-        fetchAllPages(eventService.list)
-            .then(({ items }) => { if (alive) setLoaded({ slug, events: items.filter(ev => ev.organization?.slug === slug), failed: false }) })
-            .catch(() => { if (alive) setLoaded({ slug, events: [], failed: true }) })
+        organizationService.show(slug)
+            .then((res) => { if (alive) setLoaded({ slug, org: res?.data || null, failed: false }) })
+            // 404 = no such (approved) organization; anything else = could not load.
+            .catch((err) => { if (alive) setLoaded({ slug, org: null, failed: err?.status !== 404 }) })
         return () => { alive = false }
     }, [slug])
 
-    const orgInfo = events?.[0]?.organization || null
-    const notFound = events !== null && !orgInfo
+    const notFound = current && !orgInfo
+
+    // Arabic comma only between Arabic place names ("Amman, Jordan" stays Latin).
+    const placeParts = [orgInfo?.city, orgInfo?.country].filter(Boolean)
+    const location = placeParts.join(placeParts.some(x => /[\u0600-\u06FF]/.test(x)) ? '، ' : ', ')
+    const typeLabel = orgInfo?.type ? (ar ? ORG_TYPE_AR[orgInfo.type] || orgInfo.type : orgInfo.type) : ''
 
     // Live first, then upcoming, then ended (see programOrder.js).
     const programs = events === null ? null : sortPrograms(events, ev => ({ status: ev.display_status, start: ev.start_date, end: ev.end_date, name: ev.title })).map(ev => {
@@ -86,7 +96,7 @@ export default function OrganizationProfile() {
                             <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">
                                 {failed
                                     ? t('تحقق من اتصالك وحاول مرة أخرى.', 'Check your connection and try again.')
-                                    : t('قد لا تملك هذه المنظمة فرصاً منشورة حالياً.', 'This organization may have no published opportunities right now.')}
+                                    : t('قد يكون الرابط غير صحيح، أو أن المنظمة غير متاحة حالياً.', 'The link may be wrong, or the organization is not available right now.')}
                             </p>
                             <Link
                                 className="mt-2 inline-flex items-center justify-center rounded-full px-6 py-3 font-label-md text-label-md transition-opacity hover:opacity-85"
@@ -101,13 +111,41 @@ export default function OrganizationProfile() {
                     {orgInfo && (
                         <OrgProfileView
                             ar={ar}
-                            org={{ name: orgInfo.name, logo: orgInfo.logo }}
+                            org={{
+                                name: orgInfo.name,
+                                logo: orgInfo.logo,
+                                verified: Boolean(orgInfo.is_verified),
+                                typeLabel,
+                                location,
+                                joinedYear: orgInfo.joined_at ? ammanYear(orgInfo.joined_at) : null,
+                                description: orgInfo.description,
+                                website: orgInfo.website,
+                            }}
+                            hideEmail
                             stats={[
                                 { icon: 'rocket_launch', value: liveCount, label: t('البرامج النشطة', 'Active programs') },
                                 { icon: 'event_available', value: events.length, label: t('البرامج المنشورة', 'Published programs') },
                                 { icon: 'how_to_reg', value: acceptedTotal, label: t('المشاركون المقبولون', 'Accepted participants') },
                             ]}
                             programs={programs}
+                            extra={(
+                                <section className="op-card row-animated" style={{ '--stagger-idx': 3 }}>
+                                    <div className="op-card__body op-card__body--flush">
+                                        <Link
+                                            className="op-program op-program--link"
+                                            style={{ flexDirection: 'row', alignItems: 'center', gap: '12px', margin: '16px' }}
+                                            to={`/app/posts?organization=${encodeURIComponent(slug)}&name=${encodeURIComponent(orgInfo.name || '')}`}
+                                        >
+                                            <span className="op-card__icon material-symbols-outlined" aria-hidden="true">campaign</span>
+                                            <span className="op-card__title" style={{ flex: 1 }}>{t('منشورات المنظمة', 'Organization posts')}</span>
+                                            <span className="op-program__cta" style={{ marginTop: 0 }}>
+                                                {t('عرض المنشورات', 'View posts')}
+                                                <span className="material-symbols-outlined" aria-hidden="true">{ar ? 'arrow_back' : 'arrow_forward'}</span>
+                                            </span>
+                                        </Link>
+                                    </div>
+                                </section>
+                            )}
                         />
                     )}
                 </main>

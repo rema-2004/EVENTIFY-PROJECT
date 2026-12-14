@@ -7,6 +7,7 @@ import './styles/auth/auth.css'
 import './styles/app/nav.css'
 import './styles/app/app-shell.css'
 import './styles/app/app-pages.css'
+import './styles/app/rafeeq-ai.css'
 import './styles/org/sidebar.css'
 import './styles/admin/admin.css'
 import './styles/org/org-dashboard.css'
@@ -17,6 +18,7 @@ import './styles/org/org-applicants.css'
 import './styles/org/org-reports.css'
 import './styles/admin/admin-reports.css'
 import './styles/admin/admin-audit-log.css'
+import './styles/admin/admin-ai-hub.css'
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -57,7 +59,6 @@ const Posts = lazy(() => import('./pages/app/posts'))
 const Notifications = lazy(() => import('./pages/app/notifications'))
 const Profile = lazy(() => import('./pages/app/profile'))
 const Rafeeq = lazy(() => import('./pages/app/rafeeq'))
-const RafeeqVoice = lazy(() => import('./pages/app/rafeeq-voice'))
 const OrgDashboard = lazy(() => import('./pages/org/org-dashboard.jsx'))
 const OrgPosts = lazy(() => import('./pages/org/org-posts.jsx'))
 const OrgProfile = lazy(() => import('./pages/org/org-profile.jsx'))
@@ -76,6 +77,7 @@ const AdminVerifyOrganizations = lazy(() => import('./pages/admin/admin-verify-o
 const AdminReports = lazy(() => import('./pages/admin/admin-reports.jsx'))
 const AdminAuditLog = lazy(() => import('./pages/admin/admin-audit-log.jsx'))
 const AdminNotifications = lazy(() => import('./pages/admin/admin-notifications.jsx'))
+const AdminAiHub = lazy(() => import('./pages/admin/admin-ai-hub.jsx'))
 
 function useNavigationMenus() {
     useEffect(() => {
@@ -228,7 +230,7 @@ export default function App() {
                     <Route path="notifications" element={<Notifications />} />
                     <Route path="profile" element={<Profile />} />
                     <Route path="rafeeq" element={<Rafeeq />} />
-                    <Route path="rafeeq/voice" element={<RafeeqVoice />} />
+                    <Route path="rafeeq/voice" element={<Navigate to="/app/rafeeq" replace />} />
                     <Route path="*" element={<ComingSoon title={t('comingSoon.app')} home="/app" />} />
                 </Route>
 
@@ -274,6 +276,8 @@ export default function App() {
                     <Route path="reports" element={<AdminReports />} />
                     <Route path="audit-log" element={<AdminAuditLog />} />
                     <Route path="notifications" element={<AdminNotifications />} />
+                    <Route path="ai-hub" element={<AdminAiHub />} />
+                    <Route path="ai-hub/provider" element={<Navigate to="/admin/ai-hub" replace />} />
                     <Route path="*" element={<ComingSoon title={t('comingSoon.admin')} home="/admin" />} />
                 </Route>
 

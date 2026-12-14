@@ -7,7 +7,6 @@ import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import RecruitMemberModal from '../../components/app/RecruitMemberModal'
 import TeamSettingsModal from '../../components/app/TeamSettingsModal'
-import { readJSON, writeJSON } from '../../utils/storage'
 import { useAuth } from '../../hooks/useAuth'
 import { teamService } from '../../services/user/teamService.js'
 import { eventService } from '../../services/user/eventService.js'
@@ -22,6 +21,9 @@ const SUBMISSION_TAGS = {
     approved: { en: 'Accepted / Active', ar: 'مقبول / نشط' },
     rejected: { en: 'Rejected', ar: 'مرفوض' },
 }
+// A closed team (TeamResource.status === 'closed'): cancelled by the platform, e.g. still under
+// min_team_size when registration closed. Its submission_status can still say "approved".
+const CLOSED_TAG = { en: 'Cancelled / Closed', ar: 'ملغي / مغلق' }
 
 export default function TeamDashboard() {
     const { language } = useLanguage()
@@ -93,8 +95,9 @@ export default function TeamDashboard() {
         competitionName: { en: competitionTitle, ar: competitionTitle },
         track: { en: team?.description || '', ar: team?.description || '' },
         teamName: { en: team?.name || '', ar: team?.name || '' },
-        tag: SUBMISSION_TAGS[team?.submission_status] || SUBMISSION_TAGS.draft,
+        tag: team?.status === 'closed' ? CLOSED_TAG : (SUBMISSION_TAGS[team?.submission_status] || SUBMISSION_TAGS.draft),
     }
+    const isClosed = team?.status === 'closed'
 
     const members = (team?.members || []).map((m) => {
         const isMe = m.user_id === currentUserId
@@ -149,29 +152,57 @@ export default function TeamDashboard() {
         }
     }, [])
 
-    // Invitations have no API yet: they stay in this browser, per team.
-    const pendingInvitesKey = `eventify:pending-invites:team-${teamId ?? 'none'}`
-
+    // Pending invitations sent by the leader (GET /teams/{team}/invitations — leader only).
     const [pendingInvites, setPendingInvites] = useState([])
+    const [invitesReloadKey, setInvitesReloadKey] = useState(0)
+    const reloadInvites = () => setInvitesReloadKey((k) => k + 1)
     useEffect(() => {
-        setPendingInvites(teamId ? readJSON(pendingInvitesKey, []) : [])
-    }, [teamId, pendingInvitesKey])
+        if (!teamId || !isLeader) { setPendingInvites([]); return undefined }
+        let cancelled = false
+        teamService.invitations(teamId)
+            .then((res) => {
+                if (cancelled) return
+                const list = (res?.data || [])
+                    .filter((inv) => inv.status === 'pending')
+                    .map((inv) => ({
+                        id: inv.id,
+                        userId: inv.student?.id,
+                        name: inv.student?.name || '',
+                        major: inv.student?.major || '',
+                        city: inv.student?.city || '',
+                        createdAt: inv.created_at,
+                    }))
+                setPendingInvites(list)
+            })
+            .catch(() => { if (!cancelled) setPendingInvites([]) })
+        return () => { cancelled = true }
+    }, [teamId, isLeader, invitesReloadKey])
 
     const maxMembers = team?.max_members || 0
     const totalOccupied = members.length + pendingInvites.length
     const isTeamFull = totalOccupied >= maxMembers
+    // The API refuses invitations and vacancies while the team is under review or after a rejection.
+    const recruitLockedReason = team?.submission_status === 'submitted'
+        ? (ar ? 'الفريق قيد مراجعة المنظمة: لا يمكن دعوة أعضاء أو نشر شاغر حتى ترد المنظمة.' : 'The team is under review: you cannot invite members or post a vacancy until the organization responds.')
+        : team?.submission_status === 'rejected'
+            ? (ar ? 'تم رفض الفريق، لذلك لا يمكن دعوة أعضاء أو نشر شاغر.' : 'The team was rejected, so it cannot invite members or post a vacancy.')
+            : null
+    const recruitLocked = isTeamFull || Boolean(recruitLockedReason)
 
-    const cancelInvite = (targetInvite, index) => {
-        if (!isLeader) return
-        const targetId = typeof targetInvite === 'object' ? (targetInvite.id || targetInvite.name) : targetInvite
-        const updated = pendingInvites.filter((inv, i) => {
-            if (targetId && (inv.id || inv.name)) {
-                return (inv.id || inv.name) !== targetId
-            }
-            return i !== index
-        })
-        setPendingInvites(updated)
-        writeJSON(pendingInvitesKey, updated)
+    const [cancellingInviteId, setCancellingInviteId] = useState(null)
+    const cancelInvite = async (targetInvite) => {
+        if (!isLeader || !teamId || !targetInvite?.id || cancellingInviteId) return
+        setCancellingInviteId(targetInvite.id)
+        try {
+            await teamService.cancelInvitation(teamId, targetInvite.id)
+            setPendingInvites((prev) => prev.filter((inv) => inv.id !== targetInvite.id))
+            triggerNotice(ar ? `تم إلغاء دعوة "${targetInvite.name}".` : `Invitation to "${targetInvite.name}" cancelled.`, 4000)
+        } catch (err) {
+            toastApiError(err, ar)
+            reloadInvites()
+        } finally {
+            setCancellingInviteId(null)
+        }
     }
 
     // Handle Transfer Leadership (PATCH /teams/{team}/leader)
@@ -259,9 +290,11 @@ export default function TeamDashboard() {
     // Leader sends the finished team to the organization (POST /teams/{team}/submit).
     // The server needs: no pending join requests and at least min_team_size members.
     const minMembers = Number(eventInfo?.min_team_size) || 1
-    const canShowSubmit = isLeader && team?.submission_status === 'draft'
+    const canShowSubmit = isLeader && !isClosed && team?.submission_status === 'draft'
     const submitBlockedReason = shownRequests.length > 0
         ? (ar ? 'رد على طلبات الانضمام المعلّقة أولاً قبل إرسال الفريق.' : 'Respond to the pending join requests before submitting the team.')
+        : pendingInvites.length > 0
+            ? (ar ? 'انتظر رد المدعوين على الدعوات أو ألغِ الدعوات المعلّقة قبل إرسال الفريق.' : 'Wait for the invited students to answer, or cancel the pending invitations, before submitting the team.')
         : members.length < minMembers
             ? (ar ? `يجب أن يضم الفريق ${minMembers} أعضاء على الأقل قبل إرساله.` : `Your team needs at least ${minMembers} members before it can be submitted.`)
             : null
@@ -398,9 +431,11 @@ export default function TeamDashboard() {
                             {ar ? currentComp.teamName.ar : currentComp.teamName.en}
                         </h1>
                         <div className="flex items-center gap-2 mt-2 flex-wrap">
-                            <span className="w-2.5 h-2.5 rounded-full animate-pulse" style={{ backgroundColor: 'var(--accent)' }} />
-                            <span className="font-label-md text-label-md" style={{ color: 'var(--accent)' }}>
-                                {team?.is_recruiting ? (ar ? 'يُجنّد' : 'Recruiting') : (ar ? 'لا يستقبل أعضاء' : 'Not recruiting')}
+                            <span className={`w-2.5 h-2.5 rounded-full ${team?.is_recruiting && !isClosed ? 'animate-pulse' : ''}`} style={{ backgroundColor: isClosed ? 'var(--color-error, #dc2626)' : 'var(--accent)' }} />
+                            <span className="font-label-md text-label-md" style={{ color: isClosed ? 'var(--color-error, #dc2626)' : 'var(--accent)' }}>
+                                {isClosed
+                                    ? (ar ? 'الفريق ملغي' : 'Team cancelled')
+                                    : team?.is_recruiting ? (ar ? 'يُجنّد' : 'Recruiting') : (ar ? 'لا يستقبل أعضاء' : 'Not recruiting')}
                             </span>
                             <span className="text-outline mx-2">•</span>
                             <span className="font-label-md text-label-md text-on-surface-variant tabular-nums">
@@ -436,7 +471,7 @@ export default function TeamDashboard() {
                         </div>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
-                        {userRole === 'leader' ? (
+                        {isClosed ? null : userRole === 'leader' ? (
                             <>
                                 {canShowSubmit && (
                                     <button
@@ -464,13 +499,17 @@ export default function TeamDashboard() {
                                     {ar ? 'إعدادات الفريق' : 'Team Settings'}
                                 </button>
                                 <button
+                                    title={recruitLockedReason || undefined}
+                                    aria-disabled={recruitLocked}
                                     className={`flex items-center gap-2 px-6 py-3 rounded-full font-label-md text-label-md whitespace-nowrap transition-all ${
-                                        isTeamFull
+                                        recruitLocked
                                             ? 'bg-surface-container-highest text-on-surface-variant cursor-not-allowed border border-outline-variant opacity-80'
                                             : 'shadow-md active:scale-95 text-white bg-[color:var(--accent)]'
                                     }`}
                                     onClick={() => {
-                                        if (isTeamFull) {
+                                        if (recruitLockedReason) {
+                                            triggerNotice(recruitLockedReason, 5000)
+                                        } else if (isTeamFull) {
                                             triggerNotice(
                                                 ar
                                                     ? `الفريق مكتمل بالكامل (${members.length}/${maxMembers} أعضاء + ${pendingInvites.length} دعوة معلقة). لا يمكن إضافة دعوات جديدة.`
@@ -482,8 +521,8 @@ export default function TeamDashboard() {
                                         }
                                     }}
                                 >
-                                    <span className="material-symbols-outlined text-[18px]">{isTeamFull ? 'lock' : 'add'}</span>
-                                    {isTeamFull
+                                    <span className="material-symbols-outlined text-[18px]">{recruitLocked ? 'lock' : 'add'}</span>
+                                    {!recruitLockedReason && isTeamFull
                                         ? (ar ? `الفريق مكتمل (${totalOccupied}/${maxMembers})` : `Team Full (${totalOccupied}/${maxMembers})`)
                                         : (ar ? 'طلب عضو جديد' : 'Request New Member')}
                                 </button>
@@ -518,7 +557,21 @@ export default function TeamDashboard() {
 
                 {/* An approved team that dropped under min_team_size (TeamResource.is_below_minimum):
                     the API cancels it when registration closes unless a member is added. */}
-                {team?.is_below_minimum && (
+                {isClosed && (
+                    <div role="alert" className="mb-6 p-4 rounded-2xl bg-error/10 text-on-surface border border-error/40 flex items-start gap-3 shadow-sm">
+                        <span className="material-symbols-outlined text-error text-2xl shrink-0">cancel</span>
+                        <div className="text-sm leading-relaxed">
+                            <p className="font-bold mb-0.5">{ar ? 'تم إلغاء هذا الفريق' : 'This team was cancelled'}</p>
+                            <p>
+                                {ar
+                                    ? 'أُغلق الفريق وأُلغيت تسجيلات أعضائه في هذه المسابقة، غالباً لأن عدد أعضائه كان أقل من الحد الأدنى عند إغلاق التسجيل. لم يعد بالإمكان إضافة أعضاء أو إرساله.'
+                                    : "The team was closed and its members' registrations for this competition were cancelled, usually because it was under the minimum size when registration closed. It can no longer take members or be submitted."}
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {!isClosed && team?.is_below_minimum && (
                     <div role="alert" className="mb-6 p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-100 border border-amber-300/80 dark:border-amber-700/50 flex items-start gap-3 shadow-sm">
                         <span className="material-symbols-outlined text-amber-600 text-2xl shrink-0">warning</span>
                         <div className="text-sm leading-relaxed">
@@ -681,9 +734,9 @@ export default function TeamDashboard() {
                                     </h3>
                                 </div>
                                 <div className="space-y-3">
-                                    {pendingInvites.map((inv, idx) => (
+                                    {pendingInvites.map((inv) => (
                                         <div
-                                            key={inv.id || `${inv.name}-${inv.role || ''}-${idx}`}
+                                            key={inv.id}
                                             className="flex items-center justify-between p-4 bg-surface-container-lowest border border-dashed border-[color:var(--accent)]/40 rounded-2xl shadow-sm"
                                         >
                                             <div className="flex items-center gap-3">
@@ -702,16 +755,19 @@ export default function TeamDashboard() {
                                                         </span>
                                                     </div>
                                                     <p className="text-xs text-on-surface-variant mt-0.5">
-                                                        {ar ? `الدور المطلوب: ${inv.role}` : `Role: ${inv.role}`}
+                                                        {[inv.major, inv.city, inv.createdAt ? relativeTime(inv.createdAt, ar) : '']
+                                                            .filter(Boolean)
+                                                            .join(' · ')}
                                                     </p>
                                                 </div>
                                             </div>
                                             {isLeader ? (
                                                 <button
-                                                    onClick={() => cancelInvite(inv, idx)}
-                                                    className="text-xs font-semibold text-error hover:bg-error/10 px-3 py-1.5 rounded-lg transition-colors active:scale-95 flex items-center gap-1"
+                                                    onClick={() => cancelInvite(inv)}
+                                                    disabled={cancellingInviteId === inv.id}
+                                                    className="text-xs font-semibold text-error hover:bg-error/10 px-3 py-1.5 rounded-lg transition-colors active:scale-95 flex items-center gap-1 disabled:opacity-50"
                                                 >
-                                                    <span className="material-symbols-outlined text-sm">cancel</span>
+                                                    <span className={`material-symbols-outlined text-sm ${cancellingInviteId === inv.id ? 'animate-spin' : ''}`}>{cancellingInviteId === inv.id ? 'progress_activity' : 'cancel'}</span>
                                                     <span>{ar ? 'إلغاء الدعوة' : 'Cancel Invite'}</span>
                                                 </button>
                                             ) : (
@@ -758,8 +814,10 @@ export default function TeamDashboard() {
                 </div>
             </main>
 
-            {/* In-Dashboard Member Recruitment Modal */}
-            {isLeader && (
+            {/* In-Dashboard Member Recruitment Modal: mounted only while open, so every
+                opening starts clean (no old search results, and the vacancy form shows the
+                team's current vacancy). */}
+            {isLeader && recruitModalOpen && (
                 <RecruitMemberModal
                     isOpen={recruitModalOpen}
                     onClose={() => setRecruitModalOpen(false)}
@@ -769,23 +827,20 @@ export default function TeamDashboard() {
                     currentMemberCount={members.length}
                     pendingInvitesCount={pendingInvites.length}
                     pendingInvites={pendingInvites}
-                    pendingInvitesKey={pendingInvitesKey}
+                    teamId={teamId}
                     existingMembers={members}
-                    onInviteSent={(inv) => {
-                        const invList = Array.isArray(inv) ? inv : [inv]
-                        setPendingInvites((prev) => {
-                            const existingKeys = new Set(
-                                prev.map((p) => (p.email || p.name || p.id || '').toString().toLowerCase().trim())
-                            )
-                            const uniqueNew = invList.filter(
-                                (item) => !existingKeys.has((item.email || item.name || item.id || '').toString().toLowerCase().trim())
-                            )
-                            return [...prev, ...uniqueNew]
-                        })
-                        triggerNotice(ar ? `تم إرسال ${invList.length > 1 ? `${invList.length} دعوات` : 'الدعوة'} بنجاح` : `Invitation(s) sent successfully`, 4000)
+                    onInviteSent={(sent) => {
+                        reloadInvites()
+                        triggerNotice(ar ? `تم إرسال ${sent.length > 1 ? `${sent.length} دعوات` : 'الدعوة'} بنجاح` : `Invitation(s) sent successfully`, 4000)
                     }}
+                    currentVacancy={team?.vacancy || null}
                     onVacancyPublished={(vac) => {
+                        reload()
                         triggerNotice(ar ? `تم نشر شاغر "${vac.role}" بنجاح في المنصة` : `Vacancy for "${vac.role}" published live`, 4000)
+                    }}
+                    onVacancyRemoved={() => {
+                        reload()
+                        triggerNotice(ar ? 'تم إيقاف الشاغر، والفريق لم يعد يبحث عن أعضاء.' : 'Vacancy taken down; the team is no longer looking for members.', 4000)
                     }}
                 />
             )}

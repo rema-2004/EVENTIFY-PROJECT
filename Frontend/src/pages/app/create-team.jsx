@@ -6,7 +6,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { TEAM_LIMITS } from './team-limits'
 import { teamService } from '../../services/user/teamService.js'
-import { readSelected, toastApiError } from './studentApi.js'
+import { readSelected, toastApiError, apiErrorMessage } from './studentApi.js'
 
 const QUICK_SKILL_SUGGESTIONS = ['React', 'Python', 'Tailwind', 'AI / LLMs', 'UI/UX Design', 'Node.js', 'PyTorch']
 
@@ -35,7 +35,7 @@ export default function CreateTeam() {
     const [maxMembers, setMaxMembers] = useState(() => Math.min(sizeMax, Math.max(sizeMin, 4)))
     const [visible, setVisible] = useState(false)
 
-    // Existing / Invited members (email or username)
+    // Teammates to invite once the team exists (email or name). They join only after accepting.
     const [memberInput, setMemberInput] = useState('')
     const [invitedMembers, setInvitedMembers] = useState([])
     const [memberError, setMemberError] = useState('')
@@ -108,6 +108,33 @@ export default function CreateTeam() {
 
     const removeSkill = (s) => setSkills((prev) => prev.filter((x) => x !== s))
 
+    // An email is invited directly; a name is looked up first (GET /teams/{id}/candidates)
+    // and invited only when it points to exactly one student.
+    const inviteTeammate = async (teamId, member) => {
+        try {
+            if (member.includes('@')) {
+                await teamService.invite(teamId, { email: member })
+                return { label: member, ok: true }
+            }
+            const found = (await teamService.candidates(teamId, { name: member }))?.data || []
+            const exact = found.filter((u) => (u.name || '').trim().toLowerCase() === member.toLowerCase())
+            const match = exact.length === 1 ? exact[0] : found.length === 1 ? found[0] : null
+            if (!match) {
+                return {
+                    label: member,
+                    ok: false,
+                    error: found.length === 0
+                        ? (ar ? 'لم نجد طالباً بهذا الاسم.' : 'No student was found with this name.')
+                        : (ar ? 'أكثر من طالب بهذا الاسم، ادعُه بالإيميل من لوحة الفريق.' : 'More than one student has this name; invite them by email from the team dashboard.'),
+                }
+            }
+            await teamService.invite(teamId, { user_id: match.id })
+            return { label: match.name || member, ok: true }
+        } catch (err) {
+            return { label: member, ok: false, error: apiErrorMessage(err, ar) }
+        }
+    }
+
     const handleSubmit = async (e) => {
         e.preventDefault()
         if (submitting || !comp.slug) return
@@ -121,13 +148,20 @@ export default function CreateTeam() {
                 is_recruiting: visible,
                 skills,
             })
+            const teamId = res.data?.id
+            // Then one invitation per teammate (POST /teams/{id}/invitations). Each one is
+            // reported on its own: a failed invite does not undo the team.
+            const invites = []
+            for (const member of invitedMembers) {
+                invites.push(teamId ? await inviteTeammate(teamId, member) : { label: member, ok: false, error: '' })
+            }
             navigate('/app/registration-success', {
                 state: {
                     type: 'create',
                     team: res.data?.name || teamName.trim(),
-                    teamId: res.data?.id,
+                    teamId,
                     mode: teamMode,
-                    members: invitedMembers,
+                    invites,
                     maxMembers,
                     visible,
                     competition: comp,
@@ -484,7 +518,7 @@ export default function CreateTeam() {
                                                 <span className="text-xs font-bold text-on-surface truncate w-full" title={member}>
                                                     {member}
                                                 </span>
-                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">{ar ? 'عضو مربوط' : 'Linked'}</span>
+                                                <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">{ar ? 'ستُرسل له دعوة' : 'Will be invited'}</span>
                                             </div>
                                         ))}
 
@@ -514,7 +548,7 @@ export default function CreateTeam() {
                             <section className="space-y-3">
                                 <div className={`flex items-center justify-between`}>
                                     <label className="text-sm font-bold tracking-wide uppercase text-on-surface">
-                                        {ar ? '3. إضافة أعضاء الفريق (عبر الإيميل أو اسم المستخدم)' : '3. Add Teammates (Email or Username)'}
+                                        {ar ? '3. دعوة أعضاء للفريق (عبر الإيميل أو الاسم)' : '3. Invite Teammates (Email or Name)'}
                                     </label>
                                     <span className="text-xs text-on-surface-variant font-medium">
                                         {ar ? `متاح إضافة: ${remainingSlots}` : `${remainingSlots} slots left`}
@@ -655,7 +689,9 @@ export default function CreateTeam() {
                                 >
                                     <span>
                                         {teamMode === 'ready'
-                                            ? (ar ? 'تسجيل الفريق المكتمل' : 'Register Full Team')
+                                            ? (invitedMembers.length > 0
+                                                ? (ar ? 'إنشاء الفريق وإرسال الدعوات' : 'Create Team & Send Invitations')
+                                                : (ar ? 'إنشاء الفريق' : 'Create Team'))
                                             : (ar ? 'إنشاء الفريق وبدء الاستقطاب' : 'Create & Start Recruiting')}
                                     </span>
                                     <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">
@@ -675,7 +711,7 @@ export default function CreateTeam() {
                         <span>•</span>
                         <span className="flex items-center gap-1.5">
                             <span className="material-symbols-outlined text-[16px] text-[color:var(--accent)]">bolt</span>
-                            {ar ? 'ربط فوري للأعضاء' : 'Instant Teammate Linking'}
+                            {ar ? 'دعوات فورية للأعضاء' : 'Instant Teammate Invitations'}
                         </span>
                     </div>
                 </main>

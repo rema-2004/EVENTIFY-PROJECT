@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AuthContext } from './auth-context'
-import { authService } from '../services/authService'
+import { authService } from '../services/user/authService.js'
 import { orgAuthService } from '../services/organization/orgAuthService.js'
 import {
     getToken,
@@ -89,9 +89,12 @@ export function AuthProvider({ children }) {
     }, [])
 
     /** Student/admin login. `login` may be an email or a phone number. Returns the role. */
-    const loginUser = useCallback(async ({ login, password, remember = true }) => {
+    // onDeletionCancelled (optional) runs when this login cancelled a scheduled account deletion.
+    const loginUser = useCallback(async ({ login, password, remember = true, onDeletionCancelled }) => {
         const res = await authService.login({ login, password })
-        return startSession(res.data.token, res.data.user, 'user', remember)
+        const role = startSession(res.data.token, res.data.user, 'user', remember)
+        if (res.data.deletion_cancelled) onDeletionCancelled?.()
+        return role
     }, [startSession])
 
     /** Organization login. Returns 'organization'. */

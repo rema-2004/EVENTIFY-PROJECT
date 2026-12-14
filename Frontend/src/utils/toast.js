@@ -1,4 +1,5 @@
-export function toast(message, tone = 'success') {
+// duration (ms) is optional; most toasts stay 2.6s, long messages can ask for more.
+export function toast(message, tone = 'success', duration = 2600) {
     let stack = document.getElementById('toast-stack')
     if (!stack) {
         stack = document.createElement('div')
@@ -24,7 +25,7 @@ export function toast(message, tone = 'success') {
     setTimeout(() => {
         el.classList.remove('is-visible')
         setTimeout(() => el.remove(), 300)
-    }, 2600)
+    }, duration)
 }
 
 // Older plain-JS page scripts call window.EventifyUI.toast(...); point them here.

@@ -7,6 +7,7 @@ import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
 import { OrgNotifMenu, OrgProfileMenu } from '../../components/org/OrgTopbarMenus'
 import ReasonDialog from '../../components/org/ReasonDialog'
 import ApplicantProfileDialog from '../../components/org/ApplicantProfileDialog'
+import TeamProfileDialog from '../../components/org/TeamProfileDialog'
 
 import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
@@ -222,6 +223,9 @@ export default function OrgApplicants() {
     const [isLoading, setIsLoading] = useState(false)
     const [rejecting, setRejecting] = useState(null) // { kind: 'applicant' | 'team', item }
     const [profileOf, setProfileOf] = useState(null) // applicant whose profile window is open
+    const [teamOf, setTeamOf] = useState(null) // team whose window is open
+    // Team members' full profiles (user_id -> applicant), from the event's team registrations.
+    const [memberProfiles, setMemberProfiles] = useState({ eventId: null, byUser: null })
     const [busy, setBusy] = useState(false)
     const [teamTab, setTeamTab] = useState('submitted')
     const [teams, setTeams] = useState([])
@@ -308,6 +312,37 @@ export default function OrgApplicants() {
     }, [currentEventId, isTeamEvent, teamTab])
 
     useEffect(() => { loadTeams() }, [loadTeams])
+
+    // Opening a team: load the members' profiles once per event
+    // (GET /org/events/{slug}/registrations?scope=teams, every page).
+    const openTeam = (team) => {
+        setTeamOf(team)
+        const eventId = currentEventId
+        if (memberProfiles.eventId === eventId && memberProfiles.byUser) return
+        setMemberProfiles({ eventId, byUser: null })
+        const fetchAll = async () => {
+            const rows = []
+            let page = 1
+            let last = 1
+            do {
+                const res = await applicantService.listApplicants(eventId, { page, scope: 'teams' })
+                rows.push(...(res.data || []))
+                last = Number(res.meta?.last_page) || 1
+                page += 1
+            } while (page <= last)
+            return rows
+        }
+        fetchAll()
+            .then((rows) => {
+                const byUser = {}
+                rows.forEach((r) => { if (r.user?.id) byUser[r.user.id] = { ...toApplicant(r), teamName: r.team?.name || null } })
+                setMemberProfiles((prev) => (prev.eventId === eventId ? { eventId, byUser } : prev))
+            })
+            .catch((err) => {
+                setMemberProfiles((prev) => (prev.eventId === eventId ? { eventId, byUser: {} } : prev))
+                toast(err?.message || (isRtl ? 'تعذّر تحميل ملفات الأعضاء.' : 'Could not load the members\' profiles.'), 'error')
+            })
+    }
 
     function handleEventChange(eventId) {
         if (eventId === currentEventId) { setEventPanelOpen(false); return }
@@ -710,7 +745,7 @@ export default function OrgApplicants() {
                                     </div>
                                 ) : teams.length > 0 ? (
                                     <div className="table-scroll">
-                                        <table className="applicants-table">
+                                        <table className="applicants-table applicants-table--teams">
                                             <caption className="sr-only">{isRtl ? 'فرق المسابقة المختارة' : 'Teams for selected competition'}</caption>
                                             <thead>
                                                 <tr>
@@ -728,7 +763,14 @@ export default function OrgApplicants() {
                                                             <div className="applicant-entity">
                                                                 <div className="applicant-avatar">{initials(t.name)}</div>
                                                                 <div>
-                                                                    <span className="applicant-name">{t.name}</span>
+                                                                    <button
+                                                                        type="button"
+                                                                        className="applicant-name"
+                                                                        title={isRtl ? 'عرض الفريق وأعضائه' : 'View team and members'}
+                                                                        onClick={() => openTeam(t)}
+                                                                    >
+                                                                        {t.name}
+                                                                    </button>
                                                                     <p className="applicant-headline">
                                                                         {isRtl ? 'القائد: ' : 'Leader: '}{t.leader?.name || '—'}
                                                                     </p>
@@ -823,6 +865,16 @@ export default function OrgApplicants() {
                 onConfirm={confirmReject}
             />
             <ApplicantProfileDialog applicant={profileOf} isRtl={isRtl} onClose={() => setProfileOf(null)} />
+            {/* While a member's profile is open the team window steps aside, and comes back when it closes. */}
+            <TeamProfileDialog
+                team={teamOf}
+                open={!profileOf}
+                profiles={memberProfiles.eventId === currentEventId ? memberProfiles.byUser : null}
+                profilesLoading={memberProfiles.eventId === currentEventId && !memberProfiles.byUser}
+                isRtl={isRtl}
+                onOpenMember={(p) => setProfileOf(p)}
+                onClose={() => setTeamOf(null)}
+            />
             {/* Mobile Navigation Drawer */}
             
         </>

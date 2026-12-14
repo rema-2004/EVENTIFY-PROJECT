@@ -8,67 +8,52 @@ import OrgSidebar, { OrgMobileHeader } from '../../components/org/OrgSidebar'
 import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { OrgNotifMenu, OrgProfileMenu } from '../../components/org/OrgTopbarMenus'
-import { loadOrgOpportunities } from './org-events-api.js'
+import { orgPostService } from '../../services/organization/postService.js'
+import { toFormData } from '../../services/http.js'
+import { apiErrorMessage, relativeTime } from '../app/studentApi.js'
 import { orgInitials } from '../../components/org/orgFormat.js'
 import ConfirmDialog from '../../components/shared/ConfirmDialog'
 import '../../styles/admin/admin.css'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-applicants.css' // shared pagination bar (.pagination-bar / .page-btn)
 
-// Our Organization's initial posts (Bilingual)
-const SEED_OWN_POSTS = [
-    {
-        id: 'post-1',
-        type: 'opportunity',
-        typeLabel: { en: 'New Competition', ar: 'مسابقة جديدة' },
-        badgeColor: 'bg-primary/10 text-primary border-primary/20',
-        title: {
-            en: 'Registration for the Global AI Innovation Challenge is officially open!',
-            ar: 'بدء التسجيل رسمياً في تحدي الابتكار العالمي للذكاء الاصطناعي 2026!'
+// Data: GET /org/posts (all pages), POST/PATCH/DELETE /org/posts/{id}, POST/DELETE /org/posts/{id}/image,
+// and GET /org/posts/linkable-events for "Link to event".
+
+// Page type id <-> API post type
+const TYPE_TO_API = { announcement: 'general', opportunity: 'new_event', reminder: 'deadline_reminder', results: 'results' }
+const TYPE_FROM_API = Object.fromEntries(Object.entries(TYPE_TO_API).map(([id, api]) => [api, id]))
+
+const both = (text) => ({ en: text || '', ar: text || '' })
+
+// PostResource -> the card shape this page renders
+function toOwnPost(post) {
+    return {
+        id: post.id,
+        type: TYPE_FROM_API[post.type] || 'announcement',
+        title: both(post.title),
+        body: both(post.body),
+        details: post.details || '',
+        linkedEvent: post.event ? both(post.event.title) : null,
+        linkedEventId: post.event?.id ?? null,
+        meta: {
+            en: `${relativeTime(post.created_at, false)} • Published`,
+            ar: `${relativeTime(post.created_at, true)} • منشور`,
         },
-        body: {
-            en: 'We invite teams of 2-4 members to compete for over $10,000 in prizes with hands-on mentorship from industry experts. Apply before deadline.',
-            ar: 'ندعو الفرق من 2 إلى 4 أعضاء للمنافسة على جوائز تتجاوز 10,000 دولار مع جلسات توجيه وإرشاد من كبار الخبراء. سارعوا بالتقديم قبل اكتمال المقاعد.'
-        },
-        linkedEvent: { en: 'Global AI Innovation Challenge 2026', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي 2026' },
-        meta: { en: '2 hours ago • Published', ar: 'منذ ساعتين • منشور رسمياً' },
-        image: 'https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=1200&q=80',
-    },
-    {
-        id: 'post-2',
-        type: 'reminder',
-        typeLabel: { en: 'Deadline Reminder', ar: 'تذكير بالموعد النهائي' },
-        badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        title: {
-            en: 'Final reminder: Team submissions close this Friday',
-            ar: 'التنبيه الأخير: إغلاق تسليم مشاركات الفرق مساء الجمعة'
-        },
-        body: {
-            en: 'Make sure your team roster is fully completed and submitted for review before Friday 11:59 PM.',
-            ar: 'يرجى التأكد من اكتمال تشكيلة الفريق وإرسال ملفات المشاركة للمراجعة قبل موعد الإغلاق في منتصف ليل الجمعة.'
-        },
-        linkedEvent: { en: 'Global AI Innovation Challenge 2026', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي 2026' },
-        meta: { en: '1 day ago • Published', ar: 'منذ يوم • منشور' },
-        image: null,
-    },
-    {
-        id: 'post-3',
-        type: 'results',
-        typeLabel: { en: 'Results & Wrap-up', ar: 'إعلان نتائج وتكريم' },
-        badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        title: {
-            en: 'Certificates of completion released for all DevOps Masterclass attendees',
-            ar: 'إصدار شهادات الإتمام المعتمدة لجميع حضور معسكر الـ DevOps'
-        },
-        body: {
-            en: 'All participating students can now download their verified certificates directly from their dashboard.',
-            ar: 'أصبح بإمكان جميع الطلبة المشاركين تحميل شهاداتهم المعتمدة مباشرة من لوحة التحكم في صفحة فعالياتي.'
-        },
-        linkedEvent: null,
-        meta: { en: '6 days ago • Completed', ar: 'منذ 6 أيام • مكتمل' },
-        image: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80',
+        image: post.image || null,
     }
-]
+}
+
+// Every page of GET /org/posts, so the type counts and the page numbers cover all posts.
+async function loadAllOwnPosts() {
+    const all = []
+    for (let page = 1; page <= 50; page++) {
+        const res = await orgPostService.list({ page })
+        all.push(...(res?.data || []).map(toOwnPost))
+        if (page >= (res?.meta?.last_page || 1)) break
+    }
+    return all
+}
 
 const ANNOUNCEMENT_TYPES = [
     { id: 'announcement', label: { en: '📢 General Announcement', ar: '📢 إعلان عام' }, badgeColor: 'bg-primary/10 text-primary border-primary/20' },
@@ -90,8 +75,6 @@ const FILTER_CATEGORIES = [
     { id: 'announcement', label: { en: 'General News', ar: 'أخبار عامة' } },
 ]
 
-const newPostId = () => `post-${Date.now()}`
-
 const PAGE_SIZE = 4
 const TITLE_MAX = 120
 const BODY_MAX = 1000
@@ -109,7 +92,7 @@ function getPageNumbers(current, total) {
     return pages
 }
 
-// "No linked event" + the organization's real events (GET /org/events), loaded in the page
+// "No linked event" + the organization's published events (GET /org/posts/linkable-events), loaded in the page
 const NO_EVENT_OPTION = { id: '', label: { en: 'No linked event (General update)', ar: 'بدون ربط (إعلان عام)' } }
 
 function getLinkedEventLabel(ev, isAr, options = []) {
@@ -207,13 +190,17 @@ export default function OrgPosts() {
 
     const orgDisplayName = account?.name || (isAr ? 'منظمتك' : 'Your organization')
 
-    const [ownPosts, setOwnPosts] = useState(SEED_OWN_POSTS)
+    const [ownPosts, setOwnPosts] = useState([])
+    const [postsLoading, setPostsLoading] = useState(true)
+    const [postsError, setPostsError] = useState('')
+    const [saving, setSaving] = useState(false)
     const [postType, setPostType] = useState('announcement')
     const [title, setTitle] = useState('')
     const [body, setBody] = useState('')
     const [linkedEvent, setLinkedEvent] = useState('')
     const [imageName, setImageName] = useState(null)
     const [imageDataUrl, setImageDataUrl] = useState(null)
+    const [imageFile, setImageFile] = useState(null) // a newly chosen file, sent on publish / update
     const [editingId, setEditingId] = useState(null)
     const [deleteTarget, setDeleteTarget] = useState(null)
 
@@ -239,17 +226,35 @@ export default function OrgPosts() {
     const [eventsLoading, setEventsLoading] = useState(true)
     useEffect(() => {
         let cancelled = false
-        loadOrgOpportunities({ withApplicants: false })
-            .then(list => { if (!cancelled) setOrgEvents(list) })
+        orgPostService.linkableEvents()
+            .then(res => { if (!cancelled) setOrgEvents(Array.isArray(res?.data) ? res.data : []) })
             .catch(() => { if (!cancelled) setOrgEvents([]) })
             .finally(() => { if (!cancelled) setEventsLoading(false) })
         return () => { cancelled = true }
     }, [])
+    // The organization's posts
+    const reloadPosts = () => {
+        setPostsLoading(true)
+        setPostsError('')
+        return loadAllOwnPosts()
+            .then(list => setOwnPosts(list))
+            .catch(err => setPostsError(apiErrorMessage(err, isAr)))
+            .finally(() => setPostsLoading(false))
+    }
+    useEffect(() => {
+        reloadPosts()
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
+
+    const editingPost = editingId ? ownPosts.find(p => p.id === editingId) : null
     const eventOptions = [
         NO_EVENT_OPTION,
-        // An event without a slug (id '') cannot be linked, and its '' id would clash with "no event".
-        ...orgEvents.filter(o => o.id).map(o => ({ id: o.id, label: { en: o.name, ar: o.name } })),
+        ...orgEvents.map(e => ({ id: String(e.id), label: both(e.title) })),
     ]
+    // The post being edited may link an event outside the 20 choices: keep it, so saving does not unlink it.
+    if (editingPost?.linkedEventId && !eventOptions.some(o => o.id === String(editingPost.linkedEventId))) {
+        eventOptions.push({ id: String(editingPost.linkedEventId), label: editingPost.linkedEvent })
+    }
 
     function handleImageChange(e) {
         const file = e.target.files?.[0]
@@ -265,13 +270,15 @@ export default function OrgPosts() {
             return
         }
         setImageName(file.name)
+        setImageFile(file)
         const reader = new FileReader()
         reader.onload = () => setImageDataUrl(String(reader.result || ''))
         reader.readAsDataURL(file)
     }
 
-    function handlePublish(e) {
+    async function handlePublish(e) {
         e.preventDefault()
+        if (saving) return
         const trimmedTitle = title.trim()
         const trimmedBody = body.trim()
 
@@ -285,51 +292,40 @@ export default function OrgPosts() {
             return
         }
 
-        const selectedTypeObj = ANNOUNCEMENT_TYPES.find(t => t.id === postType) || ANNOUNCEMENT_TYPES[0]
-        const matchedOpt = eventOptions.find(o => o.id === linkedEvent)
-        const eventObj = matchedOpt && matchedOpt.id ? { en: matchedOpt.label.en, ar: matchedOpt.label.ar } : null
-
-        if (editingId) {
-            setOwnPosts(prev => prev.map(p => p.id === editingId ? {
-                ...p,
-                type: postType,
-                typeLabel: {
-                    en: selectedTypeObj.label.en.replace(/^.*? /, ''),
-                    ar: selectedTypeObj.label.ar.replace(/^.*? /, '')
-                },
-                badgeColor: selectedTypeObj.badgeColor,
-                // المنظمة تكتب نص واحد: نحدّث النسختين حتى ما تضل النسخة الثانية بالنص القديم
-                title: { en: trimmedTitle, ar: trimmedTitle },
-                body: { en: trimmedBody, ar: trimmedBody },
-                linkedEvent: eventObj,
-                image: imageDataUrl || null,
-                meta: { en: 'Just updated • Published', ar: 'تم التحديث للتو • منشور' }
-            } : p))
-            setEditingId(null)
-            toast(isAr ? 'تم تحديث الإعلان بنجاح' : 'Announcement updated successfully', 'success')
-        } else {
-            const newPost = {
-                id: newPostId(),
-                type: postType,
-                typeLabel: {
-                    en: selectedTypeObj.label.en.replace(/^.*? /, ''),
-                    ar: selectedTypeObj.label.ar.replace(/^.*? /, '')
-                },
-                badgeColor: selectedTypeObj.badgeColor,
-                title: { en: trimmedTitle, ar: trimmedTitle },
-                body: { en: trimmedBody, ar: trimmedBody },
-                linkedEvent: eventObj,
-                meta: { en: 'Just now • Published', ar: 'نُشر للتو • معتمد' },
-                image: imageDataUrl || null,
-            }
-            setOwnPosts(prev => [newPost, ...prev])
-            // Show the new post: first page, no filter hiding it.
-            setTypeFilter('all')
-            setPage(1)
-            toast(isAr ? 'تم نشر الإعلان للطلاب' : 'Announcement published for students', 'success')
+        const payload = {
+            type: TYPE_TO_API[postType] || 'general',
+            title: trimmedTitle,
+            body: trimmedBody,
+            event_id: linkedEvent ? Number(linkedEvent) : null,
         }
 
-        resetForm()
+        setSaving(true)
+        try {
+            if (editingId) {
+                // PATCH /org/posts/{id}, then the image through its own routes
+                let res = await orgPostService.update(editingId, payload)
+                if (imageFile) res = await orgPostService.uploadImage(editingId, imageFile)
+                else if (editingPost?.image && !imageDataUrl) res = await orgPostService.deleteImage(editingId)
+                const updated = toOwnPost(res.data)
+                setOwnPosts(prev => prev.map(p => (p.id === editingId ? updated : p)))
+                toast(isAr ? 'تم تحديث الإعلان بنجاح' : 'Announcement updated successfully', 'success')
+            } else {
+                // POST /org/posts — multipart only when an image is attached
+                const res = await orgPostService.create(imageFile
+                    ? toFormData({ ...payload, event_id: payload.event_id ?? undefined, image: imageFile })
+                    : payload)
+                setOwnPosts(prev => [toOwnPost(res.data), ...prev])
+                // Show the new post: first page, no filter hiding it.
+                setTypeFilter('all')
+                setPage(1)
+                toast(isAr ? 'تم نشر الإعلان للطلاب' : 'Announcement published for students', 'success')
+            }
+            resetForm()
+        } catch (err) {
+            toast(apiErrorMessage(err, isAr), 'error')
+        } finally {
+            setSaving(false)
+        }
     }
 
     function resetForm() {
@@ -339,6 +335,7 @@ export default function OrgPosts() {
         setLinkedEvent('')
         setImageName(null)
         setImageDataUrl(null)
+        setImageFile(null)
         setPostType('announcement')
         if (fileInputRef.current) fileInputRef.current.value = ''
     }
@@ -346,6 +343,7 @@ export default function OrgPosts() {
     function removeImage() {
         setImageName(null)
         setImageDataUrl(null)
+        setImageFile(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
     }
 
@@ -354,20 +352,13 @@ export default function OrgPosts() {
         setTitle(typeof post.title === 'object' ? (isAr ? post.title.ar : post.title.en) : post.title)
         setBody(typeof post.body === 'object' ? (isAr ? post.body.ar : post.body.en) : post.body)
         
-        let currentLinkedId = ''
-        if (post.linkedEvent) {
-            const found = eventOptions.find(o => 
-                o.id === post.linkedEvent || 
-                (typeof post.linkedEvent === 'object' && (o.label.en === post.linkedEvent.en || o.label.ar === post.linkedEvent.ar)) ||
-                o.label.en === post.linkedEvent || o.label.ar === post.linkedEvent
-            )
-            if (found) currentLinkedId = found.id
-        }
+        const currentLinkedId = post.linkedEventId ? String(post.linkedEventId) : ''
         setLinkedEvent(currentLinkedId)
         setPostType(post.type || 'announcement')
         // الصورة الحالية تظهر بالفورم حتى يقدر يغيّرها أو يشيلها
         setImageDataUrl(post.image || null)
         setImageName(post.image ? (isAr ? 'الصورة الحالية' : 'Current image') : null)
+        setImageFile(null)
         if (fileInputRef.current) fileInputRef.current.value = ''
         // The composer sits beside the list on desktop and under it on mobile: bring it into view.
         composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -375,11 +366,18 @@ export default function OrgPosts() {
         toast(isAr ? 'وضع التعديل — قم بتعديل الحقول ثم اضغط تحديث' : 'Editing announcement — update fields and click Update')
     }
 
-    function handleDelete(id) {
-        setOwnPosts(prev => prev.filter(p => p.id !== id))
-        setDeleteTarget(null)
-        if (editingId === id) resetForm()
-        toast(isAr ? 'تم حذف الإعلان' : 'Announcement deleted', 'success')
+    // DELETE /org/posts/{id}
+    async function handleDelete(id) {
+        try {
+            await orgPostService.remove(id)
+            setOwnPosts(prev => prev.filter(p => p.id !== id))
+            if (editingId === id) resetForm()
+            toast(isAr ? 'تم حذف الإعلان' : 'Announcement deleted', 'success')
+        } catch (err) {
+            toast(apiErrorMessage(err, isAr), 'error')
+        } finally {
+            setDeleteTarget(null)
+        }
     }
 
     return (
@@ -447,7 +445,19 @@ export default function OrgPosts() {
                                     </div>
                                 </div>
 
-                                {ownPosts.length === 0 ? (
+                                {postsLoading ? (
+                                    <div className="flex justify-center py-16">
+                                        <span className="material-symbols-outlined text-4xl text-outline animate-spin">progress_activity</span>
+                                    </div>
+                                ) : postsError ? (
+                                    <div className="p-10 text-center rounded-3xl border border-dashed border-outline-variant bg-surface-container-lowest space-y-3">
+                                        <span className="material-symbols-outlined text-4xl text-error">cloud_off</span>
+                                        <p className="text-sm text-on-surface-variant">{postsError}</p>
+                                        <button type="button" onClick={reloadPosts} className="px-4 py-2 rounded-full border border-outline-variant text-xs font-bold hover:bg-surface-container-high">
+                                            {isAr ? 'إعادة المحاولة' : 'Try again'}
+                                        </button>
+                                    </div>
+                                ) : ownPosts.length === 0 ? (
                                     <div className="p-10 text-center rounded-3xl border border-dashed border-outline-variant bg-surface-container-lowest space-y-2">
                                         <span className="material-symbols-outlined text-4xl text-outline">post_add</span>
                                         <p className="text-sm font-bold text-on-surface">{isAr ? 'لم تنشر منظمتك أي إعلان بعد' : 'No announcements published yet'}</p>
@@ -676,9 +686,10 @@ export default function OrgPosts() {
                                     <div className="flex items-center gap-2 pt-2">
                                         <button
                                             type="submit"
-                                            className="flex-1 py-3 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 active:scale-95 transition-all shadow-md shadow-primary/20"
+                                            disabled={saving}
+                                            className="flex-1 py-3 rounded-xl bg-primary text-white text-sm font-bold hover:bg-primary/90 active:scale-95 transition-all shadow-md shadow-primary/20 disabled:opacity-60 disabled:pointer-events-none"
                                         >
-                                            {editingId ? (isAr ? 'تحديث الإعلان' : 'Update Announcement') : (isAr ? 'نشر الإعلان الآن' : 'Publish Announcement')}
+                                            {saving ? (isAr ? 'جارٍ الحفظ...' : 'Saving...') : editingId ? (isAr ? 'تحديث الإعلان' : 'Update Announcement') : (isAr ? 'نشر الإعلان الآن' : 'Publish Announcement')}
                                         </button>
                                         {editingId && (
                                             <button

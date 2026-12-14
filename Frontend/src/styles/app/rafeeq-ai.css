@@ -1,0 +1,1004 @@
+/* EVENTIFY — Rafeeq AI Chatbot & Voice refined animations */
+
+/* AI Avatar Orb */
+.rfq-orb {
+    position: relative;
+    transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+}
+
+.rfq-orb::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 9999px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+    opacity: 0.45;
+    animation: rfq-orb-breathe 3s ease-in-out infinite;
+    pointer-events: none;
+}
+
+.rfq-orb--active {
+    box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.rfq-orb--active::before {
+    border-color: var(--accent);
+    animation: rfq-orb-ripple 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Thinking Bubble with Shimmer + Bouncing Dots */
+.rfq-thinking {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 18px;
+    border-radius: 18px;
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--border));
+    background: var(--color-surface-container-lowest, #fff);
+    box-shadow: var(--shadow-card);
+    animation: rfq-msg-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rfq-thinking::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+        110deg,
+        transparent 25%,
+        color-mix(in srgb, var(--accent) 10%, transparent) 50%,
+        transparent 75%
+    );
+    background-size: 220% 100%;
+    animation: rfq-shimmer 1.8s linear infinite;
+    pointer-events: none;
+}
+
+.rfq-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.rfq-dots span {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: rfq-dot-bounce 1.2s ease-in-out infinite;
+}
+
+.rfq-dots span:nth-child(2) { animation-delay: 0.16s; }
+.rfq-dots span:nth-child(3) { animation-delay: 0.32s; }
+
+/* Streaming Cursor */
+.rfq-cursor {
+    display: inline-block;
+    width: 2px;
+    height: 1.05em;
+    vertical-align: text-bottom;
+    margin-inline-start: 3px;
+    border-radius: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    animation: rfq-blink 0.85s steps(2, start) infinite;
+}
+
+/* Message Entrance */
+.rfq-msg-ai {
+    animation: rfq-msg-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rfq-msg-user {
+    animation: rfq-msg-user-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Prompt Suggestion Chips */
+.rfq-chip {
+    transition:
+        transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+        border-color 0.2s ease,
+        background-color 0.2s ease,
+        box-shadow 0.2s ease;
+}
+
+.rfq-chip:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+    box-shadow: 0 6px 16px -8px rgba(255, 77, 46, 0.35);
+}
+
+.rfq-chip:active {
+    transform: scale(0.97);
+}
+
+/* Voice Interface Acoustic Rings & Equalizer */
+.rfq-voice-stage {
+    position: relative;
+    display: grid;
+    place-items: center;
+}
+
+.rfq-voice-ring {
+    position: absolute;
+    inset: -14px;
+    border-radius: 9999px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 32%, transparent);
+    pointer-events: none;
+    animation: rfq-voice-idle 3.4s ease-in-out infinite;
+}
+
+.rfq-voice-ring--outer {
+    inset: -34px;
+    border-color: color-mix(in srgb, var(--accent) 18%, transparent);
+    animation-delay: 0.7s;
+}
+
+.rfq-voice-stage.is-listening .rfq-voice-ring {
+    border-color: color-mix(in srgb, var(--accent) 65%, transparent);
+    animation: rfq-voice-pulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.rfq-voice-stage.is-listening .rfq-voice-ring--outer {
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    animation: rfq-voice-pulse 1.5s cubic-bezier(0.16, 1, 0.3, 1) 0.45s infinite;
+}
+
+.rfq-voice-eq {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 30px;
+}
+
+.rfq-voice-eq span {
+    width: 4px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--accent);
+    transition: height 0.2s ease, opacity 0.2s ease;
+    opacity: 0.35;
+}
+
+.rfq-voice-eq.is-active span {
+    opacity: 1;
+    box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 45%, transparent);
+    animation: rfq-wave 0.9s ease-in-out infinite;
+}
+
+.rfq-voice-eq.is-active span:nth-child(1) { animation-delay: 0s; }
+.rfq-voice-eq.is-active span:nth-child(2) { animation-delay: 0.14s; }
+.rfq-voice-eq.is-active span:nth-child(3) { animation-delay: 0.28s; }
+.rfq-voice-eq.is-active span:nth-child(4) { animation-delay: 0.42s; }
+.rfq-voice-eq.is-active span:nth-child(5) { animation-delay: 0.56s; }
+
+/* Keyframes */
+@keyframes rfq-orb-breathe {
+    0%, 100% { transform: scale(1); opacity: 0.4; }
+    50% { transform: scale(1.1); opacity: 0.85; }
+}
+
+@keyframes rfq-orb-ripple {
+    0% { transform: scale(0.95); opacity: 0.95; }
+    100% { transform: scale(1.45); opacity: 0; }
+}
+
+@keyframes rfq-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+@keyframes rfq-dot-bounce {
+    0%, 80%, 100% { transform: translateY(0) scale(0.85); opacity: 0.45; }
+    40% { transform: translateY(-5px) scale(1.1); opacity: 1; }
+}
+
+@keyframes rfq-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
+
+@keyframes rfq-msg-in {
+    from { opacity: 0; transform: translateY(10px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes rfq-msg-user-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes rfq-voice-idle {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.06); opacity: 0.85; }
+}
+
+@keyframes rfq-voice-pulse {
+    0% { transform: scale(0.92); opacity: 0.9; }
+    100% { transform: scale(1.36); opacity: 0; }
+}
+
+@keyframes rfq-wave {
+    0%, 100% { height: 7px; }
+    50% { height: 28px; }
+}
+
+/* Navbar Rafeeq Robot Button */
+.rfq-nav-bot {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, var(--accent) 0%, #0e1116 100%);
+    color: #ffffff;
+    box-shadow: 0 4px 14px -4px rgba(255, 77, 46, 0.55);
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+}
+
+.rfq-nav-bot::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 9999px;
+    border: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    animation: rfq-orb-breathe 3s ease-in-out infinite;
+    pointer-events: none;
+}
+
+.rfq-nav-bot:hover {
+    transform: translateY(-2px) scale(1.08);
+    box-shadow: 0 8px 20px -4px rgba(255, 77, 46, 0.72);
+}
+
+.rfq-nav-bot:active {
+    transform: scale(0.95);
+}
+
+/* Text label next to the robot — wide screens only; smaller screens keep the round icon. */
+.rfq-nav-bot__label {
+    display: none;
+}
+
+@media (min-width: 1280px) {
+    .rfq-nav-bot--labeled {
+        width: auto;
+        gap: 6px;
+        padding-inline: 10px 14px;
+    }
+
+    .rfq-nav-bot--labeled .rfq-nav-bot__label {
+        display: inline-flex;
+        align-items: center;
+        font-size: 13px;
+        font-weight: 700;
+        line-height: 1;
+        white-space: nowrap;
+    }
+}
+
+/* Inline Voice Mic Button + Live Voice Strip */
+.rfq-mic-btn {
+    position: relative;
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.2s ease, color 0.2s ease, box-shadow 0.25s ease;
+}
+
+.rfq-mic-btn.is-listening {
+    background: var(--accent) !important;
+    color: #ffffff !important;
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 18px rgba(255, 77, 46, 0.55);
+}
+
+.rfq-mic-btn.is-listening::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 9999px;
+    border: 2px solid var(--accent);
+    animation: rfq-orb-ripple 1.3s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+    pointer-events: none;
+}
+
+.rfq-voice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 14px;
+    border-radius: 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+    background: color-mix(in srgb, var(--accent) 6%, var(--color-surface-container-lowest, #fff));
+    animation: rfq-msg-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rfq-input:disabled {
+    background-color: var(--color-surface-container, #e4e1da) !important;
+    color: var(--color-on-surface-variant, #6f6e68) !important;
+    border-color: var(--border) !important;
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+
+html.dark .rfq-input:disabled {
+    background-color: #23262c !important;
+    color: #8a867e !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Chat Page Shell & Dimensions */
+.rfq-shell {
+    height: 100dvh;
+    width: 100%;
+    display: flex;
+    overflow: hidden;
+    background: var(--color-surface, #fafaf8);
+}
+
+.rfq-chat-col {
+    flex: 1 1 0%;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.rfq-topbar {
+    height: 48px;
+    flex-shrink: 0;
+    width: 100%;
+    padding: 0 20px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--color-outline-variant, #dcd9d2);
+    background: color-mix(in srgb, var(--color-surface, #fafaf8) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    z-index: 40;
+}
+
+.rfq-stage {
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow: hidden;
+    padding: clamp(106px, 14vh, 134px) clamp(32px, 4vw, 52px) 16px;
+    display: flex;
+    justify-content: center;
+}
+
+.rfq-frame-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    height: 100%;
+    margin: 0 auto;
+}
+
+.rfq-chat-frame {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 24px;
+    border: 1.5px solid var(--color-outline-variant, #dcd9d2);
+    background: var(--color-surface-container-lowest, #ffffff);
+    box-shadow: 0 20px 50px -26px rgba(14, 17, 22, 0.16);
+}
+
+html.dark .rfq-chat-frame {
+    box-shadow: 0 22px 54px -24px rgba(0, 0, 0, 0.65);
+}
+
+.rfq-main {
+    flex: 1 1 0%;
+    overflow-y: auto;
+    padding: 18px 24px;
+}
+
+.rfq-main-inner {
+    width: 100%;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.rfq-composer {
+    flex-shrink: 0;
+    width: 100%;
+    padding: 10px 20px 14px;
+    border-top: 1px solid var(--color-outline-variant, #dcd9d2);
+    background: color-mix(in srgb, var(--color-surface-container-low, #f4f3ef) 65%, var(--color-surface-container-lowest, #ffffff));
+}
+
+.rfq-composer-inner {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+@media (max-width: 639px) {
+    .rfq-topbar {
+        padding: 0 14px;
+    }
+
+    .rfq-stage {
+        padding: 86px 18px 12px;
+    }
+
+    .rfq-chat-frame {
+        border-radius: 18px;
+    }
+
+    .rfq-main {
+        padding: 16px 14px;
+    }
+
+    .rfq-composer {
+        padding: 10px 12px 12px;
+    }
+}
+
+/* Giant Orange Robot Behind & Holding the Chat Frame */
+.rfq-peeker {
+    position: absolute;
+    top: -138px;
+    left: 36px;
+    width: 300px;
+    height: 204px;
+    z-index: 1;
+    pointer-events: none;
+    transform-origin: 45% bottom;
+    filter: drop-shadow(0 16px 36px rgba(255, 90, 31, 0.36));
+    transition:
+        transform 0.62s cubic-bezier(0.22, 1.28, 0.36, 1),
+        opacity 0.32s ease;
+}
+
+@media (max-width: 1023px) {
+    .rfq-peeker {
+        top: -116px;
+        left: 20px;
+        width: 248px;
+        height: 168px;
+    }
+}
+
+@media (max-width: 639px) {
+    .rfq-peeker {
+        top: -86px;
+        left: 10px;
+        width: 184px;
+        height: 124px;
+    }
+}
+
+.rfq-peeker.is-idle {
+    opacity: 1;
+    animation: rfq-giant-patrol 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.rfq-peeker.is-watching {
+    opacity: 1;
+    animation: rfq-giant-watch-bob 2.8s ease-in-out infinite;
+    transform: translateY(14px) rotate(2.5deg) scale(1.04);
+}
+
+.rfq-peeker.is-hidden {
+    animation: rfq-giant-leave 0.62s cubic-bezier(0.4, 0, 0.7, 1) forwards;
+}
+
+.rfq-peeker.is-returning {
+    animation: rfq-giant-return 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Giant Orange Hands Firmly Holding the Chat Frame (Left Side + Top Edge) */
+.rfq-bot-hand {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+    filter: drop-shadow(0 8px 18px rgba(14, 17, 22, 0.22));
+    transition:
+        transform 0.54s cubic-bezier(0.22, 1.28, 0.36, 1),
+        opacity 0.26s ease;
+}
+
+.rfq-bot-hand--side {
+    top: 34%;
+    left: -34px;
+    width: 62px;
+    height: 118px;
+    transform-origin: left center;
+}
+
+.rfq-bot-hand--top {
+    top: -24px;
+    left: clamp(248px, 38%, 358px);
+    width: 118px;
+    height: 56px;
+    transform-origin: center top;
+}
+
+@media (max-width: 1023px) {
+    .rfq-bot-hand--top {
+        left: clamp(210px, 50%, 280px);
+    }
+}
+
+@media (max-width: 639px) {
+    .rfq-bot-hand--side {
+        top: 36%;
+        left: -20px;
+        width: 38px;
+        height: 74px;
+    }
+
+    .rfq-bot-hand--top {
+        top: -15px;
+        left: 186px;
+        width: 74px;
+        height: 36px;
+    }
+}
+
+.rfq-bot-hand--side.is-idle {
+    opacity: 1;
+    animation: rfq-hand-side-patrol 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.rfq-bot-hand--top.is-idle {
+    opacity: 1;
+    animation: rfq-hand-top-patrol 7.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+.rfq-bot-hand--side.is-watching {
+    opacity: 1;
+    animation: rfq-hand-side-watch 3s ease-in-out infinite;
+}
+
+.rfq-bot-hand--top.is-watching {
+    opacity: 1;
+    animation: rfq-hand-top-watch 3s ease-in-out infinite;
+}
+
+.rfq-bot-hand--side.is-hidden {
+    animation: rfq-hand-side-leave 0.58s cubic-bezier(0.4, 0, 0.7, 1) forwards;
+}
+
+.rfq-bot-hand--top.is-hidden {
+    animation: rfq-hand-top-leave 0.58s cubic-bezier(0.4, 0, 0.7, 1) forwards;
+}
+
+.rfq-bot-hand--side.is-returning {
+    animation: rfq-hand-side-return 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfq-bot-hand--top.is-returning {
+    animation: rfq-hand-top-return 0.74s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.rfq-peeker-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: rfq-peeker-blink 4.6s ease-in-out infinite;
+}
+
+.rfq-peeker.is-watching .rfq-peeker-eyes {
+    animation: none;
+}
+
+.rfq-peeker-pupil {
+    transition: transform 0.14s ease-out;
+}
+
+.rfq-peeker-bulb {
+    transition: filter 0.25s ease, transform 0.25s ease;
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.rfq-peeker.is-watching .rfq-peeker-bulb {
+    filter: drop-shadow(0 0 10px #ff7b39);
+    animation: rfq-antenna-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes rfq-giant-patrol {
+    0%, 20% {
+        transform: translateY(0) rotate(-1deg) scale(1);
+    }
+    27% {
+        transform: translateY(-6px) rotate(-2deg) scaleY(1.02);
+    }
+    40%, 56% {
+        transform: translateY(96px) rotate(-4deg) scale(0.92);
+    }
+    70% {
+        transform: translateY(-7px) rotate(1.5deg) scale(1.02);
+    }
+    80%, 100% {
+        transform: translateY(0) rotate(-1deg) scale(1);
+    }
+}
+
+@keyframes rfq-giant-watch-bob {
+    0%, 100% { transform: translateY(14px) rotate(2.5deg) scale(1.04); }
+    50% { transform: translateY(10px) rotate(2deg) scale(1.05); }
+}
+
+@keyframes rfq-giant-leave {
+    0% {
+        opacity: 1;
+        transform: translateY(0) rotate(0deg) scale(1);
+    }
+    24% {
+        opacity: 1;
+        transform: translateY(-8px) rotate(-2deg) scale(1.02);
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(170px) rotate(-5deg) scale(0.82);
+    }
+}
+
+@keyframes rfq-giant-return {
+    0% {
+        opacity: 0;
+        transform: translateY(170px) rotate(-5deg) scale(0.82);
+    }
+    34% {
+        opacity: 1;
+    }
+    76% {
+        opacity: 1;
+        transform: translateY(-8px) rotate(1.5deg) scale(1.02);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) rotate(-1deg) scale(1);
+    }
+}
+
+/* Hands: gentle living hold -> lift off box -> return & re-grip */
+@keyframes rfq-hand-side-patrol {
+    0% { transform: translateX(0) translateY(0) rotate(0deg) scale(1); opacity: 1; }
+    10% { transform: translateX(-1px) translateY(-2.5px) rotate(-1.5deg) scale(1.01); opacity: 1; }
+    20% { transform: translateX(0) translateY(1px) rotate(1deg) scale(1); opacity: 1; }
+    29% { transform: translateX(-16px) translateY(-8px) rotate(-11deg) scale(1.02); opacity: 1; }
+    40%, 56% { transform: translateX(26px) translateY(18px) rotate(6deg) scale(0.8); opacity: 0.15; }
+    68% { transform: translateX(-12px) translateY(-5px) rotate(-8deg) scale(1.03); opacity: 1; }
+    78% { transform: translateX(1px) translateY(1px) rotate(1deg) scale(1.02); opacity: 1; }
+    90% { transform: translateX(-1px) translateY(-2px) rotate(-1deg) scale(1); opacity: 1; }
+    100% { transform: translateX(0) translateY(0) rotate(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes rfq-hand-top-patrol {
+    0% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+    10% { transform: translateY(-2.5px) rotate(1.5deg) scale(1.01); opacity: 1; }
+    20% { transform: translateY(1px) rotate(-1deg) scale(1); opacity: 1; }
+    29% { transform: translateY(-18px) rotate(10deg) scale(1.02); opacity: 1; }
+    40%, 56% { transform: translateY(24px) rotate(-4deg) scale(0.8); opacity: 0.15; }
+    68% { transform: translateY(-13px) rotate(7deg) scale(1.03); opacity: 1; }
+    78% { transform: translateY(2px) rotate(-1deg) scale(1.02); opacity: 1; }
+    90% { transform: translateY(-2px) rotate(1deg) scale(1); opacity: 1; }
+    100% { transform: translateY(0) rotate(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes rfq-hand-side-watch {
+    0%, 100% { transform: translateX(0) translateY(0) rotate(0deg) scale(1.03); }
+    50% { transform: translateX(-2px) translateY(-3px) rotate(-2deg) scale(1.04); }
+}
+
+@keyframes rfq-hand-top-watch {
+    0%, 100% { transform: translateY(0) rotate(0deg) scale(1.03); }
+    50% { transform: translateY(-2.5px) rotate(1.5deg) scale(1.04); }
+}
+
+@keyframes rfq-hand-side-leave {
+    0% {
+        opacity: 1;
+        transform: translateX(0) translateY(0) rotate(0deg) scale(1);
+    }
+    38% {
+        opacity: 1;
+        transform: translateX(-20px) translateY(-10px) rotate(-13deg) scale(1.03);
+    }
+    100% {
+        opacity: 0;
+        transform: translateX(36px) translateY(24px) rotate(8deg) scale(0.74);
+    }
+}
+
+@keyframes rfq-hand-top-leave {
+    0% {
+        opacity: 1;
+        transform: translateY(0) rotate(0deg) scale(1);
+    }
+    38% {
+        opacity: 1;
+        transform: translateY(-22px) rotate(12deg) scale(1.03);
+    }
+    100% {
+        opacity: 0;
+        transform: translateY(34px) rotate(-6deg) scale(0.74);
+    }
+}
+
+@keyframes rfq-hand-side-return {
+    0% {
+        opacity: 0;
+        transform: translateX(36px) translateY(24px) rotate(8deg) scale(0.74);
+    }
+    46% {
+        opacity: 1;
+        transform: translateX(-18px) translateY(-8px) rotate(-11deg) scale(1.03);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0) translateY(0) rotate(0deg) scale(1);
+    }
+}
+
+@keyframes rfq-hand-top-return {
+    0% {
+        opacity: 0;
+        transform: translateY(34px) rotate(-6deg) scale(0.74);
+    }
+    46% {
+        opacity: 1;
+        transform: translateY(-20px) rotate(10deg) scale(1.03);
+    }
+    100% {
+        opacity: 1;
+        transform: translateY(0) rotate(0deg) scale(1);
+    }
+}
+
+@keyframes rfq-peeker-blink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.1); }
+}
+
+@keyframes rfq-antenna-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.25); }
+}
+
+/* Collapsible Conversation History Sidebar */
+.rfq-sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    background: var(--color-surface-container-lowest, #ffffff);
+    border-inline-end: 1px solid var(--color-outline-variant, #dcd9d2);
+    transition: width 0.26s cubic-bezier(0.16, 1, 0.3, 1), transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+}
+
+.rfq-sidebar-head {
+    height: 48px;
+    flex-shrink: 0;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-bottom: 1px solid var(--color-outline-variant, #dcd9d2);
+}
+
+@media (min-width: 1024px) {
+    .rfq-sidebar.is-collapsed {
+        width: 0;
+        border-inline-end-width: 0;
+        opacity: 0;
+        pointer-events: none;
+        overflow: hidden;
+    }
+}
+
+@media (max-width: 1023px) {
+    .rfq-sidebar {
+        position: fixed;
+        top: 0;
+        bottom: 0;
+        inset-inline-start: 0;
+        z-index: 60;
+        width: min(84vw, 300px);
+        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+    }
+
+    .rfq-sidebar.is-collapsed {
+        transform: translateX(-105%);
+        pointer-events: none;
+    }
+
+    [dir='rtl'] .rfq-sidebar.is-collapsed {
+        transform: translateX(105%);
+    }
+}
+
+.rfq-chat-item {
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+}
+
+.rfq-chat-item:hover {
+    background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.rfq-chat-item.is-active {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.rfq-chat-item .rfq-chat-delete,
+.rfq-chat-item .rfq-chat-pin {
+    opacity: 0;
+    transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease;
+}
+
+.rfq-chat-item:hover .rfq-chat-delete,
+.rfq-chat-item:focus-within .rfq-chat-delete,
+.rfq-chat-item.is-active .rfq-chat-delete,
+.rfq-chat-item:hover .rfq-chat-pin,
+.rfq-chat-item:focus-within .rfq-chat-pin,
+.rfq-chat-item.is-active .rfq-chat-pin,
+.rfq-chat-item .rfq-chat-pin.is-pinned {
+    opacity: 1;
+}
+
+.rfq-msg-action-btn {
+    opacity: 0.72;
+    transition: opacity 0.16s ease, color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.rfq-msg-action-btn:hover,
+.rfq-msg-action-btn.is-done {
+    opacity: 1;
+}
+
+.rfq-reply-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 6px 12px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--color-outline-variant, #dcd9d2));
+    border-inline-start: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--accent) 6%, var(--color-surface-container-lowest, #fff));
+    animation: rfq-msg-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.rfq-sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--border, #cfccc4) 75%, transparent) transparent;
+}
+
+/* Header Brand Logo ("Rafeeq / رفيق") — Luminous Animated Wordmark */
+.rfq-brand-logo {
+    justify-self: center;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px 5px;
+    user-select: none;
+}
+
+.rfq-brand-title {
+    display: inline-block;
+    font-family: var(--font-display, 'Outfit', 'Inter', sans-serif);
+    font-size: clamp(1.22rem, 2.2vw, 1.45rem);
+    font-weight: 900;
+    line-height: 1.15;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    background: linear-gradient(
+        110deg,
+        #c8280b 0%,
+        #ff4d2e 26%,
+        #ff8f3f 45%,
+        #ffd4ad 52%,
+        #ff5524 68%,
+        #c8280b 100%
+    );
+    background-size: 240% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation:
+        rfq-brand-shimmer 3s linear infinite,
+        rfq-brand-pulse 2.4s ease-in-out infinite;
+}
+
+[dir='rtl'] .rfq-brand-title {
+    letter-spacing: 0;
+}
+
+html.dark .rfq-brand-title {
+    background-image: linear-gradient(
+        110deg,
+        #ff4d2e 0%,
+        #ff8a3d 25%,
+        #ffd4a8 45%,
+        #ffffff 52%,
+        #ff7a2f 68%,
+        #ff4d2e 100%
+    );
+}
+
+.rfq-brand-bar {
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    bottom: 0;
+    height: 2.5px;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, transparent 0%, #ff4d2e 25%, #ffaa5c 50%, #ff4d2e 75%, transparent 100%);
+    background-size: 200% 100%;
+    box-shadow: 0 0 10px rgba(255, 90, 31, 0.65);
+    animation:
+        rfq-brand-shimmer 2.4s linear infinite,
+        rfq-bar-breathe 2.4s ease-in-out infinite;
+}
+
+.rfq-brand-logo.is-active .rfq-brand-title {
+    animation-duration: 1.35s, 1.1s;
+}
+
+.rfq-brand-logo.is-active .rfq-brand-bar {
+    animation-duration: 1.2s, 1.1s;
+}
+
+@keyframes rfq-brand-shimmer {
+    0% { background-position: 200% center; }
+    100% { background-position: -40% center; }
+}
+
+@keyframes rfq-brand-pulse {
+    0%, 100% {
+        transform: scale(1) translateY(0);
+        filter: drop-shadow(0 0 7px rgba(255, 77, 46, 0.34));
+    }
+    50% {
+        transform: scale(1.05) translateY(-0.5px);
+        filter: drop-shadow(0 0 16px rgba(255, 90, 31, 0.72)) drop-shadow(0 0 5px rgba(255, 168, 92, 0.55));
+    }
+}
+
+@keyframes rfq-bar-breathe {
+    0%, 100% { transform: scaleX(0.76); opacity: 0.72; }
+    50% { transform: scaleX(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .rfq-orb::before,
+    .rfq-thinking::after,
+    .rfq-dots span,
+    .rfq-cursor,
+    .rfq-msg-ai,
+    .rfq-msg-user,
+    .rfq-voice-ring,
+    .rfq-voice-eq.is-active span,
+    .rfq-nav-bot::before,
+    .rfq-mic-btn.is-listening::before,
+    .rfq-voice-bar,
+    .rfq-sidebar,
+    .rfq-peeker,
+    .rfq-bot-hand,
+    .rfq-peeker-eyes,
+    .rfq-peeker-bulb,
+    .rfq-brand-title,
+    .rfq-brand-bar {
+        animation: none !important;
+        transition: none !important;
+    }
+}

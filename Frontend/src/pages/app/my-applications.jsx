@@ -1,21 +1,22 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { toast } from '../../utils/toast.js'
 import { useAuth } from '../../hooks/useAuth'
 import { eventService } from '../../services/user/eventService.js'
 import { teamService } from '../../services/user/teamService.js'
-import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage, toastApiError } from './studentApi.js'
+import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage, toastApiError, relativeTime, opportunityUrl } from './studentApi.js'
 
 // API registration status -> this page's tab keys.
 const STATUS_TO_TAB = { pending: 'pending', confirmed: 'accepted', rejected: 'rejected', cancelled: 'cancelled' }
 
 const STATUS_LOOK = {
     pending: {
-        badge: { en: 'Pending Review', ar: 'قيد المراجعة' }, badgeCls: 'bg-amber-500/10 text-amber-600',
+        // A solo registration waits for the organization, like a submitted team.
+        badge: { en: 'Under organization review', ar: 'قيد مراجعة المنظمة' }, badgeCls: 'bg-sky-500/10 text-sky-700 dark:text-sky-300', badgeIcon: 'domain',
     },
     accepted: {
         badge: { en: 'Accepted', ar: 'مقبول' }, badgeCls: 'bg-success/10 text-success',
@@ -23,16 +24,17 @@ const STATUS_LOOK = {
     rejected: {
         badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
     },
+    // Not listed on this page (see loadApplications); kept so the lookup never misses.
     cancelled: {
-        badge: { en: 'Rejected', ar: 'مرفوض' }, badgeCls: 'bg-error/10 text-error', dim: true,
+        badge: { en: 'Cancelled', ar: 'ملغي' }, badgeCls: 'bg-slate-500/10 text-slate-600 dark:text-slate-300', dim: true,
     },
 }
 
 // Badges for a pending TEAM registration, by where it really waits.
 const TEAM_STAGE_LOOK = {
-    join_request: { badge: { en: 'Awaiting leader approval', ar: 'بانتظار موافقة القائد' }, badgeCls: 'bg-amber-500/10 text-amber-600' },
+    join_request: { badge: { en: 'Awaiting leader approval', ar: 'بانتظار موافقة القائد' }, badgeCls: 'bg-amber-500/10 text-amber-600', badgeIcon: 'person' },
     forming: { badge: { en: 'Team forming', ar: 'الفريق قيد التكوين' }, badgeCls: 'bg-primary/10 text-primary' },
-    org_review: { badge: { en: 'Under organization review', ar: 'قيد مراجعة المنظمة' }, badgeCls: 'bg-tertiary/10 text-tertiary' },
+    org_review: { badge: { en: 'Under organization review', ar: 'قيد مراجعة المنظمة' }, badgeCls: 'bg-sky-500/10 text-sky-700 dark:text-sky-300', badgeIcon: 'domain' },
 }
 
 const TYPE_ICONS = { competition: 'emoji_events', workshop: 'terminal', course: 'school', event: 'campaign' }
@@ -93,6 +95,7 @@ function registrationToApp(reg, teamsById, currentUserId) {
         },
         badge: stageLook?.badge || look.badge,
         badgeCls: stageLook?.badgeCls || look.badgeCls,
+        badgeIcon: stageLook ? stageLook.badgeIcon : look.badgeIcon,
         competitionDetails: team ? {
             competitionName: { en: ev.title || '', ar: ev.title || '' },
             track: { en: team.description || ev.prize || '', ar: team.description || ev.prize || '' },
@@ -115,13 +118,20 @@ const TABS = [
     { key: 'all',          labelEn: 'All',           labelAr: 'الكل' },
     { key: 'pending',      labelEn: 'Pending',       labelAr: 'قيد المراجعة' },
     { key: 'accepted',     labelEn: 'Accepted',      labelAr: 'المقبولة' },
-    // "Rejected" groups both not-selected and cancelled registrations.
+    // "Rejected" holds only what the organization rejected.
     { key: 'rejected',     labelEn: 'Rejected',      labelAr: 'المرفوضة' },
 ]
 
-const inTab = (app, tab) => tab === 'all'
-    || app.status === tab
-    || (tab === 'rejected' && app.status === 'cancelled')
+const inTab = (app, tab) => tab === 'all' || app.status === tab
+
+// "N spots open" with the right Arabic number form (1 / 2 / 3–10 / 11+).
+function spotsOpenLabel(n, ar) {
+    if (!ar) return n === 1 ? '1 spot open' : `${n} spots open`
+    if (n === 1) return 'مكان واحد متاح'
+    if (n === 2) return 'مكانان متاحان'
+    if (n <= 10) return `${n} أماكن متاحة`
+    return `${n} مكاناً متاحاً`
+}
 
 export default function MyApplications() {
     const { language } = useLanguage()
@@ -137,11 +147,15 @@ export default function MyApplications() {
     // GET /my/registrations (+ GET /teams/{id} for team entries, to know members and the leader).
     const loadApplications = useCallback(async () => {
         try {
-            const { items } = await fetchAllPages(eventService.myRegistrations)
+            // Withdrawn or cancelled registrations are not shown: only what is pending,
+            // accepted or rejected by the organization.
+            const { items: allItems } = await fetchAllPages(eventService.myRegistrations)
+            const items = allItems.filter((reg) => reg.status !== 'cancelled')
             const teamIds = [...new Set(items.map((r) => r.team?.id).filter(Boolean))]
             const teams = await Promise.all(teamIds.map((id) => teamService.show(id).then((r) => r.data).catch(() => null)))
             const teamsById = Object.fromEntries(teams.filter(Boolean).map((t) => [t.id, t]))
-            setApplications(items.map((reg) => registrationToApp(reg, teamsById, currentUserId)))
+            // A team still being formed hasn't applied yet: it shows here only once sent to the organization.
+            setApplications(items.map((reg) => registrationToApp(reg, teamsById, currentUserId)).filter((app) => app.teamStage !== 'forming'))
             setLoadError('')
         } catch (err) {
             setLoadError(apiErrorMessage(err, ar))
@@ -155,7 +169,73 @@ export default function MyApplications() {
         if (currentUserId) loadApplications()
     }, [currentUserId, loadApplications])
 
-    const [activeFilter, setActiveFilter] = useState('all')
+    // Team invitations sent to me (GET /my/invitations), answered with accept / reject.
+    const [invitations, setInvitations] = useState([])
+    const [answeringId, setAnsweringId] = useState(null)
+    const loadInvitations = useCallback(async () => {
+        try {
+            const res = await teamService.myInvitations()
+            setInvitations(res?.data || [])
+        } catch {
+            setInvitations([])
+        }
+    }, [])
+    useEffect(() => {
+        if (currentUserId) loadInvitations()
+    }, [currentUserId, loadInvitations])
+
+    const answerInvitation = async (inv, accept) => {
+        if (answeringId) return
+        setAnsweringId(inv.id)
+        const teamName = inv.team?.name || ''
+        try {
+            if (accept) {
+                await teamService.acceptInvitation(inv.id)
+                toast(ar ? `انضممت إلى فريق "${teamName}".` : `You joined the team "${teamName}".`, 'success', 5000)
+                loadApplications()
+            } else {
+                await teamService.rejectInvitation(inv.id)
+                toast(ar ? `تم رفض دعوة فريق "${teamName}".` : `Invitation from "${teamName}" declined.`)
+            }
+            setInvitations((prev) => prev.filter((x) => x.id !== inv.id))
+        } catch (err) {
+            toastApiError(err, ar)
+            loadInvitations()
+        } finally {
+            setAnsweringId(null)
+        }
+    }
+
+    // "View team" on an invitation: the team's members, skills and vacancy (GET /teams/{id}) before answering.
+    const [invitePreview, setInvitePreview] = useState({ inv: null, team: null, loading: false, error: '' })
+    const openInvitePreview = (inv) => {
+        setInvitePreview({ inv, team: null, loading: true, error: '' })
+        teamService.show(inv.team?.id)
+            .then((res) => setInvitePreview((d) => (d.inv?.id === inv.id ? { ...d, team: res?.data || null, loading: false } : d)))
+            .catch((err) => setInvitePreview((d) => (d.inv?.id === inv.id ? { ...d, error: apiErrorMessage(err, ar), loading: false } : d)))
+    }
+    const closeInvitePreview = () => setInvitePreview({ inv: null, team: null, loading: false, error: '' })
+    useEffect(() => {
+        if (!invitePreview.inv) return undefined
+        const onKey = (e) => { if (e.key === 'Escape') closeInvitePreview() }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [invitePreview.inv])
+
+    // ?tab=pending (or the older ?tab=invitations) from an invitation notification opens "Pending",
+    // where invitations live; ?invitation=<id> scrolls to that invitation and highlights it.
+    const [searchParams] = useSearchParams()
+    const [activeFilter, setActiveFilter] = useState(() => (['pending', 'invitations'].includes(searchParams.get('tab')) ? 'pending' : 'all'))
+    const focusInvitationId = searchParams.get('invitation')
+    const [highlightedInvitationId, setHighlightedInvitationId] = useState(null)
+    useEffect(() => {
+        if (!focusInvitationId || !invitations.some((inv) => String(inv.id) === focusInvitationId)) return undefined
+        const el = document.getElementById(`invitation-${focusInvitationId}`)
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+        setHighlightedInvitationId(focusInvitationId)
+        const timer = setTimeout(() => setHighlightedInvitationId(null), 2500)
+        return () => clearTimeout(timer)
+    }, [focusInvitationId, invitations])
     const [confirmModal, setConfirmModal] = useState({ open: false, app: null, loading: false })
     const [leaderTransferModal, setLeaderTransferModal] = useState({
         open: false,
@@ -187,11 +267,15 @@ export default function MyApplications() {
     }, [detailsModal.open, leaderTransferModal.open, leaderTransferModal.loading, confirmModal.open, confirmModal.loading])
 
     const counts = {
-        all: applications.length,
-        pending: applications.filter(a => a.status === 'pending').length,
+        // "All" holds everything on the page: applications and pending invitations.
+        all: applications.length + invitations.length,
+        // Invitations waiting for my answer count as pending.
+        pending: applications.filter(a => a.status === 'pending').length + invitations.length,
         accepted: applications.filter(a => a.status === 'accepted').length,
         rejected: applications.filter(a => inTab(a, 'rejected')).length,
     }
+    // Invitation cards show under "All" and "Pending", marked with their own badge.
+    const showInvitationCards = activeFilter === 'all' || activeFilter === 'pending'
 
     const visible = applications.filter(a => inTab(a, activeFilter))
 
@@ -319,6 +403,79 @@ export default function MyApplications() {
 
                 {/* Applications List */}
                 <div key={activeFilter} className="flex flex-col gap-4 fade-in">
+                    {showInvitationCards && invitations.map((inv) => {
+                        const busy = answeringId === inv.id
+                        return (
+                            <div
+                                key={inv.id}
+                                id={`invitation-${inv.id}`}
+                                className={`bg-surface-container-lowest p-5 rounded-2xl border border-dashed border-[color:var(--accent)]/40 flex flex-col sm:flex-row sm:items-center gap-4 transition-shadow duration-500 ${highlightedInvitationId === String(inv.id) ? 'ring-2 ring-[color:var(--accent)] shadow-lg' : ''}`}
+                            >
+                                <img
+                                    src={initialsAvatar(inv.team?.name || '?')}
+                                    alt=""
+                                    className="w-12 h-12 rounded-2xl object-cover flex-shrink-0"
+                                />
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap mb-1">
+                                        <p translate="no" className="font-title-md text-title-md font-bold truncate">{inv.team?.name}</p>
+                                        <span className="ev-badge whitespace-nowrap inline-flex items-center gap-1 bg-violet-500/10 text-violet-700 dark:text-violet-300" style={{ fontSize: 12.5, padding: '4px 12px' }}>
+                                            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">mail</span>
+                                            {ar ? 'دعوة' : 'Invitation'}
+                                        </span>
+                                    </div>
+                                    {inv.team?.event?.title && (
+                                        inv.team.event.slug ? (
+                                            <Link
+                                                to={opportunityUrl(inv.team.event.slug)}
+                                                className="inline-flex items-center gap-1 max-w-full text-sm text-on-surface-variant hover:text-[color:var(--accent)] hover:underline"
+                                            >
+                                                <span dir="auto" translate="no" className="truncate">{inv.team.event.title}</span>
+                                                <span className="material-symbols-outlined text-[16px] flex-shrink-0">open_in_new</span>
+                                            </Link>
+                                        ) : (
+                                            <p translate="no" className="text-sm text-on-surface-variant truncate">{inv.team.event.title}</p>
+                                        )
+                                    )}
+                                    <p className="text-xs text-on-surface-variant mt-1">
+                                        {ar ? 'دعاك ' : ''}
+                                        <span translate="no">{inv.invited_by?.name || (ar ? 'قائد الفريق' : 'The team leader')}</span>
+                                        {ar ? ' للانضمام' : ' invited you to join'}
+                                        {inv.created_at ? ` · ${relativeTime(inv.created_at, ar)}` : ''}
+                                    </p>
+                                </div>
+                                <div className="flex flex-wrap gap-2 sm:flex-shrink-0">
+                                    <button
+                                        type="button"
+                                        onClick={() => openInvitePreview(inv)}
+                                        className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full font-label-md text-label-md border border-outline-variant text-on-surface hover:bg-surface-container active:scale-95 transition-all"
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">groups</span>
+                                        {ar ? 'عرض الفريق' : 'View team'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => answerInvitation(inv, true)}
+                                        className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full font-label-md text-label-md text-white bg-[color:var(--accent)] shadow-md active:scale-95 transition-all disabled:opacity-50"
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">check</span>
+                                        {ar ? 'قبول' : 'Accept'}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => answerInvitation(inv, false)}
+                                        className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full font-label-md text-label-md border border-outline-variant text-on-surface hover:bg-surface-container active:scale-95 transition-all disabled:opacity-50"
+                                    >
+                                        <span className="material-symbols-outlined text-[18px]">close</span>
+                                        {ar ? 'رفض' : 'Decline'}
+                                    </button>
+                                </div>
+                            </div>
+                        )
+                    })}
+
                     {visible.map((app, idx) => {
                         // While the organization reviews the team nobody can leave it (the API refuses).
                         const frozen = app.teamStage === 'org_review'
@@ -342,18 +499,15 @@ export default function MyApplications() {
                                         <p className="font-title-md text-title-md font-bold truncate">
                                             {ar ? app.title.ar : app.title.en}
                                         </p>
-                                        <span className={`ev-badge whitespace-nowrap ${app.badgeCls}`} style={{ fontSize: 12.5, padding: '4px 12px' }}>
+                                        <span className={`ev-badge whitespace-nowrap inline-flex items-center gap-1 ${app.badgeCls}`} style={{ fontSize: 12.5, padding: '4px 12px' }}>
+                                            {app.badgeIcon && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{app.badgeIcon}</span>}
                                             {ar ? app.badge.ar : app.badge.en}
                                         </span>
                                     </div>
 
-                                    {/* Competition Track & Team Subtitle */}
-                                    {app.isCompetition && app.competitionDetails && (
-                                        <div className={`flex items-center gap-2 text-xs text-on-surface-variant font-medium mb-1.5 flex-wrap`}>
-                                            <span className="text-[color:var(--accent)] font-bold">
-                                                {typeof app.competitionDetails.track === 'object' ? (ar ? app.competitionDetails.track.ar : app.competitionDetails.track.en) : app.competitionDetails.track}
-                                            </span>
-                                            <span>•</span>
+                                    {/* Team chip (members and leaders; a join request already says so in its badge) */}
+                                    {app.isCompetition && app.competitionDetails && !isJoinRequest && (
+                                        <div className="flex items-center gap-2 text-xs text-on-surface-variant font-medium mb-1.5 flex-wrap">
                                             <span className="bg-surface-container-high px-2 py-0.5 rounded-md text-[11px] font-semibold text-on-surface">
                                                 {ar
                                                     ? `فريق: ${typeof app.competitionDetails.team.name === 'object' ? app.competitionDetails.team.name.ar : app.competitionDetails.team.name} (${app.competitionDetails.team.role.ar} • ${app.competitionDetails.team.membersCount} أعضاء)`
@@ -414,7 +568,7 @@ export default function MyApplications() {
                         </div>
                     )}
 
-                    {!loading && !loadError && visible.length === 0 && (
+                    {!loading && !loadError && visible.length === 0 && !(showInvitationCards && invitations.length > 0) && (
                         <div className="text-center py-16 bg-surface-container-lowest rounded-2xl border border-dashed border-outline-variant/60 p-8">
                             <span className="material-symbols-outlined text-4xl text-outline mb-2">inbox</span>
                             <p className="text-on-surface-variant font-body-md text-body-md">
@@ -424,6 +578,157 @@ export default function MyApplications() {
                     )}
                 </div>
             </main>
+
+            {/* ================= Invitation: team preview ================= */}
+            {invitePreview.inv && (() => {
+                const inv = invitePreview.inv
+                const t = invitePreview.team
+                const members = t?.members || []
+                const count = t?.approved_members_count ?? members.length
+                const max = t?.max_members
+                const isFull = max != null && count >= max
+                const busy = answeringId === inv.id
+                const answer = async (accept) => {
+                    await answerInvitation(inv, accept)
+                    closeInvitePreview()
+                }
+                return (
+                    <div
+                        className="fixed inset-0 z-[99999] bg-black/50 flex items-center justify-center p-4"
+                        dir={ar ? 'rtl' : 'ltr'}
+                        onClick={(e) => { if (e.target === e.currentTarget) closeInvitePreview() }}
+                    >
+                        <div role="dialog" aria-modal="true" aria-labelledby="invite-team-title" className="bg-white w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl p-6 fade-in">
+                            <div className="flex items-start justify-between gap-4 mb-4">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <img className="w-14 h-14 rounded-2xl object-cover flex-shrink-0" src={initialsAvatar(inv.team?.name || '?')} alt="" />
+                                    <div className="min-w-0">
+                                        <h2 id="invite-team-title" translate="no" className="text-title-lg font-title-lg truncate">{t?.name || inv.team?.name}</h2>
+                                        <p className="text-on-surface-variant text-label-md font-label-md">
+                                            {ar ? 'القائد: ' : 'Leader: '}<span translate="no">{t?.leader?.name || inv.invited_by?.name || '—'}</span>
+                                        </p>
+                                    </div>
+                                </div>
+                                <button type="button" className="p-2 rounded-full hover:bg-surface-container-low" onClick={closeInvitePreview} aria-label={ar ? 'إغلاق' : 'Close'}>
+                                    <span className="material-symbols-outlined text-on-surface-variant">close</span>
+                                </button>
+                            </div>
+
+                            {inv.team?.event?.title && (
+                                <Link
+                                    to={opportunityUrl(inv.team.event.slug)}
+                                    className="mb-4 flex items-center gap-3 p-3 rounded-xl bg-surface-container-low hover:bg-surface-container transition-colors"
+                                >
+                                    <span className="material-symbols-outlined text-[color:var(--accent)]">emoji_events</span>
+                                    <span className="flex-1 min-w-0">
+                                        <span className="block text-label-sm font-label-sm text-on-surface-variant">{ar ? 'الفرصة' : 'Opportunity'}</span>
+                                        <span dir="auto" translate="no" className="block text-body-md font-semibold truncate">{inv.team.event.title}</span>
+                                    </span>
+                                    <span className="material-symbols-outlined text-on-surface-variant" style={{ transform: ar ? 'scaleX(-1)' : 'none' }}>arrow_forward</span>
+                                </Link>
+                            )}
+
+                            {invitePreview.loading && (
+                                <div className="flex justify-center py-10">
+                                    <span className="material-symbols-outlined text-5xl text-outline animate-spin">progress_activity</span>
+                                </div>
+                            )}
+
+                            {!invitePreview.loading && invitePreview.error && (
+                                <p className="text-body-md text-error py-6 text-center">{invitePreview.error}</p>
+                            )}
+
+                            {!invitePreview.loading && t && (
+                                <>
+                                    <div className="flex flex-wrap gap-2 mb-4">
+                                        <span className="bg-surface-container px-3 py-1 rounded-full text-label-sm font-label-sm flex items-center gap-1">
+                                            <span className="material-symbols-outlined text-sm">groups</span>
+                                            {max != null ? `${count}/${max}` : count} {ar ? 'أعضاء' : 'Members'}
+                                        </span>
+                                        {max != null && !isFull && (
+                                            <span className="px-3 py-1 rounded-full text-label-sm font-label-sm" style={{ backgroundColor: '#FF4D2E1A', color: 'var(--accent)' }}>
+                                                {spotsOpenLabel(max - count, ar)}
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {t.vacancy && !isFull && (
+                                        <div className="mb-5 p-4 rounded-2xl border border-[color:var(--accent)]/20 bg-[color:var(--accent)]/5">
+                                            <p className="flex items-center gap-1.5 font-label-md text-label-md text-[color:var(--accent)] mb-1">
+                                                <span className="material-symbols-outlined text-[18px]">campaign</span>
+                                                {ar ? 'يبحث الفريق عن' : 'The team is looking for'}
+                                            </p>
+                                            <p dir="auto" translate="no" className="font-bold text-body-md text-on-surface">{t.vacancy.role}</p>
+                                            {t.vacancy.skills?.length > 0 && (
+                                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                                    {t.vacancy.skills.map((sk) => (
+                                                        <span key={sk} dir="auto" translate="no" className="bg-surface-container-lowest border border-outline-variant px-2.5 py-0.5 rounded-full text-label-sm font-label-sm">{sk}</span>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    <h3 className="font-label-md text-label-md text-on-surface-variant mb-1">{ar ? 'عن الفريق' : 'About the team'}</h3>
+                                    <p dir="auto" translate={t.description ? 'no' : undefined} className="text-body-md mb-5 whitespace-pre-line">
+                                        {t.description || (ar ? 'لا يوجد وصف.' : 'No description.')}
+                                    </p>
+
+                                    {Array.isArray(t.skills) && t.skills.length > 0 && (
+                                        <>
+                                            <h3 className="font-label-md text-label-md text-on-surface-variant mb-2">{ar ? 'المهارات المطلوبة' : 'Skills needed'}</h3>
+                                            <div className="flex flex-wrap gap-2 mb-5">
+                                                {t.skills.map((sk) => (
+                                                    <span key={sk} translate="no" className="bg-surface-container px-3 py-1 rounded-lg text-label-sm font-label-sm">{sk}</span>
+                                                ))}
+                                            </div>
+                                        </>
+                                    )}
+
+                                    <h3 className="font-label-md text-label-md text-on-surface-variant mb-2">{ar ? 'الأعضاء' : 'Members'}</h3>
+                                    <ul className="space-y-2 mb-6">
+                                        {members.map((m) => (
+                                            <li key={m.user_id} className="flex items-center justify-between gap-3 bg-surface-container-low rounded-xl px-3 py-2">
+                                                <span className="flex items-center gap-2 min-w-0">
+                                                    <img className="w-8 h-8 rounded-full object-cover" src={initialsAvatar(m.name)} alt="" />
+                                                    <span dir="auto" translate="no" className="text-body-md truncate">{m.name}</span>
+                                                </span>
+                                                {m.role === 'leader' && (
+                                                    <span className="text-label-sm font-label-sm flex items-center gap-1" style={{ color: 'var(--accent)' }}>
+                                                        <span className="material-symbols-outlined text-base" style={{ fontVariationSettings: '"FILL" 1' }}>stars</span>
+                                                        {ar ? 'القائد' : 'Leader'}
+                                                    </span>
+                                                )}
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </>
+                            )}
+
+                            <div className="flex gap-3">
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => answer(false)}
+                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl border border-outline-variant font-label-md text-label-md hover:bg-surface-container transition-all disabled:opacity-50"
+                                >
+                                    <span className="material-symbols-outlined text-[18px]">close</span>
+                                    {ar ? 'رفض' : 'Decline'}
+                                </button>
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => answer(true)}
+                                    className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-label-md text-label-md text-white bg-[color:var(--accent)] hover:opacity-90 active:scale-95 transition-all disabled:opacity-50"
+                                >
+                                    <span className="material-symbols-outlined text-[18px]">check</span>
+                                    {ar ? 'قبول الدعوة' : 'Accept invitation'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )
+            })()}
 
             {/* ================= MODAL 1: COMPETITION & APPLICATION DETAILS ================= */}
             {detailsModal.open && detailsModal.app && (
@@ -490,11 +795,10 @@ export default function MyApplications() {
                                     <p className="font-bold text-on-surface">{ar ? 'حالة الطلب:' : 'Application Status:'}</p>
                                     <p className="text-xs">{ar ? detailsModal.app.sub.ar : detailsModal.app.sub.en}</p>
                                 </div>
-                                {detailsModal.app.status !== 'cancelled' && (
-                                    <span className={`ev-badge ${detailsModal.app.badgeCls}`}>
-                                        {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
-                                    </span>
-                                )}
+                                <span className={`ev-badge inline-flex items-center gap-1 shrink-0 ${detailsModal.app.badgeCls}`}>
+                                    {detailsModal.app.badgeIcon && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{detailsModal.app.badgeIcon}</span>}
+                                    {ar ? detailsModal.app.badge.ar : detailsModal.app.badge.en}
+                                </span>
                             </div>
                         </div>
 

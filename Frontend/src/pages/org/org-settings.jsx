@@ -413,7 +413,9 @@ export default function OrgSettings() {
                                 <p className="text-label-md text-on-surface-variant mt-3">{t('JPG أو PNG أو WEBP، بحد أقصى 2 ميغابايت.', 'JPG, PNG or WEBP, up to 2 MB.')}</p>
                             </section>
 
-                            {/* Verification */}
+                            {/* Verification — hidden once the organization is verified; still shown while
+                                pending/rejected so the organizer can upload or replace the license. */}
+                            {account && status !== 'approved' && (
                             <section className={`${CARD} p-6 lg:flex-1`} style={{ '--stagger-idx': 2 }}>
                                 <h3 className="mb-4 text-title-lg font-semibold">{t('التحقق', 'Verification')}</h3>
                                 <div className={`mb-4 flex items-start gap-3 rounded-xl p-4 ${statusBox.cls}`}>
@@ -443,39 +445,39 @@ export default function OrgSettings() {
                                     </div>
                                 </div>
                             </section>
+                            )}
+                            {/* Security & sign-in */}
+                            <section className={`${CARD} p-6`} style={{ '--stagger-idx': 3 }}>
+                                <div className="mb-4 flex items-center gap-3">
+                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><span className="material-symbols-outlined" style={{ fontSize: 22 }} aria-hidden="true">shield_lock</span></span>
+                                    <h3 className="text-title-lg font-semibold">{t('الأمان وتسجيل الدخول', 'Security & Sign-in')}</h3>
+                                </div>
+                                <ul className="flex flex-col gap-3">
+                                    {securityRows.map(row => (
+                                        <li key={row.label} className="flex flex-col gap-3 rounded-xl border border-outline-variant/60 p-4">
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container text-on-surface-variant"><span className="material-symbols-outlined" style={{ fontSize: 22 }} aria-hidden="true">{row.icon}</span></span>
+                                                <div className="min-w-0 flex-1">
+                                                    <p className="font-label-md text-label-md text-on-surface-variant">{row.label}</p>
+                                                    <p className="truncate font-semibold text-on-surface" title={row.value}><bdi dir={row.ltr ? 'ltr' : undefined}>{row.value}</bdi></p>
+                                                </div>
+                                            </div>
+                                            {row.pending && (
+                                                <p className="inline-flex max-w-full items-center gap-1 self-start rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
+                                                    <span className="material-symbols-outlined text-[14px]">schedule</span>
+                                                    <span className="truncate">{t('بانتظار تأكيد: ', 'Waiting for confirmation: ')}<bdi>{row.pending}</bdi></span>
+                                                </p>
+                                            )}
+                                            {row.hint && <p className="text-xs text-on-surface-variant">{row.hint}</p>}
+                                            <button type="button" className={`${PRESS} btn-secondary w-full justify-center`} onClick={row.onClick} disabled={!account}>
+                                                {row.action}
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </section>
                         </aside>
                     </div>
-                    {/* Security & sign-in */}
-                    <section className={`${CARD} mt-6 p-6 md:p-8`} style={{ '--stagger-idx': 1 }}>
-                        <div className="mb-5 flex items-start gap-3">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary"><span className="material-symbols-outlined" style={{ fontSize: 22 }} aria-hidden="true">shield_lock</span></span>
-                            <div>
-                                <h3 className="text-title-lg font-semibold">{t('الأمان وتسجيل الدخول', 'Security & Sign-in')}</h3>
-                                <p className="text-label-md text-on-surface-variant">{t('البريد وكلمة المرور اللذان تدخل بهما إلى حساب المنظمة.', 'The email and password you use to sign in to your organization.')}</p>
-                            </div>
-                        </div>
-                        <ul className="divide-y divide-outline-variant/40 rounded-xl border border-outline-variant/60">
-                            {securityRows.map(row => (
-                                <li key={row.label} className="flex flex-wrap items-center gap-3 p-4 sm:flex-nowrap">
-                                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-container text-on-surface-variant"><span className="material-symbols-outlined" style={{ fontSize: 22 }} aria-hidden="true">{row.icon}</span></span>
-                                    <div className="min-w-0 flex-1">
-                                        <p className="font-label-md text-label-md text-on-surface-variant">{row.label}</p>
-                                        <p className="truncate font-semibold text-on-surface"><bdi dir={row.ltr ? 'ltr' : undefined}>{row.value}</bdi></p>
-                                        {row.pending && (
-                                            <p className="mt-1 inline-flex max-w-full items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                                                <span className="material-symbols-outlined text-[14px]">schedule</span>
-                                                <span className="truncate">{t('بانتظار تأكيد: ', 'Waiting for confirmation: ')}<bdi>{row.pending}</bdi></span>
-                                            </p>
-                                        )}
-                                        {row.hint && <p className="mt-0.5 text-xs text-on-surface-variant">{row.hint}</p>}
-                                    </div>
-                                    <button type="button" className={`${PRESS} btn-secondary w-full shrink-0 justify-center sm:w-auto`} onClick={row.onClick} disabled={!account}>
-                                        {row.action}
-                                    </button>
-                                </li>
-                            ))}
-                        </ul>
-                    </section>
                 </main>
             </div>
 

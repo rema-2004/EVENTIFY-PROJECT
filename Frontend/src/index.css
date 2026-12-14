@@ -3,6 +3,40 @@
 @import './styles/base/theme-overrides.css';
 @import './styles/base/icons.css';
 
+/* Hide the browser's built-in password reveal / clear buttons (Microsoft Edge) —
+   our own eye toggle sits in the same spot and the two icons overlapped. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+    display: none;
+}
+
+/* Chrome paints autofilled fields (saved email/password) light blue. Keep each field's own
+   background (the huge transition delay stops Chrome's colour from ever showing) and text colour. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+    -webkit-text-fill-color: var(--color-on-surface);
+    caret-color: var(--color-on-surface);
+    transition: background-color 600000s 0s, color 600000s 0s;
+}
+
+/* Icons are `direction: ltr` (icons.css), and Chrome resolves `start-*` / `end-*` against the
+   element's own direction — so in Arabic an absolutely-positioned icon with `start-3` stayed on
+   the left and landed on top of the password eye button. Let positioned icons follow the page
+   direction so logical offsets flip correctly (the ligature glyph renders the same either way). */
+.material-symbols-outlined.absolute {
+    direction: inherit;
+}
+
+/* Focused inputs get a small `transform` lift, which paints them over the leading icon placed
+   before them — keep field icons on top (and let clicks fall through to the input). */
+.relative:has(> input, > textarea, > select) > .material-symbols-outlined.absolute {
+    z-index: 1;
+    pointer-events: none;
+}
+
 
 
 html[dir="rtl"] .admin-accent-sidebar,

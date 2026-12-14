@@ -11,10 +11,12 @@ const PROGRAM_ICON = { competition: 'emoji_events', workshop: 'construction', co
 
 /**
  * org:      { name, logo, verified, typeLabel, location, joinedYear, description, website, email }
+ * hideEmail: true on the student's view, where the organization's email is private
  * stats:    [{ icon, value (null = loading), label }]
  * programs: null while loading, else [{ key, name, meta, type, href? }]
  */
-export default function OrgProfileView({ ar, org, stats, programs, emptyProgramsText }) {
+// `extra`: optional cards shown after Programs (the student view adds the organization's posts).
+export default function OrgProfileView({ ar, org, stats, programs, emptyProgramsText, hideEmail = false, extra = null }) {
     const t = (arText, enText) => (ar ? arText : enText)
     const websiteLabel = org.website ? org.website.replace(/^https?:\/\//, '').replace(/\/$/, '') : ''
 
@@ -112,7 +114,7 @@ export default function OrgProfileView({ ar, org, stats, programs, emptyPrograms
                                     </dd>
                                 </div>
                             </div>
-                            <div className="op-field">
+                            {!hideEmail && <div className="op-field">
                                 <span className="op-field__icon material-symbols-outlined" aria-hidden="true">mail</span>
                                 <div className="op-field__text">
                                     <dt>{t('البريد الإلكتروني للعمل', 'Work email')}</dt>
@@ -122,7 +124,7 @@ export default function OrgProfileView({ ar, org, stats, programs, emptyPrograms
                                         ) : '—'}
                                     </dd>
                                 </div>
-                            </div>
+                            </div>}
                             <div className="op-field">
                                 <span className="op-field__icon material-symbols-outlined" aria-hidden="true">location_on</span>
                                 <div className="op-field__text">
@@ -163,6 +165,8 @@ export default function OrgProfileView({ ar, org, stats, programs, emptyPrograms
                             )}
                         </div>
                     </section>
+
+                    {extra}
                 </div>
             </div>
         </>

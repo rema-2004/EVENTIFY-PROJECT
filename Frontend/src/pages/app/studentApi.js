@@ -57,16 +57,24 @@ export function daysUntil(iso) {
     return Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000))
 }
 
+// Arabic counting: 1 → "دقيقة", 2 → "دقيقتين", 3–10 → "3 دقائق", 11+ → "11 دقيقة".
+function arCount(n, [one, two, few, many]) {
+    if (n === 1) return one
+    if (n === 2) return two
+    if (n <= 10) return `${n} ${few}`
+    return `${n} ${many}`
+}
+
 export function relativeTime(iso, ar) {
     if (!iso) return ''
     const diff = Math.max(0, Date.now() - new Date(iso).getTime())
     const min = Math.floor(diff / 60000)
     if (min < 1) return ar ? 'الآن' : 'just now'
-    if (min < 60) return ar ? `منذ ${min} دقيقة` : `${min}m ago`
+    if (min < 60) return ar ? `منذ ${arCount(min, ['دقيقة', 'دقيقتين', 'دقائق', 'دقيقة'])}` : `${min}m ago`
     const h = Math.floor(min / 60)
-    if (h < 24) return ar ? `منذ ${h} ساعة` : `${h}h ago`
+    if (h < 24) return ar ? `منذ ${arCount(h, ['ساعة', 'ساعتين', 'ساعات', 'ساعة'])}` : `${h}h ago`
     const d = Math.floor(h / 24)
-    if (d < 30) return ar ? `منذ ${d} يوم` : `${d}d ago`
+    if (d < 30) return ar ? `منذ ${arCount(d, ['يوم', 'يومين', 'أيام', 'يوماً'])}` : `${d}d ago`
     return formatDate(iso, ar)
 }
 
