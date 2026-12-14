@@ -5,6 +5,7 @@ namespace App\Http\Requests\Student;
 use App\Traits\ApiResponse;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use App\Models\Course;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class StoreCourseRequest extends FormRequest
@@ -25,6 +26,13 @@ class StoreCourseRequest extends FormRequest
             'provider' => ['nullable', 'string', 'max:100'],
             // Empty = still in progress. A completion date can't be in the future.
             'completed_at' => ['nullable', 'date', 'before_or_equal:today'],
+            // The certificate (PDF or image), sent as multipart. Optional.
+            'certificate' => [
+                'nullable',
+                'file',
+                'mimes:pdf,jpg,jpeg,png,webp',
+                'max:' . Course::CERTIFICATE_MAX_KB,
+            ],
         ];
     }
 
@@ -32,6 +40,9 @@ class StoreCourseRequest extends FormRequest
     {
         return [
             'completed_at.before_or_equal' => 'The completion date cannot be in the future.',
+            'certificate.mimes' => 'The certificate must be a PDF, JPG, PNG or WEBP file.',
+            'certificate.max' => 'The certificate must not be larger than 2 MB.',
+            'certificate.file' => 'The certificate must be a file.',
         ];
     }
 

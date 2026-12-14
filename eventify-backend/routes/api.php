@@ -139,6 +139,13 @@ Route::prefix('v1')->group(function () {
         Route::patch('/my/courses/{course}', [CourseController::class, 'update']);
         Route::delete('/my/courses/{course}', [CourseController::class, 'destroy']);
 
+        // The certificate file of a course (private: only its owner sees it)
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/my/courses/{course}/certificate', [CourseController::class, 'uploadCertificate']);
+            Route::get('/my/courses/{course}/certificate', [CourseController::class, 'downloadCertificate']);
+            Route::delete('/my/courses/{course}/certificate', [CourseController::class, 'deleteCertificate']);
+        });
+
         // Student's own challenge submissions
         Route::get('/my/challenge-submissions', [ChallengeSubmissionController::class, 'index']);
         Route::post('/my/challenge-submissions', [ChallengeSubmissionController::class, 'store']);

@@ -33,6 +33,10 @@ class AccountDeletion
             }
         }
 
+        // The row stays (soft delete), so its courses would stay too: remove
+        // them with their certificate files, which are personal documents.
+        $user->courses()->get()->each->delete();
+
         $user->forceFill([
             'name' => 'Deleted user',
             'email' => 'deleted-' . $user->id . '-' . Str::lower(Str::random(6)) . '@deleted.invalid',

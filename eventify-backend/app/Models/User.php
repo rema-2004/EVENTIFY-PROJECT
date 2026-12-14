@@ -67,6 +67,13 @@ class User extends Authenticatable
 
     protected static function booted(): void
     {
+        // The database deletes the courses of a force-deleted account on its
+        // own, which would leave their certificate files on the disk. Delete
+        // the courses through the model first so the files go with them.
+        static::forceDeleting(function (self $user) {
+            $user->courses()->get()->each->delete();
+        });
+
         // The notifications table uses a polymorphic relation (no foreign
         // key), so the database cannot cascade-delete its rows. Clean them
         // up on permanent deletion only; a soft-deleted account keeps them.
