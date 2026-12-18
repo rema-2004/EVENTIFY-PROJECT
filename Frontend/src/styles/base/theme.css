@@ -284,6 +284,13 @@ textarea.input-primary {
 /* Toast notifications (rendered by ui-state.js) */
 #toast-stack {
     position: fixed;
+    /* the stack is also a popover (top layer): drop the browser's popover box */
+    inset: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    overflow: visible;
     bottom: 24px;
     left: 50%;
     transform: translateX(-50%);

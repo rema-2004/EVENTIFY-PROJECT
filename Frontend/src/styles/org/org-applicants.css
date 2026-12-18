@@ -1039,6 +1039,30 @@ button.applicant-name {
     margin: 0;
 }
 
+.applicant-profile__cv {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.applicant-profile__cv-name {
+    font-size: 13.5px;
+    color: var(--text);
+    word-break: break-all;
+}
+
+.applicant-profile__cv-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.applicant-profile__cv-btn .material-symbols-outlined {
+    font-size: 18px;
+}
+
 .applicant-profile__list {
     list-style: none;
     margin: 0;

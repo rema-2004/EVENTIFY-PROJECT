@@ -41,7 +41,9 @@ const STATUS_LABELS = {
     accepted: { en: 'Accepted', ar: 'مقبول' },
     approved: { en: 'Approved', ar: 'مقبول' },
     rejected: { en: 'Rejected', ar: 'مرفوض' },
-    cancelled: { en: 'Cancelled', ar: 'ملغى' },
+    // Only individuals are listed here: their cancelled registration means the
+    // student withdrew (or deleted the account).
+    cancelled: { en: 'Withdrew', ar: 'منسحب' },
 }
 
 function StatusBadge({ status, isRtl }) {
@@ -74,7 +76,8 @@ function toApplicant(r) {
         user: u,
         // Registered through a team: the organization decides on the whole team
         // (Teams section), the API refuses a decision on one member (422).
-        teamName: r.team ? (r.team.name || '') : null,
+        // The list sends `team_id` (not the team itself); the name is added where it is known.
+        teamName: r.team ? (r.team.name || '') : (r.team_id ? '' : null),
     }
 }
 
@@ -82,16 +85,14 @@ async function fetchAllRegistrations(slug) {
     const rows = []
     let page = 1
     let last = 1
-    let counts = null
     do {
         // Individuals only: team members are reviewed with their team (Teams section).
         const res = await applicantService.listApplicants(slug, { page, scope: 'individuals' })
         rows.push(...(res.data || []))
-        counts = res.meta?.counts || counts
         last = res.meta?.last_page || 1
         page += 1
     } while (page <= last)
-    return { rows: rows.map(toApplicant), counts }
+    return { rows: rows.map(toApplicant) }
 }
 
 function DecisionCell({ applicant, status, onDecision, locked, full, isRtl }) {
@@ -157,7 +158,7 @@ function DecisionCell({ applicant, status, onDecision, locked, full, isRtl }) {
     return (
         <span className="decision-state">
             <span className="material-symbols-outlined">{status === 'accepted' ? 'check_circle' : 'cancel'}</span>
-            {status === 'accepted' ? (isRtl ? 'مقبول' : 'Accepted') : status === 'cancelled' ? (isRtl ? 'ملغى' : 'Cancelled') : (isRtl ? 'مرفوض' : 'Rejected')}
+            {status === 'accepted' ? (isRtl ? 'مقبول' : 'Accepted') : status === 'cancelled' ? (isRtl ? 'منسحب' : 'Withdrew') : (isRtl ? 'مرفوض' : 'Rejected')}
         </span>
     )
 }
@@ -171,6 +172,9 @@ export default function OrgApplicants() {
     const [searchParams] = useSearchParams()
     const requestedEventId = searchParams.get('event')
     const [currentEventId, setCurrentEventId] = useState(null)
+    // The selected event for async callbacks (a late answer for another event is dropped).
+    const currentEventIdRef = useRef(null)
+    currentEventIdRef.current = currentEventId
 
     // The organization's published events (GET /org/events) with their applicant numbers.
     useEffect(() => {
@@ -216,7 +220,6 @@ export default function OrgApplicants() {
     }, [requestedEventId])
     const [activeFilter, setActiveFilter] = useState('all')
     const [applicants, setApplicants] = useState([])
-    const [serverCounts, setServerCounts] = useState(null)
     const [listError, setListError] = useState(null)
     const [eventPanelOpen, setEventPanelOpen] = useState(false)
     const [currentPage, setCurrentPage] = useState(1)
@@ -261,15 +264,13 @@ export default function OrgApplicants() {
         setIsLoading(true)
         setListError(null)
         fetchAllRegistrations(currentEventId)
-            .then(({ rows, counts }) => {
+            .then(({ rows }) => {
                 if (cancelled) return
                 setApplicants(rows)
-                setServerCounts(counts)
             })
             .catch((err) => {
                 if (cancelled) return
                 setApplicants([])
-                setServerCounts(null)
                 setListError(err?.message || (isRtl ? 'تعذّر تحميل المتقدمين.' : 'Could not load applicants.'))
             })
             .finally(() => { if (!cancelled) setIsLoading(false) })
@@ -335,7 +336,7 @@ export default function OrgApplicants() {
         fetchAll()
             .then((rows) => {
                 const byUser = {}
-                rows.forEach((r) => { if (r.user?.id) byUser[r.user.id] = { ...toApplicant(r), teamName: r.team?.name || null } })
+                rows.forEach((r) => { if (r.user?.id) byUser[r.user.id] = toApplicant(r) })
                 setMemberProfiles((prev) => (prev.eventId === eventId ? { eventId, byUser } : prev))
             })
             .catch((err) => {
@@ -372,10 +373,23 @@ export default function OrgApplicants() {
             .catch(() => {})
     }, [currentEventId])
 
+    // Reads the list again, e.g. after a decision the server refused because the
+    // registration changed meanwhile (the student withdrew): the row then shows
+    // its real status instead of staying "pending" with live buttons.
+    function reloadApplicants() {
+        const eventId = currentEventId
+        return fetchAllRegistrations(eventId)
+            .then(({ rows }) => { if (eventId === currentEventIdRef.current) setApplicants(rows) })
+            .catch(() => {})
+    }
+
+    // A team decision changes its members' registrations: their cached profiles
+    // are read again the next time a team is opened.
+    const resetMemberProfiles = () => setMemberProfiles({ eventId: null, byUser: null })
+
     function applyReviewed(updated) {
         const row = toApplicant(updated)
         setApplicants((list) => list.map((a) => (a.id === row.id ? { ...a, status: row.status, rejectionReason: row.rejectionReason } : a)))
-        setServerCounts(null) // recount from the rows
     }
 
     // PATCH .../registrations/{id}/approve — reject asks for confirmation first (no reason needed).
@@ -394,6 +408,7 @@ export default function OrgApplicants() {
             toast(isRtl ? 'تم قبول المتقدم' : 'Applicant approved', 'success')
         } catch (err) {
             toast(err?.message || (isRtl ? 'تعذّر قبول المتقدم.' : 'Could not approve this applicant.'), 'error')
+            reloadApplicants()
         } finally {
             approving.current.delete(applicant.id)
             refreshSeats()
@@ -405,11 +420,13 @@ export default function OrgApplicants() {
         try {
             await teamService.approveTeam(currentEventId, team.id)
             toast(isRtl ? 'تم قبول الفريق' : 'Team approved', 'success')
+            resetMemberProfiles()
             await loadTeams()
             // Approving a team confirms its members' registrations.
-            fetchAllRegistrations(currentEventId).then(({ rows }) => { setApplicants(rows); setServerCounts(null) }).catch(() => {})
+            reloadApplicants()
         } catch (err) {
             toast(err?.message || (isRtl ? 'تعذّر قبول الفريق.' : 'Could not approve this team.'), 'error')
+            loadTeams()
         } finally {
             setBusy(false)
             refreshSeats()
@@ -430,6 +447,7 @@ export default function OrgApplicants() {
                 await teamService.rejectTeam(currentEventId, target.item.id, body)
                 toast(isRtl ? 'تم رفض الفريق' : 'Team rejected', 'success')
                 setRejecting(null)
+                resetMemberProfiles()
                 await loadTeams()
             } else {
                 const res = await applicantService.rejectApplicant(currentEventId, target.item.id, body)
@@ -441,6 +459,14 @@ export default function OrgApplicants() {
         } catch (err) {
             const msgs = err?.errors ? Object.values(err.errors).flat() : []
             toast(msgs[0] || err?.message || (isRtl ? 'تعذّر الرفض.' : 'Could not reject.'), 'error')
+            // Refused because the item changed meanwhile (no longer pending/submitted):
+            // close the dialog and show the real state. A problem with the reason
+            // (field errors) or the connection keeps the dialog and what was typed.
+            if (err?.status === 422 && !err?.errors) {
+                setRejecting(null)
+                if (target.kind === 'team') loadTeams()
+                else reloadApplicants()
+            }
             return false
         } finally {
             setBusy(false)
@@ -454,13 +480,16 @@ export default function OrgApplicants() {
             ? (isRtl ? 'جارِ التحميل...' : 'Loading...')
             : (isRtl ? 'لا توجد فرص منشورة' : 'No published opportunities')
     const visibleApplicants = applicants.filter(a =>
-        activeFilter === 'all' || a.status === activeFilter
+        activeFilter === 'all' ? a.status !== 'cancelled' : a.status === activeFilter
     )
     const counts = {
-        all:      serverCounts ? serverCounts.all : applicants.length,
+        // "All" = the people still in the review (pending, accepted, rejected), like the
+        // number next to the event; those who withdrew have their own tab.
+        all:      applicants.filter(a => a.status !== 'cancelled').length,
         pending:  applicants.filter(a => a.status === 'pending').length,
         accepted: applicants.filter(a => a.status === 'accepted').length,
         rejected: applicants.filter(a => a.status === 'rejected').length,
+        cancelled: applicants.filter(a => a.status === 'cancelled').length,
     }
     const totalPages = Math.max(1, Math.ceil(visibleApplicants.length / ITEMS_PER_PAGE))
     const safePage = Math.min(currentPage, totalPages)
@@ -560,7 +589,7 @@ export default function OrgApplicants() {
                     {!isTeamOnly && (<>
                     {/* Status Filter Tabs */}
                     <div className="applicants-filters" role="group" aria-label={isRtl ? 'فلترة المتقدمين حسب حالة المراجعة' : 'Filter applicants by review status'}>
-                        {['all', 'pending', 'accepted', 'rejected'].map(f => (
+                        {['all', 'pending', 'accepted', 'rejected', ...(counts.cancelled > 0 ? ['cancelled'] : [])].map(f => (
                             <button
                                 key={f}
                                 className={`filter-btn${activeFilter === f ? ' active' : ''}`}
@@ -864,7 +893,7 @@ export default function OrgApplicants() {
                 onCancel={() => setRejecting(null)}
                 onConfirm={confirmReject}
             />
-            <ApplicantProfileDialog applicant={profileOf} isRtl={isRtl} onClose={() => setProfileOf(null)} />
+            <ApplicantProfileDialog applicant={profileOf} eventSlug={currentEventId} isRtl={isRtl} onClose={() => setProfileOf(null)} />
             {/* While a member's profile is open the team window steps aside, and comes back when it closes. */}
             <TeamProfileDialog
                 team={teamOf}
@@ -872,7 +901,7 @@ export default function OrgApplicants() {
                 profiles={memberProfiles.eventId === currentEventId ? memberProfiles.byUser : null}
                 profilesLoading={memberProfiles.eventId === currentEventId && !memberProfiles.byUser}
                 isRtl={isRtl}
-                onOpenMember={(p) => setProfileOf(p)}
+                onOpenMember={(p) => setProfileOf({ ...p, teamName: teamOf?.name || p.teamName })}
                 onClose={() => setTeamOf(null)}
             />
             {/* Mobile Navigation Drawer */}

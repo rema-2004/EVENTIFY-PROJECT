@@ -97,55 +97,46 @@ export default function OrgOpportunities() {
         return () => { cancelled = true }
     }, [])
 
-    // DELETE /org/events/{slug} — the API only deletes drafts.
-    async function handleDelete() {
-        const slug = deleteModal.id
-        setDeleting(true)
+    // DELETE /org/events/{slug} deletes drafts quietly and cancels/soft-deletes
+    // active published events while notifying registered students.
+    async function removeEventFromServer(slug, { setBusy, closeModal, successMessage, errorFallback }) {
+        setBusy(true)
         try {
             await eventService.deleteEvent(slug)
             setOpportunities((list) => list.filter((o) => o.id !== slug))
-            // The confirm <dialog> sits on top of the toast, so it must close first or the message stays hidden.
-            setDeleteModal({ open: false, id: null, name: '' })
-            toast(isRtl ? 'تم حذف الفعالية' : 'Event deleted', 'success')
+            // Close the confirm <dialog> first so the toast is visible above it.
+            closeModal()
+            toast(successMessage, 'success')
+            return true
         } catch (err) {
-            setDeleteModal({ open: false, id: null, name: '' })
-            toast(err?.message || (isRtl ? 'تعذر الحذف' : 'Could not delete'), 'error')
+            closeModal()
+            toast(err?.message || errorFallback, 'error')
+            return false
         } finally {
-            setDeleting(false)
+            setBusy(false)
         }
     }
 
-    // Cancel = while registration is still running, the organizer calls the event off:
-    // every registrant gets a "cancelled by the organizer" notification, then the event
-    // is deleted for good (nothing is kept). PATCH /org/events/{slug}/cancel (backend requested).
+    function handleDelete() {
+        return removeEventFromServer(deleteModal.id, {
+            setBusy: setDeleting,
+            closeModal: () => setDeleteModal({ open: false, id: null, name: '' }),
+            successMessage: isRtl ? 'تم حذف الفعالية' : 'Event deleted',
+            errorFallback: isRtl ? 'تعذر الحذف' : 'Could not delete',
+        })
+    }
+
+    // Cancel = while registration is still running, the organizer deletes the published event:
+    // every registrant gets a "cancelled_event" notification, then the event is soft-deleted.
     const [cancelModal, setCancelModal] = useState({ open: false, id: null, name: '' })
     const [cancelling, setCancelling] = useState(false)
-    async function handleCancelEvent() {
-        const slug = cancelModal.id
-        setCancelling(true)
-        const markCancelled = () => {
-            setOpportunities((list) => list.filter((o) => o.id !== slug))
-            toast(isRtl ? 'تم حذف الفعالية وإشعار جميع المسجّلين' : 'Event deleted and all registrants notified', 'success')
-        }
-        try {
-            await eventService.cancelEvent(slug)
-            markCancelled()
-            return true
-        } catch (err) {
-            // 404/405: the server has no cancel route yet. Until it does, the page behaves as
-            // designed (the event leaves the list on screen) but nothing is saved — a reload
-            // brings it back. TODO: delete this branch once PATCH /org/events/{slug}/cancel exists.
-            if (err?.status === 404 || err?.status === 405) {
-                markCancelled()
-                return true
-            }
-            toast(err?.message || (isRtl ? 'تعذر حذف الفعالية' : 'Could not delete the event'), 'error')
-            return false
-        } finally {
-            // The modal <dialog> sits on top of the toast, so it must close before the message is readable.
-            setCancelModal({ open: false, id: null, name: '' })
-            setCancelling(false)
-        }
+    function handleCancelEvent() {
+        return removeEventFromServer(cancelModal.id, {
+            setBusy: setCancelling,
+            closeModal: () => setCancelModal({ open: false, id: null, name: '' }),
+            successMessage: isRtl ? 'تم حذف الفعالية وإشعار جميع المسجّلين' : 'Event deleted and all registrants notified',
+            errorFallback: isRtl ? 'تعذر حذف الفعالية' : 'Could not delete the event',
+        })
     }
 
     // مسودة إنشاء فعالية غير مكتملة (إنشاء جديد فقط، ما إلها علاقة بالتعديل) — مسودة وحدة بكل وقت

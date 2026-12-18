@@ -1,3 +1,12 @@
+// A modal <dialog> sits in the browser's top layer, above any z-index, so a
+// toast shown while one was open stayed hidden behind its backdrop. The stack
+// is a popover: showing it again puts it in the top layer, above the dialog.
+function raise(stack) {
+    if (typeof stack.showPopover !== 'function') return
+    if (stack.matches(':popover-open')) stack.hidePopover()
+    stack.showPopover()
+}
+
 // duration (ms) is optional; most toasts stay 2.6s, long messages can ask for more.
 export function toast(message, tone = 'success', duration = 2600) {
     let stack = document.getElementById('toast-stack')
@@ -6,6 +15,7 @@ export function toast(message, tone = 'success', duration = 2600) {
         stack.id = 'toast-stack'
         stack.setAttribute('role', 'status')
         stack.setAttribute('aria-live', 'polite')
+        stack.setAttribute('popover', 'manual')
         document.body.appendChild(stack)
     }
 
@@ -20,11 +30,15 @@ export function toast(message, tone = 'success', duration = 2600) {
     text.textContent = message
     el.append(icon, text)
     stack.appendChild(el)
+    raise(stack)
 
     requestAnimationFrame(() => el.classList.add('is-visible'))
     setTimeout(() => {
         el.classList.remove('is-visible')
-        setTimeout(() => el.remove(), 300)
+        setTimeout(() => {
+            el.remove()
+            if (!stack.children.length && stack.matches?.(':popover-open')) stack.hidePopover()
+        }, 300)
     }, duration)
 }
 

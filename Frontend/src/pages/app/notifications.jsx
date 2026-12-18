@@ -101,6 +101,18 @@ const KIND_LOOK = {
         category: 'application', icon: 'event_busy', iconColor: 'text-error', iconBg: 'bg-error/10', iconBorder: 'border-error/20',
         accent: 'bg-error', badge: { en: 'Event Cancelled', ar: 'إلغاء فعالية' }, badgeColor: 'text-error', target: 'none',
     },
+    // A day before an event the student was accepted in.
+    event_reminder: {
+        category: 'deadline', icon: 'alarm', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
+        accent: 'var(--accent)', badge: { en: 'Event Reminder', ar: 'تذكير بموعد' }, badgeColor: 'text-primary',
+        action: { en: 'View event', ar: 'عرض الفعالية' }, target: 'event',
+    },
+    // An organization the student registered with published a post.
+    new_post: {
+        category: null, icon: 'campaign', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
+        accent: null, badge: { en: 'New Post', ar: 'منشور جديد' }, badgeColor: 'text-primary',
+        action: { en: 'View post', ar: 'عرض المنشور' }, target: 'post',
+    },
 }
 const DEFAULT_LOOK = {
     category: null, icon: 'notifications', iconColor: 'text-primary', iconBg: 'bg-primary/10', iconBorder: 'border-primary/20',
@@ -123,6 +135,10 @@ function toNotif(n) {
         ? `/app/team-dashboard?team=${data.team_id}`
         : look.target === 'event' && data.event_slug
         ? opportunityUrl(data.event_slug)
+        : look.target === 'post' && data.post_id
+        ? `/app/posts?post=${encodeURIComponent(data.post_id)}`
+        : look.target === 'post'
+        ? '/app/posts'
         : look.target === 'invitations'
         ? `/app/my-applications?tab=pending${data.invitation_id ? `&invitation=${data.invitation_id}` : ''}`
         : look.target === 'none'

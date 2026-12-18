@@ -11,6 +11,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { teamService } from '../../services/user/teamService.js'
 import { eventService } from '../../services/user/eventService.js'
 import { fetchAllPages, initialsAvatar, relativeTime, toastApiError, readSelected } from './studentApi.js'
+import { majorLabel, cityLabel } from '../../utils/studentOptions.js'
 
 const ACTIVE_STATUSES = ['pending', 'confirmed']
 
@@ -533,12 +534,15 @@ export default function TeamDashboard() {
                                     <span className="w-2 h-2 rounded-full bg-primary" />
                                     <span>{ar ? 'رتبتك: عضو بالفريق' : 'Your Role: Team Member'}</span>
                                 </div>
-                                {/* While the organization reviews the team the roster is frozen (the API refuses to let anyone leave). */}
+                                {/* While the organization reviews the team the roster is frozen (the API refuses to let anyone leave).
+                                    After a rejection the members' registrations are already ended, so there is nothing to leave. */}
                                 <button
                                     onClick={() => setMemberLeaveModal(true)}
-                                    disabled={team?.submission_status === 'submitted'}
+                                    disabled={team?.submission_status === 'submitted' || team?.submission_status === 'rejected'}
                                     title={team?.submission_status === 'submitted'
                                         ? (ar ? 'لا يمكن مغادرة الفريق أثناء مراجعة المنظمة، ستتمكن من ذلك بعد ردّها.' : 'You cannot leave while the organization reviews the team. You can once it responds.')
+                                        : team?.submission_status === 'rejected'
+                                        ? (ar ? 'رفضت المنظمة الفريق، وانتهى تسجيلك في هذه المسابقة.' : 'The organization rejected the team; your registration has ended.')
                                         : undefined}
                                     className="flex items-center gap-2 px-5 py-2.5 rounded-full border border-error/40 text-error hover:bg-error/10 font-label-md text-xs transition-all active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:active:scale-100"
                                 >
@@ -567,6 +571,27 @@ export default function TeamDashboard() {
                                     ? 'أُغلق الفريق وأُلغيت تسجيلات أعضائه في هذه المسابقة، غالباً لأن عدد أعضائه كان أقل من الحد الأدنى عند إغلاق التسجيل. لم يعد بالإمكان إضافة أعضاء أو إرساله.'
                                     : "The team was closed and its members' registrations for this competition were cancelled, usually because it was under the minimum size when registration closed. It can no longer take members or be submitted."}
                             </p>
+                        </div>
+                    </div>
+                )}
+
+                {/* The organization rejected the team (submission_status 'rejected'), with its reason when given. */}
+                {!isClosed && team?.submission_status === 'rejected' && (
+                    <div role="alert" className="mb-6 p-4 rounded-2xl bg-error/10 text-on-surface border border-error/40 flex items-start gap-3 shadow-sm">
+                        <span className="material-symbols-outlined text-error text-2xl shrink-0">cancel</span>
+                        <div className="text-sm leading-relaxed">
+                            <p className="font-bold mb-0.5">{ar ? 'رفضت المنظمة هذا الفريق' : 'The organization rejected this team'}</p>
+                            <p>
+                                {ar
+                                    ? 'انتهى تسجيل أعضاء الفريق في هذه المسابقة، ولم يعد بالإمكان إضافة أعضاء أو إرساله.'
+                                    : "The members' registrations for this competition have ended. The team can no longer take members or be submitted."}
+                            </p>
+                            {team?.rejection_reason && (
+                                <p className="mt-1">
+                                    <span className="font-semibold">{ar ? 'السبب: ' : 'Reason: '}</span>
+                                    <span dir="auto">{team.rejection_reason}</span>
+                                </p>
+                            )}
                         </div>
                     </div>
                 )}
@@ -755,7 +780,7 @@ export default function TeamDashboard() {
                                                         </span>
                                                     </div>
                                                     <p className="text-xs text-on-surface-variant mt-0.5">
-                                                        {[inv.major, inv.city, inv.createdAt ? relativeTime(inv.createdAt, ar) : '']
+                                                        {[majorLabel(inv.major, ar), cityLabel(inv.city, ar), inv.createdAt ? relativeTime(inv.createdAt, ar) : '']
                                                             .filter(Boolean)
                                                             .join(' · ')}
                                                     </p>

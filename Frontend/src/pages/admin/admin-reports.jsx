@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useLanguage } from '../../hooks/useLanguage'
-import './admin-reports-data.js'
 import { initAdminReports } from './admin-reports.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
@@ -12,7 +11,8 @@ export default function AdminReports() {
     const { language } = useLanguage()
     const ar = language === 'ar'
 
-    useEffect(() => initAdminReports(), [])
+    // السكربت بيرسم الجدول؛ بيرجع يشتغل لما تتغيّر اللغة عشان النصوص
+    useEffect(() => initAdminReports(ar), [ar])
 
     return (
         <>
@@ -33,14 +33,14 @@ export default function AdminReports() {
                             </div>
                             <div className="mt-3 text-start">
                                 <p className="text-4xl font-extrabold text-white tracking-tight" id="stat-total">
-                                    23
+                                    0
                                 </p>
                                 <p className="text-sm font-medium text-white/90 mt-1">
                                     {ar ? 'إجمالي التقارير' : 'Total Reports'}
                                 </p>
                             </div>
                             <div className="mt-4 w-full bg-white/25 h-1.5 rounded-full overflow-hidden">
-                                <div className="bg-white h-full rounded-full" style={{ width: '78%' }} />
+                                <div className="bg-white h-full rounded-full" id="stat-total-bar" style={{ width: '0%', transition: 'width .6s' }} />
                             </div>
                         </div>
 
@@ -52,7 +52,7 @@ export default function AdminReports() {
                                     <span className="material-symbols-outlined text-2xl">event</span>
                                 </div>
                                 <p className="text-4xl font-extrabold text-on-surface tracking-tight" id="stat-month">
-                                    10
+                                    0
                                 </p>
                                 <p className="text-sm font-medium text-on-surface-variant mt-1">
                                     {ar ? 'تقارير هذا الشهر' : 'Reports This Month'}
@@ -72,7 +72,7 @@ export default function AdminReports() {
                                     <path
                                         id="stat-month-circle"
                                         style={{ stroke: "var(--primary, #FF4D2E)" }}
-                                        strokeDasharray="43, 100"
+                                        strokeDasharray="0, 100"
                                         strokeWidth="3.5"
                                         strokeLinecap="round"
                                         fill="none"
@@ -80,7 +80,7 @@ export default function AdminReports() {
                                     />
                                 </svg>
                                 <span id="stat-month-pct" className="absolute text-sm font-bold text-on-surface">
-                                    43%
+                                    0%
                                 </span>
                             </div>
                         </div>
@@ -328,6 +328,7 @@ export default function AdminReports() {
                         <tbody id="preview-table-body" />
                     </table>
                 </div>
+                <p id="preview-table-note" className="text-label-sm text-on-surface-variant" style={{ marginTop: 8 }} hidden={true} />
                 <div className="confirm-dialog__actions" style={{ marginTop: 18 }}>
                     <button type="button" className="btn-secondary" id="btn-download-excel">
                         {ar ? 'تنزيل Excel' : 'Download Excel'}

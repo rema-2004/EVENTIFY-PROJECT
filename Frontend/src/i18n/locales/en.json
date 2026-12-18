@@ -1263,11 +1263,16 @@
         "ctaTalk": "Talk to us"
     },
     "contact": {
+        "doorHint": "Hover or tap the door to open",
+        "sendEmail": "Send an email",
+        "locationTitle": "Our location",
+        "locationValue": "Amman, Jordan",
+        "locationDesc": "From the heart of Amman, connecting Jordan's students with the opportunities that shape their future.",
         "tag": "Contact",
         "title": "Talk to the EVENTIFY team",
         "intro": "Questions about your account, an opportunity you published, or bringing your organization onto the platform — this reaches us.",
         "emailTitle": "Email us",
-        "emailDesc": "We reply within one working day.",
+        "emailDesc": "For any question or suggestion, write to us here.",
         "callTitle": "Call us",
         "callDesc": "Sunday to Thursday, 9:00 — 17:00",
         "visitTitle": "Visit us",
@@ -1649,7 +1654,7 @@
         "s291": "FOR STUDENTS",
         "s293": "EVENTIFY",
         "s294": "The AI-powered hub for competitions, workshops, courses and internships — matched to the skills you actually have.",
-        "s295": "hello@eventify.io",
+        "s295": "eventify.jo@gmail.com",
         "s296": "Amman, Jordan",
         "s297": "Product",
         "s298": "Opportunities",
@@ -1875,7 +1880,7 @@
         "termsTitle": "Terms of service",
         "termsIntro": "The rules for using EVENTIFY, for students and for the organizations publishing on it.",
         "updated": "Last updated 4 September 2026",
-        "contactForm": "contact form",
+        "contactForm": "contact page",
         "privacy": {
             "h1": "What we collect",
             "p1": "Two kinds of data. First, what you give us: your name, email, university or organization, the skills on your profile, the files you attach to an application, and the messages you send us. Second, what your use of the platform produces: which opportunities you open, save and apply to, and the match scores generated from your profile.",
@@ -1892,12 +1897,12 @@
             "p5": "Application records stay for as long as your account is open, so you can see your own history. Delete your account and the profile, files and application history are removed within 30 days. Aggregate counts that cannot identify you — such as how many people applied to an event — remain with the organization.",
             "h6": "Your controls",
             "p6li1": "Edit or remove anything on your profile at any time from your settings.",
-            "p6li2": "Request a copy of your data, or its deletion, by writing to hello@eventify.io.",
+            "p6li2": "Request a copy of your data, or its deletion, by writing to eventify.jo@gmail.com.",
             "p6li3": "Turn deadline and status notifications off without closing your account.",
             "h7": "Cookies",
             "p7": "We use one functional cookie to keep you signed in and a local preference for your light or dark theme. No advertising or cross-site tracking cookies are set.",
             "h8": "Questions",
-            "p8": "Write to hello@eventify.io or use the",
+            "p8": "Write to eventify.jo@gmail.com or use the",
             "p8b": "We answer within one working day."
         },
         "terms": {
@@ -1922,7 +1927,7 @@
             "h8": "Changes",
             "p8": "If these terms change materially, we notify account holders before the change takes effect. Continuing to use EVENTIFY after that date means the new terms apply.",
             "h9": "Contact",
-            "p9": "Questions about these terms go to hello@eventify.io."
+            "p9": "Questions about these terms go to eventify.jo@gmail.com."
         }
     },
     "adminAiHub": {

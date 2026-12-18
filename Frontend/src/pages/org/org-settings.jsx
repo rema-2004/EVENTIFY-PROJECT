@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import { toast } from '../../utils/toast.js'
+import { localizeApiMessage } from '../../utils/apiMessages.js'
 import { useOrgPageControls } from './useOrgPageControls.js'
 import LangToggleBtn from '../../components/org/LangToggleBtn'
 import '../../styles/org/sidebar.css'
@@ -129,7 +130,7 @@ export default function OrgSettings() {
             const res = await profileService.updateProfile(body)
             await refresh().catch(() => {})
             setForm(formFromAccount(res.data))
-            toast(res.message || t('تم حفظ الإعدادات', 'Settings saved successfully'))
+            toast(localizeApiMessage(res.message) || t('تم حفظ الإعدادات', 'Settings saved successfully'))
         } catch (err) {
             toast(firstError(err, t('تعذّر حفظ الإعدادات.', 'Could not save your settings.')), 'error')
         } finally {
@@ -144,7 +145,7 @@ export default function OrgSettings() {
         try {
             const res = await profileService.uploadLogo(file)
             await refresh().catch(() => {})
-            toast(res.message || t('تم حفظ الشعار', 'Logo saved'))
+            toast(localizeApiMessage(res.message) || t('تم حفظ الشعار', 'Logo saved'))
         } catch (err) {
             toast(firstError(err, t('تعذّر رفع الشعار.', 'Could not upload the logo.')), 'error')
         } finally {
@@ -158,7 +159,7 @@ export default function OrgSettings() {
         try {
             const res = await profileService.deleteLogo()
             await refresh().catch(() => {})
-            toast(res.message || t('تم حذف الشعار', 'Logo removed'))
+            toast(localizeApiMessage(res.message) || t('تم حذف الشعار', 'Logo removed'))
         } catch (err) {
             toast(firstError(err, t('تعذّر حذف الشعار.', 'Could not remove the logo.')), 'error')
         } finally {
@@ -195,7 +196,7 @@ export default function OrgSettings() {
             const res = await profileService.changePassword(pw)
             setPw(EMPTY_PW)
             setPwOpen(false)
-            toast(res.message || t('تم تغيير كلمة المرور', 'Password changed successfully'))
+            toast(localizeApiMessage(res.message) || t('تم تغيير كلمة المرور', 'Password changed successfully'))
         } catch (err) {
             if (err?.errors) {
                 setPwErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
@@ -257,7 +258,7 @@ export default function OrgSettings() {
         try {
             const res = await profileService.uploadLicense(file)
             await refresh().catch(() => {})
-            toast(res.message || t('تم حفظ الترخيص', 'License saved'))
+            toast(localizeApiMessage(res.message) || t('تم حفظ الترخيص', 'License saved'))
         } catch (err) {
             toast(firstError(err, t('تعذّر رفع الترخيص.', 'Could not upload the license.')), 'error')
         } finally {

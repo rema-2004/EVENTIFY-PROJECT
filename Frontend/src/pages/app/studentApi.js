@@ -146,12 +146,17 @@ export function eventToCard(ev, ar) {
         applicantsCount: ev.approved_count,
         seatsLeft: ev.seats_left,
         isFull: Boolean(ev.is_full),
-        isRegistrationOpen: Boolean(ev.is_registration_open),
+        // The API's is_registration_open looks at the dates only; a full event is not open either.
+        isRegistrationOpen: Boolean(ev.is_registration_open) && !ev.is_full,
     }
 }
 
-/** Fetches every page of a paginated list endpoint (capped to keep traffic modest). */
-export async function fetchAllPages(fetchPage, params = {}, maxPages = 5) {
+/**
+ * Fetches every page of a paginated list endpoint. The API pages by 15, and these lists
+ * are searched and matched on the client (explore, my registrations, saved), so the cap
+ * is a safety stop only: 40 pages = 600 items.
+ */
+export async function fetchAllPages(fetchPage, params = {}, maxPages = 40) {
     const first = await fetchPage({ ...params, page: 1 })
     let items = first?.data || []
     const last = Math.min(first?.meta?.last_page || 1, maxPages)

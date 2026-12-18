@@ -43,8 +43,7 @@ export default function Footer() {
                     <div>
                         <h4>{t('footer.getInTouch')}</h4>
                         <ul>
-                            <li><a href="mailto:hello@eventify.io">hello@eventify.io</a></li>
-                            <li><a href="tel:+96265001200">+962 6 500 1200</a></li>
+                            <li><a href="mailto:eventify.jo@gmail.com" dir="ltr">eventify.jo@gmail.com</a></li>
                             <li><Link to="/contact">{t('footer.location')}</Link></li>
                         </ul>
                     </div>

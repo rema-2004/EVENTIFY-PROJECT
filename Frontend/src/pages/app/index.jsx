@@ -357,8 +357,14 @@ export default function AppHome() {
         : card.participationType === 'team'
         ? (ar ? `فرق من ${card.minTeamSize || 2}-${card.maxTeamSize || 4}` : `Teams of ${card.minTeamSize || 2}-${card.maxTeamSize || 4}`)
         : (ar ? 'متاح فردي أو فرق' : 'Solo or Teams')
+    // No registration deadline: registration closes when the event starts.
+    const closesAt = card.deadlineIso || card.startIso
     const timing = card.isRegistrationOpen
-        ? (ar ? `التسجيل مفتوح حتى ${formatDate(card.deadlineIso, ar, { month: 'short', day: 'numeric' })}` : `Registration open until ${formatDate(card.deadlineIso, ar, { month: 'short', day: 'numeric' })}`)
+        ? (closesAt
+            ? (ar ? `التسجيل مفتوح حتى ${formatDate(closesAt, ar, { month: 'short', day: 'numeric' })}` : `Registration open until ${formatDate(closesAt, ar, { month: 'short', day: 'numeric' })}`)
+            : (ar ? 'التسجيل مفتوح' : 'Registration open'))
+        : card.isFull
+        ? (ar ? 'اكتمل العدد' : 'Fully booked')
         : (ar ? 'التسجيل مغلق' : 'Registration closed')
     return (
     <div

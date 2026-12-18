@@ -82,7 +82,9 @@ function reportFromApi(r) {
         id: r.id,
         name: r.name,
         type: TYPE_FROM_API[r.type] || r.type,
-        event: r.event?.title || 'All Events',
+        // An event performance report whose event was deleted comes without its
+        // event: it covered one event, not all of them.
+        event: r.event?.title || (r.type === 'event_performance' ? DELETED_EVENT : 'All Events'),
         period: PERIOD_FROM_API[r.period?.type] || 'Custom',
         periodStart: r.period?.start_date || '',
         periodEnd: r.period?.end_date || '',
@@ -97,7 +99,16 @@ function getLocalizedType(type, isAr) {
     return found ? (isAr ? found.title.ar : found.title.en) : type
 }
 
+const DELETED_EVENT = 'Deleted event'
+
+// The first field error of a 422 (e.g. "The report name is required."), else the general message.
+function firstApiError(err) {
+    const errors = err?.errors && typeof err.errors === 'object' ? Object.values(err.errors).flat() : []
+    return errors.find(Boolean) || err?.message || ''
+}
+
 function getLocalizedEvent(ev, isAr) {
+    if (ev === DELETED_EVENT) return isAr ? 'فعالية محذوفة' : 'Deleted event'
     if (!ev || ev === 'All Events') return isAr ? 'جميع الفعاليات' : 'All Events'
     return ev
 }
@@ -687,7 +698,7 @@ export default function OrgReportCenter() {
                 toast(isAr ? 'تم إنشاء التقرير بنجاح' : 'Report created successfully')
                 setPreviewModal({ open: true, report: newReport, snapshot: newReport.snapshot })
             })
-            .catch(err => toast(err?.message || (isAr ? 'تعذّر إنشاء التقرير' : 'Could not create the report')))
+            .catch(err => toast(firstApiError(err) || (isAr ? 'تعذّر إنشاء التقرير' : 'Could not create the report'), 'error'))
             .finally(() => setCreating(false))
     }
 
@@ -711,7 +722,7 @@ export default function OrgReportCenter() {
                 closeRenameModal()
                 toast(isAr ? 'تمت إعادة تسمية التقرير' : 'Report renamed')
             })
-            .catch(err => toast(err?.message || (isAr ? 'تعذّر تعديل الاسم' : 'Could not rename the report')))
+            .catch(err => toast(firstApiError(err) || (isAr ? 'تعذّر تعديل الاسم' : 'Could not rename the report'), 'error'))
     }
 
     function handleDelete() {

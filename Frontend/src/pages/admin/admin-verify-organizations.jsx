@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import AdminPager from '../../components/admin/AdminPager'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -18,6 +19,11 @@ const STATUS_TABS = [
     { status: 'accepted', en: 'Verified', ar: 'موثّقة' },
     { status: 'rejected', en: 'Rejected', ar: 'مرفوضة' },
 ]
+
+// The backend sends the organization type as an English constant
+const ORG_TYPE_AR = { University: 'جامعة', Company: 'شركة', NGO: 'منظمة غير ربحية', Government: 'جهة حكومية', Startup: 'شركة ناشئة', Other: 'أخرى' }
+const orgTypeLabel = (type, ar) => (ar && ORG_TYPE_AR[type]) || type || ''
+const REASON_MAX = 1000 // RejectOrganizationRequest: max:1000
 
 const formatDate = (iso, ar) => (iso ? new Date(iso).toLocaleDateString(ar ? 'ar-JO' : 'en-GB') : '—')
 const formatSize = (bytes) => {
@@ -70,10 +76,12 @@ export default function AdminVerifyOrganizations() {
     const [search, setSearch] = useState('')
     const [page, setPage] = useState(1)
 
-    // All organizations that finished registration, pending first.
+    // All organizations that finished registration, pending first. The backend
+    // has no search, so every page is loaded (15 each, up to 1500 orgs);
+    // a cap of 5 pages used to hide the oldest requests, often pending ones.
     const loadOrganizations = useCallback(async () => {
         try {
-            const { items, meta } = await fetchAllPages(adminVerifyOrganizationsService.list, { status: 'all' })
+            const { items, meta } = await fetchAllPages(adminVerifyOrganizationsService.list, { status: 'all' }, 100)
             setOrganizations(items.map(toOrg).sort((x, y) => STATUS_ORDER[x.status === 'accepted' ? 'approved' : x.status] - STATUS_ORDER[y.status === 'accepted' ? 'approved' : y.status]))
             if (meta?.summary) setSummary(meta.summary)
             setLoadError(null)
@@ -85,6 +93,21 @@ export default function AdminVerifyOrganizations() {
     }, [ar])
 
     useEffect(() => { loadOrganizations() }, [loadOrganizations])
+
+    // ?org=<id> (من إشعار طلب التوثيق): بتنفتح نافذة هاي المنظمة مباشرة
+    const [searchParams, setSearchParams] = useSearchParams()
+    const orgParam = searchParams.get('org')
+    useEffect(() => {
+        if (!orgParam || loading) return
+        setSearchParams((prev) => { prev.delete('org'); return prev }, { replace: true })
+        const target = organizations.find((o) => String(o.id) === orgParam)
+        if (target) { setViewingOrg(target); return }
+        if (loadError) return
+        // Not in the loaded list: ask the backend for this one organization
+        adminVerifyOrganizationsService.show(orgParam)
+            .then((res) => { if (res?.data) setViewingOrg(toOrg(res.data)) })
+            .catch(() => toast(ar ? 'هذه المنظمة غير موجودة.' : 'This organization was not found.', 'error'))
+    }, [orgParam, loading, organizations, loadError, ar, setSearchParams])
 
     // Escape closes the top window: the reject dialog first, then the license window.
     useEffect(() => {
@@ -152,7 +175,8 @@ export default function AdminVerifyOrganizations() {
             const url = window.URL.createObjectURL(blob)
             const a = document.createElement('a')
             a.href = url
-            a.download = `license-${org.slug || org.id}.pdf`
+            // Keep the uploaded file's own name and type (PDF or image)
+            a.download = org.file?.name || `license-${org.slug || org.id}`
             document.body.appendChild(a)
             a.click()
             a.remove()
@@ -172,7 +196,11 @@ export default function AdminVerifyOrganizations() {
     const totalPages = Math.max(1, Math.ceil(matching.length / PAGE_SIZE))
     const currentPage = Math.min(page, totalPages)
     const visibleOrgs = matching.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
-    const countFor = (status) => (status === 'all' ? organizations.length : organizations.filter((o) => o.status === status).length)
+    // Tab counts are the backend's platform totals, like the stat cards
+    const SUMMARY_KEY = { pending: 'pending', accepted: 'approved', rejected: 'rejected' }
+    const countFor = (status) => (status === 'all'
+        ? (summary.pending || 0) + (summary.approved || 0) + (summary.rejected || 0)
+        : summary[SUMMARY_KEY[status]] || 0)
     const changePage = (p) => { setPage(p); window.scrollTo({ top: 0, behavior: 'smooth' }) }
 
     const pendingCount = summary.pending
@@ -279,7 +307,7 @@ export default function AdminVerifyOrganizations() {
                                             <h3 className="text-title-lg font-semibold">{org.name}</h3>
                                             {org.status === 'pending' && <span className="badge badge--pending">{ar ? 'قيد المراجعة' : 'Pending'}</span>}
                                             {org.status === 'accepted' && (
-                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30shadow-sm">
+                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30 shadow-sm">
                                                     <span className="material-symbols-outlined text-[16px]">check_circle</span>
                                                     {ar ? 'تم التحقق' : 'Verified'}
                                                 </span>
@@ -291,7 +319,7 @@ export default function AdminVerifyOrganizations() {
                                                 </span>
                                             )}
                                         </div>
-                                        <p className="text-on-surface-variant text-sm">{[org.orgType, [org.city, org.country].filter(Boolean).join(', '), org.docsCount ? (ar ? (org.docsCount === 1 ? 'وثيقة مرفقة' : `${org.docsCount} وثائق مرفقة`) : `${org.docsCount} document${org.docsCount === 1 ? '' : 's'} attached`) : null].filter(Boolean).join(' · ')}</p>
+                                        <p className="text-on-surface-variant text-sm">{[orgTypeLabel(org.orgType, ar), [org.city, org.country].filter(Boolean).join(', '), org.docsCount ? (ar ? (org.docsCount === 1 ? 'وثيقة مرفقة' : `${org.docsCount} وثائق مرفقة`) : `${org.docsCount} document${org.docsCount === 1 ? '' : 's'} attached`) : null].filter(Boolean).join(' · ')}</p>
                                         {org.status === 'rejected' && org.rejectionReason && (
                                             <p className="mt-1 text-xs text-red-600 dark:text-red-300">{ar ? 'سبب الرفض: ' : 'Rejection reason: '}{org.rejectionReason}</p>
                                         )}
@@ -327,6 +355,7 @@ export default function AdminVerifyOrganizations() {
                                                     type="button"
                                                     className="btn-danger-outline hover:bg-red-50 transition-colors cursor-pointer text-xs py-2 px-3.5"
                                                     onClick={() => openRejectDialog(org)}
+                                                    disabled={busyId === org.id}
                                                 >
                                                     {ar ? 'رفض' : 'Reject'}
                                                 </button>
@@ -441,7 +470,7 @@ export default function AdminVerifyOrganizations() {
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
                                     <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'الجهة والموقع' : 'Organization & location'}</p>
                                     <p className="font-semibold text-gray-900 dark:text-white mt-0.5">
-                                        {[viewingOrg.orgType, [viewingOrg.city, viewingOrg.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || '—'}
+                                        {[orgTypeLabel(viewingOrg.orgType, ar), [viewingOrg.city, viewingOrg.country].filter(Boolean).join(', ')].filter(Boolean).join(' · ') || '—'}
                                     </p>
                                 </div>
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
@@ -451,7 +480,7 @@ export default function AdminVerifyOrganizations() {
                                     </p>
                                 </div>
                                 <div className="bg-white/85 backdrop-blur-sm p-3 rounded-xl border border-gray-100 dark:border-white/10 shadow-2xs">
-                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'تاريخ التوثيق وتنسيق الملف' : 'Issue Date & Format'}</p>
+                                    <p className="text-gray-500 dark:text-gray-400 font-medium">{ar ? 'تاريخ إرسال الطلب والملف' : 'Request date & file'}</p>
                                     <p className="font-semibold text-gray-900 dark:text-white mt-0.5">
                                         {formatDate(viewingOrg.submittedAt, ar)}{viewingOrg.file ? ` • ${viewingOrg.file.name} (${formatSize(viewingOrg.file.size)})` : ''}
                                     </p>
@@ -479,7 +508,7 @@ export default function AdminVerifyOrganizations() {
                                 className="flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs font-bold text-gray-800 bg-gray-100 hover:bg-gray-200 dark:text-white dark:bg-[#23262c] dark:hover:bg-[#2b2f36] transition-all cursor-pointer active:scale-95"
                             >
                                 <span className="material-symbols-outlined text-[18px]">download</span>
-                                <span>{downloadingLicense ? (ar ? 'جاري التحميل...' : 'Downloading...') : (ar ? 'تحميل الوثيقة الأصلية (PDF)' : 'Download Original File')}</span>
+                                <span>{downloadingLicense ? (ar ? 'جاري التحميل...' : 'Downloading...') : (ar ? 'تحميل الوثيقة الأصلية' : 'Download Original File')}</span>
                             </button>
 
                             <div className="flex items-center gap-2">
@@ -488,6 +517,7 @@ export default function AdminVerifyOrganizations() {
                                         <button
                                             type="button"
                                             onClick={() => openRejectDialog(viewingOrg)}
+                                            disabled={busyId === viewingOrg.id}
                                             className="px-4 py-2.5 rounded-2xl text-xs font-bold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 dark:text-red-300 dark:bg-red-500/10 dark:hover:bg-red-500/20 dark:border-red-500/30 transition-colors cursor-pointer"
                                         >
                                             {ar ? 'رفض الطلب' : 'Reject'}
@@ -544,7 +574,8 @@ export default function AdminVerifyOrganizations() {
                             rows={4}
                             value={rejectReason}
                             onChange={(e) => setRejectReason(e.target.value)}
-                            placeholder={ar ? 'اكتبي سبب الرفض هون...' : 'Write the rejection reason here...'}
+                            maxLength={REASON_MAX}
+                            placeholder={ar ? 'اكتب سبب الرفض…' : 'Write the rejection reason here...'}
                             autoFocus
                         />
                         <div className="flex items-center justify-end gap-2 pt-1">

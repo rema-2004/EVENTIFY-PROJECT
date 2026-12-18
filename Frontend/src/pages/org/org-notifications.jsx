@@ -19,13 +19,15 @@ import { toast } from '../../utils/toast.js'
 // ?unread=1 / ?kind=…): opening a tab sends its one request. The only number
 // the API gives is meta.unread_count, shown on the "unread" tab.
 // What an organization acts on: teams waiting for its decision first, then
-// changes to teams it already approved, then cancellations (freed seats).
+// changes to teams it already approved, then cancellations (freed seats),
+// then the admin's decisions about the organization and its events.
 const FILTERS = [
     { key: 'all', en: 'All', ar: 'الكل', params: {} },
     { key: 'unread', en: 'Unread', ar: 'غير المقروءة', params: { unread: true } },
     { key: 'review', en: 'Team requests', ar: 'طلبات الفرق', params: { kind: orgKindsOf('review') } },
     { key: 'changes', en: 'Team changes', ar: 'تغييرات الفرق', params: { kind: orgKindsOf('changes') } },
     { key: 'cancellations', en: 'Cancellations', ar: 'الإلغاءات', params: { kind: orgKindsOf('cancellations') } },
+    { key: 'platform', en: 'Admin decisions', ar: 'قرارات الإدارة', params: { kind: orgKindsOf('platform') } },
 ]
 
 export default function OrgNotifications() {
