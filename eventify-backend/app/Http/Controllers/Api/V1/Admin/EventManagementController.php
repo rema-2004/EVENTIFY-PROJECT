@@ -73,6 +73,10 @@ class EventManagementController extends Controller
      * (submitted = pending, approved = confirmed, rejected = rejected).
      * Cancelled registrations, closed teams and teams that were never
      * submitted are not part of the list or the cards.
+     *
+     * Team rows also carry leader_name and members (the approved roster,
+     * with id, name, email and role) — the same people the organization
+     * sees on its side.
      */
     public function registrations(Request $request, Event $event): JsonResponse
     {
@@ -106,17 +110,56 @@ class EventManagementController extends Controller
 
         $page = $rows->orderByDesc('registered_at')->orderByDesc('id')->orderBy('type')->paginate(15);
 
-        $page->through(fn ($row) => [
-            'id' => (int) $row->id,
-            'type' => $row->type,
-            'name' => $row->name,
-            'email' => $row->email,
-            'members_count' => $row->type === 'team' ? (int) $row->members_count : null,
-            'status' => $row->status,
-            'registered_at' => $row->registered_at
-                ? Carbon::parse($row->registered_at, 'UTC')->toIso8601String()
-                : null,
-        ]);
+        // Teams on this page: load the leader and the approved roster once
+        // for the whole page (one query), so every team row can also show
+        // who leads it and who is in it.
+        $teamIds = [];
+        foreach ($page->items() as $row) {
+            if ($row->type === 'team') {
+                $teamIds[] = (int) $row->id;
+            }
+        }
+
+        $teams = $teamIds === []
+            ? collect()
+            : Team::query()
+                ->whereIn('id', $teamIds)
+                ->with(['leader', 'approvedMembers.user'])
+                ->get()
+                ->keyBy('id');
+
+        $page->through(function ($row) use ($teams) {
+            $isTeam = $row->type === 'team';
+
+            $payload = [
+                'id' => (int) $row->id,
+                'type' => $row->type,
+                'name' => $row->name,
+                'email' => $row->email,
+                'members_count' => $isTeam ? (int) $row->members_count : null,
+                'status' => $row->status,
+                'registered_at' => $row->registered_at
+                    ? Carbon::parse($row->registered_at, 'UTC')->toIso8601String()
+                    : null,
+            ];
+
+            if ($isTeam) {
+                $team = $teams->get((int) $row->id);
+
+                $payload['leader_name'] = $team?->leader?->name;
+
+                $payload['members'] = $team
+                    ? $team->approvedMembers->map(fn (TeamMember $m) => [
+                        'id' => (int) $m->user->id,
+                        'name' => $m->user->name,
+                        'email' => $m->user->email,
+                        'role' => $m->role,
+                    ])->values()->all()
+                    : [];
+            }
+
+            return $payload;
+        });
 
         $payload = $this->successWithPagination($page, 'Registrations retrieved')->getData(true);
         $payload['meta']['summary'] = [
