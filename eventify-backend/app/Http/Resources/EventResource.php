@@ -11,11 +11,13 @@ class EventResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        // One count per event, and none at all for events without a limit.
-        $accepted = $this->capacity !== null ? $this->confirmedCount() : null;
+        // Approved count is always returned, even for events without a capacity.
+        $accepted = $this->confirmedCount();
 
         // Seats approved teams keep for a replacement are not free either.
-        $seatsLeft = $accepted !== null
+        // Only events with a capacity have free seats; capacity = null means
+        // seats_left stays null and is_full stays false.
+        $seatsLeft = $this->capacity !== null
             ? max(0, $this->capacity - $accepted - $this->reservedSeatsCount())
             : null;
 
@@ -35,15 +37,15 @@ class EventResource extends JsonResource
             'status' => $this->status,
             'admin_notes' => $this->admin_notes,
             // displayStatus() only computes upcoming/live/ended for PUBLISHED events,
-           // so it returns null for draft / pending_review / rejected / etc.
-          // Fall back to the workflow status so this field is never null.
+            // so it returns null for draft / pending_review / rejected / etc.
+            // Fall back to the workflow status so this field is never null.
             'display_status' => $this->displayStatus() ?? $this->status,
             'is_registration_open' => $this->isRegistrationOpen(),
             // not_started / open / closed (null while the event is not published).
             'registration_status' => $this->registrationStatus(),
 
-            // Seats. capacity = null means no limit; then the other three
-            // are null / false too (no extra query for events without a limit).
+            // Seats. capacity = null means no limit; then seats_left / is_full
+            // are null / false too.
             'capacity' => $this->capacity,
             'approved_count' => $accepted,
             'seats_left' => $seatsLeft,
