@@ -35,6 +35,12 @@ class UserManagementController extends Controller
      *   organization status (pending, approved, rejected, suspended)
      * - search: part of the name or the email
      *
+     * In the "all" tab (no role) only approved organizations are listed,
+     * together with every student: the tab is for accounts the admin can
+     * act on here (suspend / activate / delete). Organizations still
+     * pending verification, or rejected, are handled on the organizations
+     * page, not this one.
+     *
      * Every row is { id, name, email, role, status, joined_at }. A student
      * and an organization can share the same id, so the pair (role, id)
      * is what identifies a row.
@@ -75,7 +81,10 @@ class UserManagementController extends Controller
         $parts = match ($role) {
             'student' => [$students],
             'organization' => [$organizations],
-            default => [$students, $organizations],
+            // "All" tab: every student + approved organizations only.
+            // Pending / rejected organizations belong to the organizations
+            // page, and must not eat into the pagination here.
+            default => [$students, $organizations->where('status', Organization::STATUS_APPROVED)],
         };
 
         foreach ($parts as $part) {
