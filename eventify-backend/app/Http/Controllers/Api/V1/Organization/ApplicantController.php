@@ -8,12 +8,15 @@ use App\Http\Resources\EventRegistrationResource;
 use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventRegistration;
+use App\Models\User;
 use App\Notifications\PlatformNotification;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class ApplicantController extends Controller
 {
@@ -64,6 +67,35 @@ class ApplicantController extends Controller
         $payload['meta']['counts'] = $this->statusCounts($event, $scope);
 
         return response()->json($payload);
+    }
+
+    /**
+     * GET /api/v1/org/events/{event}/applicants/{user}/cv
+     *
+     * Downloads the CV of a student who applied to one of the organization's
+     * events. The CV is private (stored on the local disk), so only the
+     * organization that owns the event can download it, and only for a
+     * student who actually has a registration on that event.
+     */
+    public function downloadCv(Event $event, User $user): StreamedResponse|JsonResponse
+    {
+        if ($forbidden = $this->ensureOwnsEvent($event)) {
+            return $forbidden;
+        }
+
+        $applied = EventRegistration::where('event_id', $event->id)
+            ->where('user_id', $user->id)
+            ->exists();
+
+        if (! $applied) {
+            return $this->error('This student did not apply to this event.', 404);
+        }
+
+        if (! $user->cv_path || ! Storage::disk('local')->exists($user->cv_path)) {
+            return $this->error('This applicant has not uploaded a CV.', 404);
+        }
+
+        return Storage::disk('local')->download($user->cv_path, $user->cv_original_name ?: 'cv');
     }
 
     /** "individuals" or "teams"; anything else means no filter. */
