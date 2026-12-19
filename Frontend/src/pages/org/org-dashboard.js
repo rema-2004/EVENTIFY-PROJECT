@@ -107,7 +107,7 @@ import { ammanDateIso } from '../../utils/dateTime.js'
             value: `${rate}%`,
             noTrend: true,
             hint: total
-                ? (isAr() ? `${approved} مقبول من ${total} متقدم` : `${approved} accepted of ${total} applicants`)
+                ? (isAr() ? `${approved} مقبول من ${arCount(total, 'متقدم واحد', 'متقدمَين', 'متقدمين', 'متقدماً')}` : `${approved} accepted of ${total} applicants`)
                 : (isAr() ? 'لا يوجد متقدمون بعد' : 'No applicants yet'),
         };
     }
@@ -470,7 +470,9 @@ import { ammanDateIso } from '../../utils/dateTime.js'
         const total = status.approved + status.pending + status.rejected;
         const ar = isAr();
         const totalLabel = $('#org-status-total');
-        if (totalLabel) totalLabel.textContent = ar ? `${total} طلب إجمالاً` : `${total} applications total`;
+        if (totalLabel) totalLabel.textContent = ar
+            ? (total ? `${arCount(total, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً')} إجمالاً` : 'لا توجد طلبات بعد')
+            : `${total} applications total`;
         charts.status = new Chart(ctx, {
             type: 'doughnut',
             data: {
@@ -506,7 +508,9 @@ import { ammanDateIso } from '../../utils/dateTime.js'
         const total = categories.reduce((s, c) => s + c.count, 0);
         const totalLabel = $('#org-categories-total');
         if (totalLabel) totalLabel.textContent = ar
-            ? `${total} فعالية ضمن ${categories.length} فئة`
+            ? (total
+                ? `${arCount(total, 'فعالية واحدة', 'فعاليتان', 'فعاليات', 'فعالية')} ضمن ${arCount(categories.length, 'فئة واحدة', 'فئتين', 'فئات', 'فئة')}`
+                : 'لا توجد فعاليات بعد')
             : `${total} events across ${categories.length} categories`;
         const palette = ['#FF4D2E', '#2A4FBE', '#1E7A4F', '#8A5A00'];
         charts.categories = new Chart(ctx, {

@@ -201,8 +201,9 @@ export default function App() {
                 <Route path="/org/confirm-email" element={<ConfirmEmail />} />
                 <Route path="/auth/organization-verification" element={<OrganizationVerification />} />
                 <Route path="/auth/organization-pending" element={<OrganizationPending />} />
-                <Route path="/upload-cv" element={<UploadCV />} />
-                <Route path="/wizard-form" element={<WizardForm />} />
+                {/* Old links: the onboarding pages live under /app (signed-in students only). */}
+                <Route path="/upload-cv" element={<Navigate to="/app/upload-cv" replace />} />
+                <Route path="/wizard-form" element={<Navigate to="/app/wizard-form" replace />} />
 
                 <Route
                     path="/app"

@@ -241,7 +241,8 @@ export default function Opportunity() {
     const capacityNum = Number(comp?.capacity) || 0
     const seatsLeft = comp?.seatsLeft ?? null
     const isFullyBooked = registrationClosedReason === 'full'
-    const daysLeft = daysUntil(comp?.deadlineIso)
+    // No registration deadline: registration closes when the event starts.
+    const daysLeft = daysUntil(comp?.deadlineIso || comp?.startIso)
 
     useEffect(() => {
         if (event) rememberSelected(eventToCard(event, ar))

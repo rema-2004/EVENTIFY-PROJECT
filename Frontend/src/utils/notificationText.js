@@ -75,6 +75,20 @@ const ARABIC = {
         const reason = data?.reason || String(n.message || '').split('Reason:')[1]?.trim()
         return `لم يتم اعتماد فعاليتك "${event}".${reason ? ` السبب: ${reason}` : ''}`
     },
+    // The admin's decision about the organization itself (OrganizationManagementController).
+    organization_approved: () => 'تم اعتماد منظمتك، ويمكنك الآن نشر الفعاليات.',
+    organization_rejected: (names, n, data) => {
+        const reason = data?.reason || String(n.message || '').split('Reason:')[1]?.trim()
+        return `لم يتم اعتماد طلب منظمتك.${reason ? ` السبب: ${reason}` : ''}`
+    },
+    // Sent a day before the event to accepted students (SendEventReminders).
+    event_reminder: ([event], n, data) => {
+        const when = String(n.message || '').match(/starts soon: (\d{4}-\d{2}-\d{2} \d{2}:\d{2})/)?.[1]
+        const place = data?.location ? ` في ${isolate(data.location)}` : ''
+        return `تذكير: تبدأ الفعالية "${event}" خلال أقل من 24 ساعة${when ? `، بتاريخ ${isolate(when)}` : ''}${place}.`
+    },
+    // An organization the student registered with published a post (Organization/PostController).
+    new_post: ([org, title]) => (title ? `نشرت "${org}" منشوراً جديداً: "${title}".` : `نشرت "${org}" منشوراً جديداً.`),
     team_cancelled: ([team, event]) =>
         `تم إلغاء الفريق "${team}" لأنه لم يصل إلى الحد الأدنى من الأعضاء قبل إغلاق التسجيل في "${event}".`,
 }
@@ -101,6 +115,10 @@ const NAME_FIELDS = {
     team_invitation_accepted: ['team_name'],
     team_invitation_rejected: ['team_name'],
     team_below_minimum: ['team_name'],
+    event_reminder: ['event_title'],
+    organization_approved: ['organization_name'],
+    organization_rejected: ['organization_name'],
+    new_post: ['organization_name', 'post_title'],
 }
 
 // The names for a notification: the separate fields the API sends in `data`
@@ -125,6 +143,11 @@ export function notificationText(n, ar) {
 
 // "Name" -> «Name» with the name wrapped in Unicode isolates (FSI … PDI), so an
 // English name's quotes, brackets and final dot stay in place inside Arabic text.
+// A Latin value (place, date) kept in its own direction inside the Arabic sentence.
+function isolate(value) {
+    return `\u2068${value}\u2069`
+}
+
 function isolateNames(text) {
     return text.replace(/"([^"]*)"/g, '«⁨$1⁩»')
 }

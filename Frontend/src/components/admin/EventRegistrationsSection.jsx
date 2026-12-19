@@ -3,6 +3,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 import { APP_TIME_ZONE } from '../../utils/dateTime'
 import { adminEventRegistrationsService } from '../../services/admin/adminEventRegistrationsService.js'
 import { apiErrorMessage } from '../../pages/app/studentApi.js'
+import { toast } from '../../utils/toast'
 
 // Read-only list of the students registered in one event, for admin
 // oversight (complaints, abuse checks, reports). Approve/reject stays
@@ -21,12 +22,23 @@ function toRegistration(row) {
     }
 }
 
+// عدد أعضاء الفريق بالعربي: عضو واحد، عضوان، 3-10 أعضاء، 11 فأكثر عضواً
+function membersAr(n) {
+    const rest = n % 100
+    if (n === 1) return 'عضو واحد'
+    if (n === 2) return 'عضوان'
+    if (rest >= 3 && rest <= 10) return `${n} أعضاء`
+    if (rest >= 11 && rest <= 99) return `${n} عضواً`
+    return `${n} عضو`
+}
+
 const STATUS_LABELS = {
     all: { en: 'All', ar: 'الكل' },
     confirmed: { en: 'Approved', ar: 'مقبول' },
     pending: { en: 'Pending', ar: 'قيد المراجعة' },
     rejected: { en: 'Rejected', ar: 'مرفوض' },
-    cancelled: { en: 'Cancelled', ar: 'ملغى' },
+    // A cancelled registration is one the participant withdrew themselves.
+    cancelled: { en: 'Withdrawn', ar: 'منسحب' },
 }
 
 const STATUS_FILTERS = ['all', 'confirmed', 'pending', 'rejected', 'cancelled']
@@ -57,6 +69,13 @@ export default function EventRegistrationsSection({ eventId }) {
     // shows) switches only after the old rows have faded out.
     const [selectedFilter, setSelectedFilter] = useState('all')
     const [filter, setFilter] = useState('all')
+    // البحث بالاسم أو الإيميل من الباك (الفريق: اسمه أو إيميل القائد)، بعد ما يوقف الكتابة
+    const [searchInput, setSearchInput] = useState('')
+    const [query, setQuery] = useState('')
+    useEffect(() => {
+        const timer = setTimeout(() => setQuery(searchInput.trim()), 350)
+        return () => clearTimeout(timer)
+    }, [searchInput])
     const [fadingOut, setFadingOut] = useState(false)
     const fadeTimer = useRef(null)
     const [openTeams, setOpenTeams] = useState(() => new Set())
@@ -76,8 +95,10 @@ export default function EventRegistrationsSection({ eventId }) {
 
     const loadRegistrations = useCallback(async (nextPage = 1) => {
         const myRequest = ++requestId.current
+        // A new filter (or a retry) shows the loader instead of the old rows
+        if (nextPage === 1) setLoading(true)
         try {
-            const res = await adminEventRegistrationsService.list(eventId, { status: filter, page: nextPage })
+            const res = await adminEventRegistrationsService.list(eventId, { status: filter, search: query || undefined, page: nextPage })
             if (myRequest !== requestId.current) return
             const rows = (res?.data || []).map(toRegistration)
             setRegistrations((prev) => (nextPage === 1 ? rows : [...prev, ...rows]))
@@ -87,13 +108,17 @@ export default function EventRegistrationsSection({ eventId }) {
             setError(null)
         } catch (e) {
             if (myRequest !== requestId.current) return
-            // الباك لسا ما بيدعم فلتر "ملغى" (422)، فبنعرضه فاضي بدل خطأ
+            // الباك لسا ما بيدعم فلتر "منسحب" (cancelled → 422)، فبنعرضه فاضي بدل خطأ
             if (filter === 'cancelled' && e?.status === 422) {
                 setRegistrations([])
                 setLastPage(1)
                 setError(null)
+            } else if (nextPage > 1) {
+                // "Load more" failed: keep the rows already shown and say so
+                toast(apiErrorMessage(e, ar), 'error')
             } else {
-                setError(e?.status === 403 ? 'forbidden' : (apiErrorMessage(e, ar) || 'error'))
+                // 404 = الفعالية مش مقبولة (المسجّلين بس للفعاليات المنشورة أو المنتهية) أو مش موجودة
+                setError(e?.status === 403 ? 'forbidden' : e?.status === 404 ? 'not-available' : (apiErrorMessage(e, ar) || 'error'))
             }
         } finally {
             if (myRequest === requestId.current) {
@@ -101,7 +126,7 @@ export default function EventRegistrationsSection({ eventId }) {
                 setLoadingMore(false)
             }
         }
-    }, [eventId, ar, filter])
+    }, [eventId, ar, filter, query])
 
     useEffect(() => { loadRegistrations(1) }, [loadRegistrations])
 
@@ -140,12 +165,26 @@ export default function EventRegistrationsSection({ eventId }) {
                         )}
                     </p>
                 </div>
+                <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                    <span className="material-symbols-outlined pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-outline" style={{ fontSize: 18 }} aria-hidden="true">search</span>
+                    <input
+                        type="search"
+                        className="rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface ps-9 pe-3 py-2 text-label-md w-60 max-w-full"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        maxLength={100}
+                        placeholder={t('Search by name or email...', 'ابحث بالاسم أو البريد الإلكتروني...')}
+                        aria-label={t('Search registrations', 'البحث في المسجّلين')}
+                        disabled={error === 'forbidden' || error === 'not-available'}
+                    />
+                </div>
                 <select
                     className="rounded-xl border border-outline-variant bg-surface-container-lowest text-on-surface px-3 py-2 text-label-md"
                     value={selectedFilter}
                     onChange={(e) => changeFilter(e.target.value)}
                     aria-label={t('Filter by status', 'تصفية حسب الحالة')}
-                    disabled={loading || !!error}
+                    disabled={loading || error === 'forbidden' || error === 'not-available'}
                 >
                     {STATUS_FILTERS.map((status) => (
                         <option key={status} value={status}>
@@ -153,22 +192,30 @@ export default function EventRegistrationsSection({ eventId }) {
                         </option>
                     ))}
                 </select>
+                </div>
             </div>
 
             {error ? (
                 <div className="rounded-xl bg-surface-container-low p-4 text-label-md">
                     <p className="flex items-center gap-2 font-semibold text-error">
                         <span className="material-symbols-outlined" style={{ fontSize: 20 }}>
-                            {error === 'forbidden' ? 'lock' : 'error'}
+                            {error === 'forbidden' ? 'lock' : error === 'not-available' ? 'event_busy' : 'error'}
                         </span>
                         {error === 'forbidden'
                             ? t('You are not authorized to view these registrations.', 'ليس لديك صلاحية لعرض هؤلاء المسجّلين.')
-                            : t('Could not load registrations. Please try again later.', 'تعذّر تحميل المسجّلين. حاول مرة أخرى لاحقاً.')}
+                            : error === 'not-available'
+                                ? t('Registrations are only shown for approved events, or this event link is no longer valid.', 'المسجّلون يظهرون فقط للفعاليات المقبولة، أو أن رابط الفعالية لم يعد صالحاً.')
+                                : t('Could not load registrations.', 'تعذّر تحميل المسجّلين.')}
                     </p>
                     {error === 'forbidden' && (
                         <p className="mt-1 text-on-surface-variant">
                             {t('Please sign in again with an admin account.', 'يرجى تسجيل الدخول مجدداً بحساب أدمن.')}
                         </p>
+                    )}
+                    {error !== 'forbidden' && error !== 'not-available' && (
+                        <button type="button" className="btn-secondary mt-3" onClick={() => loadRegistrations(1)}>
+                            {t('Try again', 'إعادة المحاولة')}
+                        </button>
                     )}
                 </div>
             ) : (
@@ -201,7 +248,9 @@ export default function EventRegistrationsSection({ eventId }) {
                         <p className="text-on-surface-variant">{t('Loading registrations...', 'جاري تحميل المسجّلين...')}</p>
                     ) : visible.length === 0 ? (
                         <p key={filter} className="adm-row-in text-on-surface-variant">
-                            {t('No registrations to show.', 'لا يوجد مسجّلون لعرضهم.')}
+                            {query
+                                ? t('No registrations match your search.', 'لا يوجد مسجّلون يطابقون البحث.')
+                                : t('No registrations to show.', 'لا يوجد مسجّلون لعرضهم.')}
                         </p>
                     ) : (
                         <div className="overflow-x-auto">
@@ -237,7 +286,7 @@ export default function EventRegistrationsSection({ eventId }) {
                                                             {isTeam && (
                                                                 <p className="text-xs text-on-surface-variant font-normal">
                                                                     {r.leaderName && <>{t('Leader', 'القائد')}: <bdi>{r.leaderName}</bdi>{' · '}</>}
-                                                                    {ar ? (r.user?.membersCount === 1 ? 'عضو واحد' : `${r.user?.membersCount} أعضاء`) : `${r.user?.membersCount} ${r.user?.membersCount === 1 ? 'member' : 'members'}`}
+                                                                    {ar ? membersAr(r.user?.membersCount ?? 0) : `${r.user?.membersCount} ${r.user?.membersCount === 1 ? 'member' : 'members'}`}
                                                                 </p>
                                                             )}
                                                         </div>

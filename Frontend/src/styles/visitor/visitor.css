@@ -329,6 +329,111 @@ html:not([data-theme="dark"]) .theme-toggle .fa-sun{display:none;}
   border: 1px solid var(--border); box-shadow: var(--shadow-soft);
 }
 @media(max-width: 600px) { .contact-form { padding: 24px; } }
+.contact-wrap { max-width: 920px; }
+.contact-panels { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+@media(max-width: 760px) { .contact-panels { grid-template-columns: 1fr; } }
+.contact-panel {
+  position: relative;
+  display: flex; flex-direction: column; align-items: flex-start;
+  padding: 36px 32px 32px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+  transition: transform .35s cubic-bezier(.2,.8,.2,1), border-color .35s, box-shadow .35s;
+}
+.contact-panel::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: var(--grad-brand);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+}
+.contact-panel:hover {
+  transform: translateY(-4px); border-color: var(--primary);
+  box-shadow: 0 18px 40px -12px rgba(255, 77, 46, .18);
+}
+.contact-panel-icon {
+  width: 56px; height: 56px; border-radius: 16px; background: var(--grad-brand-soft);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--primary); font-size: 22px; margin-bottom: 22px;
+  transition: transform .3s ease;
+}
+.contact-panel:hover .contact-panel-icon { transform: scale(1.08); }
+.contact-panel-label {
+  font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--text-muted); margin-bottom: 8px;
+}
+.contact-panel-value {
+  font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.35;
+  unicode-bidi: plaintext; word-break: break-word; margin-bottom: 8px;
+}
+a.contact-panel-value { transition: color .2s; }
+a.contact-panel-value:hover { color: var(--primary); }
+.contact-panel-desc { font-size: 15px; color: var(--text-muted); line-height: 1.7; margin-bottom: 26px; }
+.contact-panel-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: auto; }
+.contact-panel-actions .btn { display: inline-flex; align-items: center; gap: 8px; }
+@media(max-width: 600px) { .contact-panel { padding: 28px 22px 24px; } .contact-panel-value { font-size: 19px; } }
+/* Door cards: the info sits behind a door that swings open on hover / focus / tap */
+.contact-main { overflow-x: clip; } /* the swinging door must not add a horizontal scrollbar */
+.door-card { perspective: 1400px; min-height: 300px; }
+.door-card:hover { transform: none; }
+.door-card::before { display: none; }
+.door-inner {
+  display: flex; flex-direction: column; align-items: flex-start; width: 100%; flex: 1;
+  opacity: 0; transform: scale(.96); transition: opacity .45s ease .15s, transform .45s ease .15s;
+}
+.door {
+  position: absolute; inset: -1px; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  border: 0; border-radius: var(--radius-lg); cursor: pointer; color: #fff; font: inherit;
+  background: var(--grad-brand);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 18px 40px -16px rgba(255, 77, 46, .45);
+  transform-origin: left center; transform-style: preserve-3d;
+  transition: transform .9s cubic-bezier(.65,.05,.25,1), box-shadow .9s ease;
+}
+html[dir="rtl"] .door { transform-origin: right center; }
+.door-frame {
+  position: absolute; inset: 16px; border-radius: 14px; pointer-events: none;
+  border: 1.5px solid rgba(255,255,255,.22); background: rgba(255,255,255,.04);
+}
+.door-knob {
+  position: absolute; top: 50%; right: 18px; width: 14px; height: 14px; margin-top: -7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff 0%, #f5d7a1 45%, #b8862e 100%);
+  box-shadow: 0 2px 6px rgba(0,0,0,.35);
+}
+html[dir="rtl"] .door-knob { right: auto; left: 18px; }
+.door-icon {
+  position: relative; width: 64px; height: 64px; border-radius: 18px;
+  display: flex; align-items: center; justify-content: center; font-size: 26px;
+  background: rgba(255,255,255,.16); backdrop-filter: blur(4px);
+}
+.door-title { position: relative; font-size: 22px; font-weight: 800; }
+.door-hint {
+  position: relative; font-size: 13px; font-weight: 600; opacity: .85;
+  display: inline-flex; align-items: center; gap: 6px;
+  animation: doorHint 2.4s ease-in-out infinite;
+}
+@keyframes doorHint { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.door:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+
+/* open */
+.door-card:hover .door, .door-card:focus-within .door, .door-card.is-open .door {
+  transform: rotateY(-78deg); pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), -30px 0 50px -20px rgba(0,0,0,.25);
+}
+html[dir="rtl"] .door-card:hover .door, html[dir="rtl"] .door-card:focus-within .door, html[dir="rtl"] .door-card.is-open .door {
+  transform: rotateY(78deg);
+}
+.door-card:hover .door-inner, .door-card:focus-within .door-inner, .door-card.is-open .door-inner { opacity: 1; transform: none; }
+.door-card:hover, .door-card:focus-within, .door-card.is-open { border-color: var(--primary); }
+
+/* narrow cards: swing the door fully aside so it never covers the info */
+@media (max-width: 760px) {
+  .door { backface-visibility: hidden; }
+  .door-card:hover .door, .door-card:focus-within .door, .door-card.is-open .door { transform: rotateY(-100deg); }
+  html[dir="rtl"] .door-card:hover .door, html[dir="rtl"] .door-card:focus-within .door, html[dir="rtl"] .door-card.is-open .door { transform: rotateY(100deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .door, .door-inner { transition: opacity .2s ease; }
+  .door-card:hover .door, .door-card:focus-within .door, .door-card.is-open .door { transform: none; opacity: 0; }
+  .door-hint { animation: none; }
+}
 
 @keyframes shake {
   0%, 100% { transform: translateX(0); }

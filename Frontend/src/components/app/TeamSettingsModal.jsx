@@ -5,9 +5,9 @@ export default function TeamSettingsModal({
   isOpen,
   onClose,
   members = [],
-  currentUserId = 1,
-  teamName = 'AI Pioneers',
-  competitionName = { en: 'Global AI Innovation Challenge', ar: 'تحدي الابتكار العالمي بالذكاء الاصطناعي' },
+  currentUserId = null,
+  teamName = '',
+  competitionName = { en: '', ar: '' },
   onTransferLeadership,
   onUnregisterTeam,
 }) {

@@ -54,6 +54,7 @@ export default function UploadCV() {
     const [newSkillInput, setNewSkillInput] = useState('')
     const [isSaving, setIsSaving] = useState(false)
     const [isUnlocking, setIsUnlocking] = useState(false)
+    const [saveError, setSaveError] = useState('')
     const [activeTab, setActiveTab] = useState('basics') // 'basics' | 'skills' | 'experience' | 'projects'
 
     // Trigger analysis when a file is picked or simulated
@@ -171,12 +172,33 @@ export default function UploadCV() {
     }
 
     // Save & Finish Action
-    const handleSaveAndFinish = () => {
-        setIsSaving(true)
-        setIsUnlocking(true)
-        if (selectedFile) {
-            profileService.uploadCv(selectedFile).catch((err) => toastApiError(err, ar))
+    const handleSaveAndFinish = async () => {
+        // The API counts a profile as complete only with a headline and at least one skill;
+        // without them the student is sent back to these questions on the next login.
+        if (!formData.headline.trim()) {
+            setActiveTab('basics')
+            setSaveError(ar ? 'اكتب المسمى المهني / التخصص قبل الحفظ.' : 'Enter your professional headline before saving.')
+            return
         }
+        if (formData.skills.length === 0) {
+            setActiveTab('skills')
+            setSaveError(ar ? 'أضف مهارة واحدة على الأقل قبل الحفظ.' : 'Add at least one skill before saving.')
+            return
+        }
+        setSaveError('')
+        setIsSaving(true)
+        // The CV is uploaded first, so the profile loaded after saving already has it.
+        if (selectedFile) {
+            try {
+                await profileService.uploadCv(selectedFile)
+            } catch (err) {
+                toastApiError(err, ar)
+                setSaveError(ar ? 'تعذّر رفع ملف السيرة الذاتية. غيّر الملف وحاول مرة أخرى.' : 'The CV could not be uploaded. Change the file and try again.')
+                setIsSaving(false)
+                return
+            }
+        }
+        setIsUnlocking(true)
         setTimeout(async () => {
             const saved = await completeProfile({
                 // An emptied name keeps the account's name (toApiProfile skips a blank one).
@@ -666,6 +688,10 @@ export default function UploadCV() {
                                 ))}
                             </div>
                         </div>
+                    )}
+
+                    {saveError && (
+                        <p role="alert" className="text-sm font-semibold text-red-600 dark:text-red-400">{saveError}</p>
                     )}
 
                     {/* Step 4: Save & Finish Action Button */}

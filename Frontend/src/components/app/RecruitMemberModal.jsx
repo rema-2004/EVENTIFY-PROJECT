@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useLanguage } from '../../hooks/useLanguage';
 import { teamService } from '../../services/user/teamService.js';
 import { apiErrorMessage, initialsAvatar } from '../../pages/app/studentApi.js';
+import { majorLabel, cityLabel } from '../../utils/studentOptions.js';
 
 export default function RecruitMemberModal({
   isOpen,
@@ -128,7 +129,7 @@ export default function RecruitMemberModal({
     }
     setSelectedList((prev) => [
       ...prev,
-      { id: key, userId: cand.id, name: cand.name, role: cand.major || '', avatar: cand.avatar },
+      { id: key, userId: cand.id, name: cand.name, role: majorLabel(cand.major, ar), avatar: cand.avatar },
     ]);
     setWarningMessage(null);
   };
@@ -409,7 +410,7 @@ export default function RecruitMemberModal({
               )}
               {searchState === 'done' && candidates.map((cand) => {
                 const isSelected = selectedList.some((item) => item.id === `user-${cand.id}`);
-                const subLine = [cand.major, cand.city].filter(Boolean).join(' · ');
+                const subLine = [majorLabel(cand.major, ar), cityLabel(cand.city, ar)].filter(Boolean).join(' · ');
 
                 return (
                   <div

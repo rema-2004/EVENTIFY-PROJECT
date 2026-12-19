@@ -23,3 +23,14 @@ export const CITIES = [
     { key: 'ajloun', ar: 'عجلون', en: 'Ajloun' },
     { key: 'mafraq', ar: 'المفرق', en: 'Mafraq' },
 ]
+
+// Stored keys (e.g. "data_ai", "irbid") → the label in the current language.
+// "other" shows nothing (same as the profile page); an unknown value is shown as it is.
+export const majorLabel = (key, ar) => {
+    if (!key || key === 'other') return ''
+    return MAJORS.find((m) => m.key === key)?.[ar ? 'ar' : 'en'] || key
+}
+export const cityLabel = (key, ar) => {
+    if (!key) return ''
+    return CITIES.find((c) => c.key === key)?.[ar ? 'ar' : 'en'] || key
+}

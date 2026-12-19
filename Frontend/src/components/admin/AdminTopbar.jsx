@@ -15,7 +15,7 @@ export default function AdminTopbar({ title }) {
     const { language } = useLanguage()
     const ar = language === 'ar'
     // Bell: the shared admin notifications (also listed in full at /admin/notifications)
-    const { items: notifItems, unreadCount } = useAdminNotifications()
+    const { items: notifItems, unreadCount, loaded: notifLoaded } = useAdminNotifications()
     const NOTIFICATIONS = notifItems.slice(0, 3)
     const pageTitle = typeof title === 'object' && title !== null ? (ar ? title.ar : title.en) : title
     const adminName = account?.name || (ar ? 'مدير المنصة' : 'Platform Admin')
@@ -85,6 +85,13 @@ export default function AdminTopbar({ title }) {
                             </span>
                         </div>
                         <div className="space-y-1">
+                            {NOTIFICATIONS.length === 0 && (
+                                <p className="text-xs text-on-surface-variant text-center py-3">
+                                    {!notifLoaded
+                                        ? (ar ? 'جارٍ التحميل...' : 'Loading...')
+                                        : (ar ? 'لا توجد إشعارات بعد.' : 'No notifications yet.')}
+                                </p>
+                            )}
                             {NOTIFICATIONS.map((n) => (
                                 <Link key={n.id} className="org-dropdown__item" to={n.to} onClick={() => markAdminNotificationRead(n.id)}>
                                     <span

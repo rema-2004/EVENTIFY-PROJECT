@@ -23,6 +23,19 @@ function toAdminStatus(status) {
     return null
 }
 
+// نوع الفعالية من الباك (type) → اسمه بالواجهة
+const TYPE_LABELS = {
+    event: { en: 'Event', ar: 'فعالية' },
+    workshop: { en: 'Workshop', ar: 'ورشة عمل' },
+    competition: { en: 'Competition', ar: 'مسابقة' },
+    course: { en: 'Course', ar: 'دورة' },
+}
+
+function typeLabel(type, ar) {
+    const label = TYPE_LABELS[type] || TYPE_LABELS.event
+    return ar ? label.ar : label.en
+}
+
 function toEvent(row) {
     const created = row.created_at ? row.created_at.slice(0, 10) : ''
     const org = row.organization?.name
@@ -30,6 +43,7 @@ function toEvent(row) {
         id: row.id,
         slug: row.slug,
         title: row.title,
+        type: row.type,
         category: row.type === 'competition' ? 'Competition' : 'Event',
         organizer: org || 'Event organizer',
         organizerAr: org || 'جهة منظمة',
@@ -71,7 +85,14 @@ export default function AdminEvents() {
     const [counts, setCounts] = useState(null)
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState(null)
-    const [busySlug, setBusySlug] = useState(null)
+    // Every event with a request in flight (two quick decisions must not
+    // re-enable each other's buttons)
+    const [busySlugs, setBusySlugs] = useState(() => new Set())
+    const setBusy = (slug, on) => setBusySlugs((prev) => {
+        const next = new Set(prev)
+        if (on) next.add(slug); else next.delete(slug)
+        return next
+    })
     const [activeFilter, setActiveFilter] = useState('pending')
     const [search, setSearch] = useState('')
     // لو الأدمن اختار تبويب بإيده ما نغيّره تلقائياً
@@ -169,7 +190,7 @@ export default function AdminEvents() {
     }
 
     const executeReject = async (eventItem, reason) => {
-        setBusySlug(eventItem.slug)
+        setBusy(eventItem.slug, true)
         try {
             await adminEventsService.reject(eventItem.slug, { admin_notes: reason })
             toast(ar ? `تم رفض فعالية "${eventItem.title}"` : `Event "${eventItem.title}" rejected`, 'error')
@@ -177,12 +198,12 @@ export default function AdminEvents() {
         } catch (error) {
             toast(apiErrorMessage(error, ar), 'error')
         } finally {
-            setBusySlug(null)
+            setBusy(eventItem.slug, false)
         }
     }
 
     const handleApprove = async (eventItem) => {
-        setBusySlug(eventItem.slug)
+        setBusy(eventItem.slug, true)
         try {
             await adminEventsService.approve(eventItem.slug)
             toast(ar ? `تمت الموافقة على فعالية "${eventItem.title}"` : `Event "${eventItem.title}" approved`, 'success')
@@ -190,7 +211,7 @@ export default function AdminEvents() {
         } catch (error) {
             toast(apiErrorMessage(error, ar), 'error')
         } finally {
-            setBusySlug(null)
+            setBusy(eventItem.slug, false)
         }
     }
 
@@ -262,7 +283,7 @@ export default function AdminEvents() {
                                     <div className="event-content-body flex-1">
                                         <div className="flex items-center gap-2 mb-1">
                                             <span className="text-[10px] uppercase tracking-wider text-secondary font-bold">
-                                                {event.category}
+                                                {typeLabel(event.type, ar)}
                                             </span>
                                             {event.status === 'pending' && (
                                                 <span className="badge badge--pending" data-status-badge="">
@@ -292,6 +313,12 @@ export default function AdminEvents() {
                                         <p className="font-body-md text-body-md text-on-surface-variant mt-3 max-w-2xl">
                                             {ar ? (event.descriptionAr || event.description) : event.description}
                                         </p>
+                                        {event.status === 'rejected' && event.rejectionReason && (
+                                            <p className="mt-3 max-w-2xl text-sm rounded-xl px-3.5 py-2.5 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                                                <strong>{ar ? 'سبب الرفض: ' : 'Rejection reason: '}</strong>
+                                                {event.rejectionReason}
+                                            </p>
+                                        )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
                                         <button
@@ -306,7 +333,7 @@ export default function AdminEvents() {
                                                 <button
                                                     type="button"
                                                     className="btn-success cursor-pointer"
-                                                    disabled={busySlug === event.slug}
+                                                    disabled={busySlugs.has(event.slug)}
                                                     onClick={() => handleApprove(event)}
                                                 >
                                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }}>check</span>
@@ -315,7 +342,7 @@ export default function AdminEvents() {
                                                 <button
                                                     type="button"
                                                     className="btn-danger-outline cursor-pointer"
-                                                    disabled={busySlug === event.slug}
+                                                    disabled={busySlugs.has(event.slug)}
                                                     onClick={() => handleOpenRejectModal(event)}
                                                 >
                                                     <span className="material-symbols-outlined" style={{ fontSize: 18 }}>close</span>
@@ -423,6 +450,7 @@ export default function AdminEvents() {
                                         required
                                         value={rejectionReason}
                                         onChange={(e) => setRejectionReason(e.target.value)}
+                                        maxLength={1000}
                                         placeholder={
                                             ar
                                                 ? 'اكتب سبب الرفض بالتفصيل هنا (مثال: محتوى الفعالية غير مكتمل، الموعد يتعارض، الشروط غير مستوفاة)...'
@@ -433,7 +461,7 @@ export default function AdminEvents() {
                                     />
                                     <div className="flex justify-between items-center text-xs text-gray-400 px-1">
                                         <span>{ar ? 'حقل إلزامي لتوثيق سبب القرار' : 'Required to document the rejection decision'}</span>
-                                        <span>{rejectionReason.trim().length} {ar ? 'حرف' : 'characters'}</span>
+                                        <span>{rejectionReason.trim().length} / 1000 {ar ? 'حرف' : 'characters'}</span>
                                     </div>
                                 </div>
 
@@ -482,7 +510,7 @@ export default function AdminEvents() {
                                     <div>
                                         <div className="flex items-center gap-2 mb-1.5">
                                             <span className="text-xs uppercase tracking-wider text-secondary font-bold">
-                                                {viewingDetailsEvent.category}
+                                                {typeLabel(viewingDetailsEvent.type, ar)}
                                             </span>
                                             {viewingDetailsEvent.status === 'pending' && (
                                                 <span className="badge badge--pending">
@@ -518,6 +546,12 @@ export default function AdminEvents() {
                                 </div>
 
                                 <div className="space-y-4 text-sm">
+                                    {viewingDetailsEvent.status === 'rejected' && viewingDetailsEvent.rejectionReason && (
+                                        <div className="rounded-2xl px-4 py-3 bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300">
+                                            <h4 className="text-xs font-semibold mb-1">{ar ? 'سبب الرفض' : 'Rejection reason'}</h4>
+                                            <p className="leading-relaxed">{viewingDetailsEvent.rejectionReason}</p>
+                                        </div>
+                                    )}
                                     {viewingDetailsEvent.coverImage && (
                                         <img
                                             src={viewingDetailsEvent.coverImage}

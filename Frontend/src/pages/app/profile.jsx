@@ -32,11 +32,16 @@ const DELETE_REASONS = [
     { key: 'privacy', ar: 'مخاوف تتعلق بالخصوصية', en: 'Privacy concerns' },
     { key: 'other', ar: 'سبب آخر', en: 'Other reason' },
 ]
-const EMPTY_COURSE = { id: null, title: '', provider: '', completed_at: '', image: null, preview: '', imageUrl: '' }
+const EMPTY_COURSE = { id: null, title: '', provider: '', completed_at: '', image: null, preview: '', hasFile: false, fileType: '', fileName: '', removeFile: false }
 const CERT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 const CERT_FILE_MAX_BYTES = 2 * 1024 * 1024
 const isPdfFile = (f) => (f instanceof File ? f.type === 'application/pdf' : /\.pdf(\?|$)/i.test(String(f || '')))
-const todayISO = () => new Date().toISOString().slice(0, 10)
+// Today in the student's own time zone (toISOString is UTC: in Jordan it is still
+// yesterday until 03:00, which blocked picking today's date).
+const todayISO = () => {
+    const d = new Date()
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 const BG_LIST = [
     { key: 'default', light: '#FAFAF8', dark: '#0b0c0e', ar: 'افتراضي', en: 'Default' },
@@ -60,6 +65,30 @@ export default function Profile() {
     const [savingProfile, setSavingProfile] = useState(false)
 
     const [certModal, setCertModal] = useState(null)
+    // The open certificate's file: private, so it is fetched with the token
+    // (GET /my/courses/{id}/certificate) and shown from a local blob URL.
+    const [certFile, setCertFile] = useState({ status: 'idle', url: '' })
+    useEffect(() => {
+        const course = certModal?.course
+        if (!course?.has_certificate) {
+            setCertFile({ status: 'idle', url: '' })
+            return undefined
+        }
+        let alive = true
+        let url = ''
+        setCertFile({ status: 'loading', url: '' })
+        courseService.downloadCertificate(course.id)
+            .then((blob) => {
+                if (!alive) return
+                url = URL.createObjectURL(blob)
+                setCertFile({ status: 'ok', url })
+            })
+            .catch(() => { if (alive) setCertFile({ status: 'error', url: '' }) })
+        return () => {
+            alive = false
+            if (url) URL.revokeObjectURL(url)
+        }
+    }, [certModal])
     const [toast, setToast] = useState(null)
 
     // Change password (PATCH /password): the server checks the current password
@@ -430,7 +459,11 @@ export default function Profile() {
 
     const openCourse = (course) => {
         setCourseForm(course
-            ? { id: course.id, title: course.title || '', provider: course.provider || '', completed_at: course.completed_at || '', image: null, preview: '', imageUrl: course.file || course.image || '' }
+            ? {
+                id: course.id, title: course.title || '', provider: course.provider || '', completed_at: course.completed_at || '', image: null, preview: '',
+                // The saved file is private (it needs the token), so the form shows its name and type, not a picture.
+                hasFile: !!course.has_certificate, fileType: course.certificate_type || '', fileName: course.certificate_name || '', removeFile: false,
+            }
             : EMPTY_COURSE)
         setCourseErrors({})
     }
@@ -439,6 +472,9 @@ export default function Profile() {
         if (courseForm?.preview) URL.revokeObjectURL(courseForm.preview)
         setCourseForm(null)
     }
+
+    // The course's saved file, still kept (not replaced by a new pick, not marked for removal).
+    const savedCourseFile = !!courseForm && courseForm.hasFile && !courseForm.removeFile && !courseForm.image
 
     const pickCourseImage = (e) => {
         const file = e.target.files?.[0]
@@ -455,7 +491,7 @@ export default function Profile() {
         setCourseErrors((prev) => ({ ...prev, image: undefined }))
         setCourseForm((prev) => {
             if (prev.preview) URL.revokeObjectURL(prev.preview)
-            return { ...prev, image: file, preview: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) }
+            return { ...prev, image: file, removeFile: false, preview: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) }
         })
     }
 
@@ -471,30 +507,40 @@ export default function Profile() {
         }
         setCourseErrors(next)
         if (Object.keys(next).length) return
-        let body = {
+        const body = {
             title: courseForm.title.trim(),
             provider: courseForm.provider.trim() || null,
             completed_at: courseForm.completed_at || null,
         }
-        if (courseForm.image) {
-            // With a picked file (image or PDF) the request is multipart (it travels as "file").
-            const fd = new FormData()
-            fd.append('title', body.title)
-            fd.append('provider', body.provider || '')
-            fd.append('completed_at', body.completed_at || '')
-            fd.append('file', courseForm.image)
-            body = fd
-        }
         setCourseBusy(true)
         try {
-            if (courseForm.id) await courseService.update(courseForm.id, body)
-            else await courseService.create(body)
+            if (courseForm.id) {
+                // Edit: the details first, then the file on its own route
+                // (POST to replace it, DELETE to remove it; the course stays).
+                await courseService.update(courseForm.id, body)
+                if (courseForm.image) await courseService.uploadCertificate(courseForm.id, courseForm.image)
+                else if (courseForm.removeFile && courseForm.hasFile) await courseService.deleteCertificate(courseForm.id)
+            } else if (courseForm.image) {
+                // New course with its file: one multipart request (field "certificate").
+                const fd = new FormData()
+                fd.append('title', body.title)
+                fd.append('provider', body.provider || '')
+                fd.append('completed_at', body.completed_at || '')
+                fd.append('certificate', courseForm.image)
+                await courseService.create(fd)
+            } else {
+                await courseService.create(body)
+            }
+            if (courseForm.preview) URL.revokeObjectURL(courseForm.preview)
             setCourseForm(null)
             loadLists()
             showToast(courseForm.id ? (ar ? 'تم تعديل الشهادة' : 'Certificate updated') : (ar ? 'تمت إضافة الشهادة' : 'Certificate added'))
         } catch (err) {
+            // Editing: the details may be saved even if the file step failed, so show what the server has now.
+            if (courseForm.id) loadLists()
             if (err?.errors) {
-                setCourseErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
+                // The API names the file "certificate"; the form shows its error under the file box.
+                setCourseErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k === 'certificate' ? 'image' : k, v?.[0]])))
             } else {
                 showToast(apiErrorMessage(err, ar), 'error')
             }
@@ -603,10 +649,22 @@ export default function Profile() {
                 ? draft.interests.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
                 : (Array.isArray(draft.interests) ? draft.interests : []),
             experience: keepFilled(draft.experience, 'title'),
-            projects: keepFilled(draft.projects, 'title'),
+            // Each project keeps its place in the draft (draftIndex), so a project created
+            // before a later step fails gets its new id back into the draft (no duplicate on retry).
+            projects: keepFilled((draft.projects || []).map((item, i) => ({ ...item, draftIndex: i })), 'title'),
         }
         if (!next.name) {
             setEditError(ar ? 'الاسم مطلوب' : 'Name is required')
+            return
+        }
+        // The API counts a profile as complete only with a headline and at least one skill;
+        // without them the student is sent back to the first-time questions on the next login.
+        if (!next.headline) {
+            setEditError(ar ? 'المسمى التعريفي مطلوب' : 'Headline is required')
+            return
+        }
+        if (next.skills.length === 0) {
+            setEditError(ar ? 'أضف مهارة واحدة على الأقل' : 'Add at least one skill')
             return
         }
         setEditError('')
@@ -632,18 +690,34 @@ export default function Profile() {
             // Featured projects = challenge submissions: create new, update changed, delete removed.
             const keptIds = new Set(next.projects.filter((x) => x.id).map((x) => x.id))
             const jobs = []
+            const created = [] // [draftIndex, promise] of the new projects
             submissions.forEach((sub) => { if (!keptIds.has(sub.id)) jobs.push(challengeService.remove(sub.id)) })
             next.projects.forEach((proj) => {
                 const body = { title: proj.title, description: proj.desc || null }
-                if (!proj.id) jobs.push(challengeService.create(body))
-                else {
+                if (!proj.id) {
+                    const job = challengeService.create(body)
+                    created.push([proj.draftIndex, job])
+                    jobs.push(job)
+                } else {
                     const before = submissions.find((sub) => sub.id === proj.id)
                     if (!before || before.title !== proj.title || (before.description || '') !== (proj.desc || '')) {
                         jobs.push(challengeService.update(proj.id, body))
                     }
                 }
             })
-            await Promise.all(jobs)
+            const results = await Promise.allSettled(jobs)
+            const failed = results.find((r) => r.status === 'rejected')
+            if (failed) {
+                // Some steps were saved: keep the new ids in the draft and show what the server has now.
+                const newIds = new Map()
+                await Promise.all(created.map(([index, job]) => job.then((res) => { if (res?.data?.id) newIds.set(index, res.data.id) }, () => {})))
+                if (newIds.size) {
+                    setDraft((d) => ({ ...d, projects: d.projects.map((item, i) => (newIds.has(i) ? { ...item, id: newIds.get(i) } : item)) }))
+                }
+                refresh().catch(() => {})
+                loadLists()
+                throw failed.reason
+            }
             await refresh()
             loadLists()
             closeEdit()
@@ -709,7 +783,6 @@ export default function Profile() {
     const CERTS = courses.map((c) => ({
         id: String(c.id),
         course: c,
-        image: c.file || c.image || '',
         title: c.title,
         sub: [
             c.provider,
@@ -807,22 +880,42 @@ export default function Profile() {
                             <div className={LABEL}>
                                 {ar ? `ملف الشهادة: صورة أو PDF${courseForm.id ? ' (اختياري)' : ''}` : `Certificate file: image or PDF${courseForm.id ? ' (optional)' : ''}`}
                                 <label className={`${PRESS} flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface px-3 py-3 hover:border-primary`}>
-                                    {(courseForm.image && isPdfFile(courseForm.image)) || (!courseForm.image && courseForm.imageUrl && isPdfFile(courseForm.imageUrl)) ? (
+                                    {courseForm.image && isPdfFile(courseForm.image) ? (
                                         <span className="material-symbols-outlined text-[36px] text-primary">picture_as_pdf</span>
-                                    ) : courseForm.preview || courseForm.imageUrl ? (
-                                        <img src={courseForm.preview || courseForm.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-md border border-outline-variant object-cover" />
+                                    ) : courseForm.preview ? (
+                                        <img src={courseForm.preview} alt="" className="h-14 w-14 shrink-0 rounded-md border border-outline-variant object-cover" />
+                                    ) : savedCourseFile ? (
+                                        <span className="material-symbols-outlined text-[36px] text-primary">{courseForm.fileType === 'pdf' ? 'picture_as_pdf' : 'image'}</span>
                                     ) : (
                                         <span className="material-symbols-outlined text-[28px] text-outline">upload_file</span>
                                     )}
-                                    <span className="text-sm font-normal text-on-surface-variant">
+                                    <span className="min-w-0 text-sm font-normal text-on-surface-variant">
                                         {courseForm.image
                                             ? courseForm.image.name
-                                            : courseForm.imageUrl
-                                                ? (ar ? 'اضغط لاستبدال الملف' : 'Click to replace the file')
+                                            : savedCourseFile
+                                                ? (
+                                                    <>
+                                                        {courseForm.fileName && <span className="block truncate font-medium text-on-surface" dir="ltr">{courseForm.fileName}</span>}
+                                                        {ar ? 'اضغط لاستبدال الملف' : 'Click to replace the file'}
+                                                    </>
+                                                )
                                                 : (ar ? 'ارفع شهادتك (صورة JPG أو PNG أو WEBP، أو PDF، حتى 2MB)' : 'Upload your certificate (JPG, PNG, WEBP or PDF, up to 2MB)')}
                                     </span>
                                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={pickCourseImage} />
                                 </label>
+                                {savedCourseFile && (
+                                    <button type="button" className={`${PRESS} self-start text-sm font-semibold text-error hover:underline`} onClick={() => setCourseForm({ ...courseForm, removeFile: true })}>
+                                        {ar ? 'حذف الملف' : 'Remove the file'}
+                                    </button>
+                                )}
+                                {courseForm.removeFile && courseForm.hasFile && !courseForm.image && (
+                                    <span className="text-sm font-normal text-on-surface-variant">
+                                        {ar ? 'سيُحذف ملف الشهادة عند الحفظ، وتبقى الشهادة.' : 'The certificate file will be removed when you save; the certificate stays.'}{' '}
+                                        <button type="button" className="font-semibold text-primary hover:underline" onClick={() => setCourseForm({ ...courseForm, removeFile: false })}>
+                                            {ar ? 'تراجع' : 'Undo'}
+                                        </button>
+                                    </span>
+                                )}
                                 {courseErrors.image && <span className="text-sm text-error font-normal" role="alert">{courseErrors.image}</span>}
                             </div>
                         </div>
@@ -1345,13 +1438,22 @@ export default function Profile() {
                             </div>
                             <h3 id="cert-modal-title" className="text-lg font-bold text-gray-900 dark:text-white">{certModal.title}</h3>
                             <p className="font-body-sm text-body-sm text-gray-500 dark:text-gray-400">{certModal.sub}</p>
-                            {certModal.image && isPdfFile(certModal.image) ? (
-                                <a href={certModal.image} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
+                            {certModal.course?.has_certificate && certFile.status === 'loading' ? (
+                                <div className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-sm text-on-surface-variant" role="status">
+                                    <span className="material-symbols-outlined animate-spin">progress_activity</span>
+                                    {ar ? 'جارٍ تحميل ملف الشهادة...' : 'Loading the certificate file...'}
+                                </div>
+                            ) : certModal.course?.has_certificate && certFile.status === 'error' ? (
+                                <div className="rounded-xl border border-error/30 bg-error/5 p-4 text-sm text-error" role="alert">
+                                    {ar ? 'تعذّر تحميل ملف الشهادة. حاول مرة أخرى لاحقاً.' : 'Could not load the certificate file. Try again later.'}
+                                </div>
+                            ) : certFile.status === 'ok' && certModal.course?.certificate_type === 'pdf' ? (
+                                <a href={certFile.url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
                                     <span className="material-symbols-outlined">picture_as_pdf</span>
                                     {ar ? 'فتح ملف الشهادة (PDF)' : 'Open certificate (PDF)'}
                                 </a>
-                            ) : certModal.image ? (
-                                <img src={certModal.image} alt={certModal.title} className="w-full max-h-72 rounded-xl border border-outline-variant object-contain bg-surface" />
+                            ) : certFile.status === 'ok' ? (
+                                <img src={certFile.url} alt={certModal.title} className="w-full max-h-72 rounded-xl border border-outline-variant object-contain bg-surface" />
                             ) : (
                                 <div className="border border-dashed border-primary/40 rounded-xl p-4 bg-primary/5">
                                     <p className="text-sm font-semibold text-primary">{ar ? 'شهادة أضفتها بنفسك' : 'A certificate you added yourself'}</p>

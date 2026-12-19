@@ -10,7 +10,9 @@ import './dashboard-data.js'
     const getApi = () => window.EventifyAdminAPI;
     const $ = sel => document.querySelector(sel);
     const isAr = () => (document.documentElement.lang || '').startsWith('ar');
-    const STATUS_LABELS_AR = { active: 'نشط', pending: 'قيد الانتظار', completed: 'مكتمل', cancelled: 'ملغى', suspended: 'موقوف' };
+    const STATUS_LABELS_AR = { active: 'نشط', pending: 'قيد الانتظار', completed: 'مكتمل', cancelled: 'ملغى', suspended: 'موقوف', published: 'منشور', approved: 'موثّقة', rejected: 'مرفوضة' };
+    // Statuses the API sends that share a colour with an existing badge
+    const BADGE_TONE = { published: 'active' };
     const statusLabel = status => isAr() ? (STATUS_LABELS_AR[status] || status) : status;
 
     const charts = {};
@@ -67,6 +69,8 @@ import './dashboard-data.js'
 
     /* ---- stat cards ----------------------------------------------------- */
     function statCard(item, isPrimary = false) {
+        // change is null when there is no previous period to compare with
+        const hasChange = item.change !== null && item.change !== undefined;
         const up = item.change >= 0;
         return `
             <article class="stat-card ${isPrimary ? 'stat-card--primary' : ''}">
@@ -77,9 +81,9 @@ import './dashboard-data.js'
                 <p class="stat-card__value">${num(item.value)}</p>
                 <div class="stat-card__top">
                     <span class="stat-card__hint">${esc(item.hint)}</span>
-                    <span class="trend trend--${up ? 'up' : 'down'}" title="${isAr() ? 'مقارنة بالفترة السابقة' : 'Compared with the previous period'}">
+                    ${hasChange ? `<span class="trend trend--${up ? 'up' : 'down'}" title="${isAr() ? 'مقارنة بالفترة السابقة' : 'Compared with the previous period'}">
                         ${icon(up ? 'trending_up' : 'trending_down')}${up ? '+' : ''}${item.change}%
-                    </span>
+                    </span>` : ''}
                 </div>
             </article>`;
     }
@@ -165,8 +169,41 @@ import './dashboard-data.js'
         };
     }
 
+    /* ---- axis labels ---------------------------------------------------- */
+    // The API sends "Dec 1" (days, left to the chart's own Arabic dates),
+    // "Fri" (7-day chart), "W3" (weeks) and "Jan 26" (months + 2-digit
+    // year). "Jan 26" reads as the 26th of January, so month labels get the
+    // full year; weekdays and weeks get their Arabic names here.
+    const MONTHS_AR = { Jan: 'يناير', Feb: 'فبراير', Mar: 'مارس', Apr: 'أبريل', May: 'مايو', Jun: 'يونيو', Jul: 'يوليو', Aug: 'أغسطس', Sep: 'سبتمبر', Oct: 'أكتوبر', Nov: 'نوفمبر', Dec: 'ديسمبر' };
+    const DAYS_AR = { Sun: 'الأحد', Mon: 'الإثنين', Tue: 'الثلاثاء', Wed: 'الأربعاء', Thu: 'الخميس', Fri: 'الجمعة', Sat: 'السبت' };
+    function axisLabels(labels, monthly) {
+        const ar = isAr();
+        return (labels || []).map(label => {
+            const text = String(label);
+            const month = monthly && text.match(/^([A-Z][a-z]{2}) (\d{2})$/);
+            if (month) return ar && MONTHS_AR[month[1]] ? `${MONTHS_AR[month[1]]} 20${month[2]}` : `${month[1]} 20${month[2]}`;
+            if (!ar) return text;
+            if (DAYS_AR[text]) return DAYS_AR[text];
+            const week = text.match(/^W(\d+)$/);
+            if (week) return `الأسبوع ${week[1]}`;
+            return text;
+        });
+    }
+    // "This year" is daily for its first 31 days, weekly up to 120, then monthly.
+    // Daily labels ("Jan 15") and monthly ones ("Jan 26") look alike, but
+    // monthly labels never repeat a month while daily ones always do.
+    const isMonthlyLabels = (labels) => {
+        if (state.range !== 'year' || !Array.isArray(labels) || labels.length < 2) return false;
+        const months = labels.map(l => String(l).match(/^([A-Z][a-z]{2}) \d{2}$/));
+        return months.every(Boolean) && new Set(months.map(m => m[1])).size === months.length;
+    };
+
     function draw(key, canvasId, config) {
         if (charts[key]) charts[key].destroy();
+        // A line with one point (e.g. "Today") has nothing to join: show the point
+        if (config.type === 'line' && (config.data.labels || []).length === 1) {
+            config.data.datasets.forEach(dataset => { dataset.pointRadius = 4; });
+        }
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
         charts[key] = new Chart(canvas, config);
@@ -188,7 +225,7 @@ import './dashboard-data.js'
         draw('competitions', 'chart-competitions', {
             type: 'line',
             data: {
-                labels: data.competitions.labels,
+                labels: axisLabels(data.competitions.labels, isMonthlyLabels(data.competitions.labels)),
                 datasets: [
                     { label: isAr() ? 'تم الإنشاء' : 'Created', data: data.competitions.created, borderColor: c.series[0], backgroundColor: fill(compCtx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
                     { label: isAr() ? 'نشطة' : 'Active', data: data.competitions.active, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
@@ -224,8 +261,8 @@ import './dashboard-data.js'
                             label: ctx => {
                                 const pct = ((ctx.parsed / totalCats) * 100).toFixed(1);
                                 return isAr()
-                                    ? ` ${ctx.label}: ${num(ctx.parsed)} مسابقة (${pct}%)`
-                                    : ` ${ctx.label}: ${num(ctx.parsed)} competitions (${pct}%)`;
+                                    ? ` ${ctx.label}: ${num(ctx.parsed)} (${pct}%)`
+                                    : ` ${ctx.label}: ${num(ctx.parsed)} events (${pct}%)`;
                             }
                         }
                     }
@@ -260,7 +297,7 @@ import './dashboard-data.js'
         draw('platformGrowth', 'chart-platform-growth', {
             type: 'line',
             data: {
-                labels: growth.labels,
+                labels: axisLabels(growth.labels, state.growthPeriod === '1y'),
                 datasets: [
                     { label: isAr() ? 'المستخدمون' : 'Users', data: growth.users, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
                     { label: isAr() ? 'التسجيلات' : 'Registrations', data: growth.registrations, borderColor: c.series[1], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
@@ -273,12 +310,16 @@ import './dashboard-data.js'
     }
 
     function renderFunnel(stages) {
-        const max = stages[0].value;
+        // Bars are sized against the largest stage (views can be 0 while
+        // registrations are not); the step rate comes from the API when it
+        // sends one, and is left out when the previous stage is 0.
+        const max = Math.max(0, ...stages.map(s => s.value));
         const el = $('#funnel');
         if (!el) return;
         el.innerHTML = `<div class="funnel-pipeline">` + stages.map((s, i) => {
-            const pct = Math.round((s.value / max) * 100);
-            const conv = i === 0 ? 100 : Math.round((s.value / stages[i - 1].value) * 100);
+            const pct = max ? Math.round((s.value / max) * 100) : 0;
+            const prev = i > 0 ? stages[i - 1].value : 0;
+            const conv = s.rate !== undefined ? s.rate : (prev ? Math.round((s.value / prev) * 100) : null);
             return `
             <div class="funnel-step">
                 <div class="funnel-step__info">
@@ -288,7 +329,7 @@ import './dashboard-data.js'
                 <div class="funnel-step__bar">
                     <div class="meter meter--lg"><span style="width:${pct}%"></span></div>
                 </div>
-                ${i > 0 ? `<p class="funnel-step__conv">${icon('subdirectory_arrow_right')} ${conv}% ${isAr() ? 'من السابقة' : 'of previous'}</p>` : `<p class="funnel-step__conv" style="opacity:0; user-select:none;">-</p>`}
+                ${i > 0 && conv !== null ? `<p class="funnel-step__conv">${icon('subdirectory_arrow_right')} ${conv}% ${isAr() ? 'من السابقة' : 'of previous'}</p>` : `<p class="funnel-step__conv" style="opacity:0; user-select:none;">-</p>`}
             </div>`;
         }).join('') + `</div>`;
     }
@@ -308,7 +349,7 @@ import './dashboard-data.js'
             draw('usersGrowth', 'chart-users-growth', {
                 type: 'line',
                 data: {
-                    labels: participants.labels,
+                    labels: axisLabels(participants.labels, isMonthlyLabels(participants.labels)),
                     datasets: [
                         { label: isAr() ? 'إجمالي المشاركين' : 'Total participants', data: participants.totalParticipants, borderColor: c.series[0], backgroundColor: fill(ctx, c.series[0]), fill: true, tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 },
                         { label: isAr() ? 'مشاركون جدد' : 'New participants', data: participants.newParticipants, borderColor: c.series[2], backgroundColor: 'transparent', tension: 0.4, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 6, pointBackgroundColor: c.surface, pointBorderWidth: 2 }
@@ -319,16 +360,22 @@ import './dashboard-data.js'
         }
     }
 
+    const emptyText = (ar, en) => `<p class="rank-row__meta" style="padding:12px 0">${isAr() ? ar : en}</p>`;
+
     function renderOrganizations(rows) {
         const body = $('#top-organizations');
         if (!body) return;
+        if (!rows.length) {
+            body.innerHTML = `<tr><td colspan="5">${emptyText('لا توجد مؤسسات بنشاط بعد.', 'No organization activity yet.')}</td></tr>`;
+            return;
+        }
         body.innerHTML = rows.map((row, i) => `
             <tr class="row-animated" style="--stagger-idx:${i}">
                 <td style="font-weight:600">${esc(row.name)}</td>
                 <td class="mono">${num(row.events)}</td>
                 <td class="mono">${num(row.registrations)}</td>
                 <td class="mono">${num(row.participants)}</td>
-                <td><span class="badge badge--${row.status}">${statusLabel(row.status)}</span></td>
+                <td><span class="badge badge--${BADGE_TONE[row.status] || row.status}">${statusLabel(row.status)}</span></td>
             </tr>`).join('');
     }
 
@@ -362,14 +409,21 @@ import './dashboard-data.js'
     }
 
     function renderTopCompetitions(rows) {
+        if (!rows.length) {
+            $('#top-competitions').innerHTML = emptyText('لا توجد فعاليات منشورة بعد.', 'No published events yet.');
+            return;
+        }
         $('#top-competitions').innerHTML = rows.map((row, i) => {
-            const pct = Math.round((row.participants / row.capacity) * 100);
+            // fillRate comes from the API; no capacity means no fill bar
+            const pct = row.fillRate !== undefined && row.fillRate !== null
+                ? Math.round(row.fillRate)
+                : (row.capacity ? Math.round((row.participants / row.capacity) * 100) : 0);
             return `
             <div class="rank-row row-animated" style="--stagger-idx:${i}">
                 <span class="rank-row__index">${String(i + 1).padStart(2, '0')}</span>
                 <div>
                     <p class="rank-row__name">${esc(row.name)}</p>
-                    <p class="rank-row__meta">${esc(row.category)} &middot; <span class="badge badge--${row.status}">${statusLabel(row.status)}</span></p>
+                    <p class="rank-row__meta">${esc(row.category)} &middot; <span class="badge badge--${BADGE_TONE[row.status] || row.status}">${statusLabel(row.status)}</span></p>
                     <div class="meter"><span style="width:${pct}%"></span></div>
                 </div>
                 <div>
@@ -381,15 +435,21 @@ import './dashboard-data.js'
     }
 
     /* ---- load ----------------------------------------------------------- */
+    // A newer load (or growth request) makes an older response stale: only
+    // the latest one may draw, so a quick period change can't be overwritten.
+    let loadSeq = 0;
+    let growthSeq = 0;
+
     async function load() {
         if (!isActive) return;
+        const seq = ++loadSeq;
         $('#dash-error').hidden = true;
         showLoading();
         try {
             const apiService = getApi() || window.EventifyAdminAPI;
             if (!apiService) throw new Error('Admin API data service not found');
             const data = await apiService.getOverview(state.range, state.from, state.to);
-            if (!isActive) return;
+            if (!isActive || seq !== loadSeq) return;
             state.data = data;
             renderStats(data.kpis);
             renderCharts(data);
@@ -399,18 +459,28 @@ import './dashboard-data.js'
             renderUsersOverview(data.kpis.users, data.participants);
             renderOrganizations(data.topOrganizations);
             await loadPlatformGrowth(state.growthPeriod);
+            if (seq !== loadSeq) return;
             $('#dash-updated').textContent = `${isAr() ? 'آخر تحديث' : 'Updated'} ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Amman', hour: '2-digit', minute: '2-digit' })}`;
         } catch (error) {
+            if (seq !== loadSeq) return;
             showError(error.message || (isAr() ? 'تعذّر تحميل بيانات لوحة التحكم.' : 'The dashboard data could not be loaded.'));
         }
     }
 
+    // Never throws: a failed growth request shows the dashboard error box
+    // (with its Retry button) instead of an unhandled rejection.
     async function loadPlatformGrowth(period) {
         const apiService = getApi() || window.EventifyAdminAPI;
         if (!apiService) return;
-        const growth = await apiService.getPlatformGrowth(period);
-        if (!isActive) return;
-        renderPlatformGrowth(growth);
+        const seq = ++growthSeq;
+        try {
+            const growth = await apiService.getPlatformGrowth(period);
+            if (!isActive || seq !== growthSeq) return;
+            renderPlatformGrowth(growth);
+        } catch (error) {
+            if (!isActive || seq !== growthSeq) return;
+            showError(error.message || (isAr() ? 'تعذّر تحميل نمو المنصة.' : 'The platform growth could not be loaded.'));
+        }
     }
 
     /* ---- wiring --------------------------------------------------------- */
@@ -435,9 +505,18 @@ import './dashboard-data.js'
                 document.querySelectorAll('[data-tab-panel]').forEach(panel => {
                     panel.hidden = panel.dataset.tabPanel !== tab;
                 });
-                // Charts in the panel being revealed were sized while hidden
-                // (0 width); resize them now that their container is visible.
-                requestAnimationFrame(() => Object.values(charts).forEach(c => c?.resize()));
+                // Charts in the panel being revealed were drawn while hidden
+                // (0 width). A resize fixes the line charts but leaves the
+                // doughnut tiny, so the revealed panel's charts are redrawn.
+                requestAnimationFrame(() => {
+                    if (!state.data) return;
+                    if (tab === 'analytics') {
+                        renderCharts(state.data);
+                        renderUsersOverview(state.data.kpis.users, state.data.participants);
+                    } else {
+                        charts.platformGrowth?.resize();
+                    }
+                });
             }, { signal });
         }
 
@@ -465,16 +544,11 @@ import './dashboard-data.js'
     // Everything here is written as HTML strings by this script, so re-render
     // it when the language toggles instead of waiting for the next data load.
     function wireLanguageRerender() {
+        // The card titles, funnel steps and type names are translated when the
+        // data is shaped, so a language toggle loads it again in the new language.
         langObserver = new MutationObserver(() => {
             if (!state.data) return;
-            renderStats(state.data.kpis);
-            renderCharts(state.data);
-            renderTopCompetitions(state.data.topCompetitions);
-            renderPendingActions(state.data.pendingActions);
-            renderFunnel(state.data.funnel);
-            renderUsersOverview(state.data.kpis.users, state.data.participants);
-            renderOrganizations(state.data.topOrganizations);
-            loadPlatformGrowth(state.growthPeriod);
+            load();
         });
         langObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     }

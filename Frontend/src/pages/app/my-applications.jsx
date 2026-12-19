@@ -193,6 +193,14 @@ export default function MyApplications() {
                 await teamService.acceptInvitation(inv.id)
                 toast(ar ? `انضممت إلى فريق "${teamName}".` : `You joined the team "${teamName}".`, 'success', 5000)
                 loadApplications()
+                // One team per event: the other invitations for the same event can no longer be
+                // accepted, so they are declined (their leaders are told and get the seat back).
+                const eventId = inv.team?.event?.id
+                const others = eventId ? invitations.filter((x) => x.id !== inv.id && x.team?.event?.id === eventId) : []
+                if (others.length) {
+                    await Promise.allSettled(others.map((x) => teamService.rejectInvitation(x.id)))
+                    loadInvitations()
+                }
             } else {
                 await teamService.rejectInvitation(inv.id)
                 toast(ar ? `تم رفض دعوة فريق "${teamName}".` : `Invitation from "${teamName}" declined.`)

@@ -82,6 +82,10 @@ export function clearSession() {
             headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
         }).catch(() => { /* token is dropped locally anyway */ })
     }
+    // The unfinished "create event" form is kept in this browser for the
+    // organization that wrote it: logging out drops it, so the next account
+    // signing in here doesn't get it. (An expired session keeps it.)
+    try { localStorage.removeItem('eventify:event-draft') } catch { /* storage blocked */ }
     clearLocalSession()
 }
 

@@ -1,15 +1,21 @@
-/* Admin Audit Log page — rendering, filtering, sorting, pagination, export (mock only). */
+/* Admin Audit Log page — rendering, filtering, sorting, pagination.
+   الصفوف والأرقام من الباك (adminAuditLogService)؛ الفلترة والترتيب والصفحات بتصير بالباك. */
 import { toast } from '../../utils/toast'
-export function initAdminAuditLog() {
+import { adminAuditLogService } from '../../services/admin/adminAuditLogService.js'
+import { apiErrorMessage } from '../app/studentApi.js'
+import { TYPES, STATUSES, ROLES, LOCATIONS, AR_LABELS, ACTION_AR, toAuditRow } from './admin-audit-log-data.js'
+
+export function initAdminAuditLog(isAr) {
     const eventController = new AbortController();
     const listen = (target, type, handler) => target?.addEventListener(type, handler, { signal: eventController.signal });
-    const store = window.AdminAuditLogData;
-    if (!store) return;
+    let disposed = false;
 
-    const isAr = (document.documentElement.lang || '').startsWith('ar');
-    const logs = store.logs;
+    // الصفحة الحالية من الباك
+    let logs = [];
+    let lastPage = 1;
+    let requestSeq = 0;
     const state = {
-        query: '', user: 'all', type: 'all', role: 'all', status: 'all', location: 'all',
+        query: '', type: 'all', role: 'all', status: 'all', location: 'all',
         range: 'all', customStart: '', customEnd: '',
         sortKey: 'timestamp', sortDir: 'desc', page: 1, pageSize: 20
     };
@@ -22,10 +28,21 @@ export function initAdminAuditLog() {
     const tableWrap = $('#audit-table-wrap');
     const skeleton = $('#audit-skeleton');
     const pagination = $('#audit-pagination');
+    if (!tbody) return () => {};
 
     const STATUS_BADGE = { Success: 'badge--approved', Failed: 'badge--rejected', Warning: 'badge--pending' };
     const STATUS_AR = { Success: 'نجحت', Failed: 'فشلت', Warning: 'تحذير' };
     const statusText = s => (isAr ? (STATUS_AR[s] || s) : s);
+    const labelText = v => (isAr ? (AR_LABELS[v] || v) : v);
+    const actionText = a => (isAr ? (ACTION_AR[a] || a) : a);
+
+    // label بالواجهة → القيمة اللي بيفهمها الباك
+    const TYPE_KEY = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
+    const STATUS_KEY = Object.fromEntries(Object.entries(STATUSES).map(([k, v]) => [v, k]));
+    const SORT_KEY = { timestamp: 'date', user: 'actor', action: 'action', type: 'type', status: 'status' };
+
+    // أسماء المنظمات والفعاليات بيكتبها المستخدمين، فلازم تنهرب قبل innerHTML
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     /* --- utilities --------------------------------------------------------- */
     function showToast(message, tone) {
@@ -33,12 +50,13 @@ export function initAdminAuditLog() {
     }
 
     function initials(name) {
-        return name.split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
+        return String(name || '?').split(/\s+/).map(w => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
     }
 
     function parseTs(ts) { return new Date(ts.replace(' ', 'T')); }
 
     function formatDateTime(ts) {
+        if (!ts) return '—';
         const d = parseTs(ts);
         const day = String(d.getDate()).padStart(2, '0');
         const month = d.toLocaleString('en-US', { month: 'short' });
@@ -50,9 +68,8 @@ export function initAdminAuditLog() {
         return `${day} ${month} ${year} — ${hours}:${minutes} ${ampm}`;
     }
 
-    function sameDay(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
-
     function formatDateTimeWithSeconds(ts) {
+        if (!ts) return '—';
         const d = parseTs(ts);
         const day = String(d.getDate()).padStart(2, '0');
         const month = d.toLocaleString('en-US', { month: 'short' });
@@ -65,14 +82,34 @@ export function initAdminAuditLog() {
         return `${day} ${month} ${year} — ${String(hours).padStart(2, '0')}:${minutes}:${seconds} ${ampm}`;
     }
 
-    const NOW = parseTs(logs[0].timestamp);
+    // اليوم بتوقيت عمّان (YYYY-MM-DD)، لأنه الباك بيفهم from/to بتوقيت عمّان
+    const ammanDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Amman', year: 'numeric', month: '2-digit', day: '2-digit' });
+    function ammanDate(daysAgo) {
+        return ammanDay.format(new Date(Date.now() - daysAgo * 24 * 3600 * 1000));
+    }
+
+    function rangeParams() {
+        if (state.range === 'today') return { from: ammanDate(0), to: ammanDate(0) };
+        if (state.range === 'yesterday') return { from: ammanDate(1), to: ammanDate(1) };
+        // Today counts as one of the days: 7 days = today and the 6 before it
+        if (state.range === '7d') return { from: ammanDate(6) };
+        if (state.range === '30d') return { from: ammanDate(29) };
+        if (state.range === 'custom') {
+            const out = {};
+            if (state.customStart) out.from = state.customStart;
+            if (state.customEnd) out.to = state.customEnd;
+            return out;
+        }
+        return {};
+    }
 
     /* --- filter dropdown population ----------------------------------------- */
+    const option = (value, text) => `<option value="${esc(value)}">${esc(text)}</option>`;
     function populateFilters() {
-        $('#audit-filter-type').innerHTML = `<option value="all">${isAr ? 'الكل — نوع النشاط' : 'All — Activity Type'}</option>` + store.TYPES.map(t => `<option value="${t}">${t}</option>`).join('');
-        $('#audit-filter-role').innerHTML = `<option value="all">${isAr ? 'الكل — الدور' : 'All — Role'}</option>` + store.ROLES.map(r => `<option value="${r}">${r}</option>`).join('');
-        $('#audit-filter-status').innerHTML = `<option value="all">${isAr ? 'الكل — الحالة' : 'All — Status'}</option>` + store.STATUSES.map(s => `<option value="${s}">${s}</option>`).join('');
-        $('#audit-filter-location').innerHTML = `<option value="all">${isAr ? 'الكل — الموقع' : 'All — Location'}</option>` + store.LOCATIONS.map(l => `<option value="${l}">${l}</option>`).join('');
+        $('#audit-filter-type').innerHTML = option('all', isAr ? 'الكل — نوع النشاط' : 'All — Activity Type') + Object.values(TYPES).map(t => option(t, labelText(t))).join('');
+        $('#audit-filter-role').innerHTML = option('all', isAr ? 'الكل — الدور' : 'All — Role') + ROLES.map(r => option(r, labelText(r))).join('');
+        $('#audit-filter-status').innerHTML = option('all', isAr ? 'الكل — الحالة' : 'All — Status') + Object.values(STATUSES).map(s => option(s, statusText(s))).join('');
+        $('#audit-filter-location').innerHTML = option('all', isAr ? 'الكل — الموقع' : 'All — Location') + LOCATIONS.map(l => option(l, labelText(l))).join('');
     }
 
     /* --- statistics ---------------------------------------------------------- */
@@ -94,105 +131,99 @@ export function initAdminAuditLog() {
         requestAnimationFrame(step);
     }
 
-    function updateStatistics() {
-        animateStat('#audit-stat-total', logs.length);
-        animateStat('#audit-stat-today', logs.filter(l => sameDay(parseTs(l.timestamp), NOW)).length);
-        animateStat('#audit-stat-sensitive', logs.filter(l => l.sensitive).length);
-        animateStat('#audit-stat-failed', logs.filter(l => l.status === 'Failed').length);
-    }
-
-    /* --- search / filter / sort -------------------------------------------- */
-    function searchAuditLogs(list) {
-        if (!state.query) return list;
-        const q = state.query;
-        return list.filter(l =>
-            l.user.toLowerCase().includes(q) ||
-            l.action.toLowerCase().includes(q) ||
-            l.type.toLowerCase().includes(q) ||
-            l.target.toLowerCase().includes(q) ||
-            l.location.toLowerCase().includes(q)
-        );
-    }
-
-    function inDateRange(l) {
-        const ts = parseTs(l.timestamp);
-        if (state.range === 'all') return true;
-        if (state.range === 'today') return sameDay(ts, NOW);
-        if (state.range === 'yesterday') {
-            const y = new Date(NOW); y.setDate(y.getDate() - 1);
-            return sameDay(ts, y);
+    // الأرقام الأربعة على كل السجل (ما بتتأثر بالفلاتر)
+    async function updateStatistics() {
+        try {
+            const res = await adminAuditLogService.summary();
+            if (disposed) return;
+            const s = res?.data || {};
+            animateStat('#audit-stat-total', s.total ?? 0);
+            animateStat('#audit-stat-today', s.today ?? 0);
+            animateStat('#audit-stat-sensitive', s.sensitive ?? 0);
+            animateStat('#audit-stat-failed', s.failed ?? 0);
+        } catch {
+            // الأرقام بتضل زي ما هي؛ القائمة بتبيّن الخطأ
         }
-        if (state.range === '7d') return ts >= new Date(NOW.getTime() - 7 * 24 * 3600 * 1000);
-        if (state.range === '30d') return ts >= new Date(NOW.getTime() - 30 * 24 * 3600 * 1000);
-        if (state.range === 'custom') {
-            if (state.customStart && ts < new Date(state.customStart + 'T00:00:00')) return false;
-            if (state.customEnd && ts > new Date(state.customEnd + 'T23:59:59')) return false;
+    }
+
+    /* --- load from the backend --------------------------------------------- */
+    function listParams() {
+        const params = {
+            page: state.page,
+            per_page: state.pageSize,
+            sort: SORT_KEY[state.sortKey] || 'date',
+            direction: state.sortDir,
+            ...rangeParams(),
+        };
+        if (state.query) params.search = state.query;
+        if (state.type !== 'all') params.type = TYPE_KEY[state.type];
+        if (state.role !== 'all') params.role = state.role;
+        if (state.status !== 'all') params.status = STATUS_KEY[state.status];
+        if (state.location !== 'all') params.location = state.location;
+        return params;
+    }
+
+    // quiet: بدون الهيكل الرمادي (للتنقل بين الصفحات والترتيب)
+    async function loadAuditLogs({ quiet = true } = {}) {
+        const mySeq = ++requestSeq;
+        if (!quiet) { tableWrap.hidden = true; emptyState.hidden = true; skeleton.hidden = false; skeleton.style.display = ''; }
+        tbody.setAttribute('aria-busy', 'true');
+        tableWrap.style.opacity = '0.5';
+        try {
+            const res = await adminAuditLogService.list(listParams());
+            if (disposed || mySeq !== requestSeq) return false;
+            logs = (res?.data || []).map(toAuditRow);
+            lastPage = res?.meta?.last_page || 1;
+            state.page = res?.meta?.current_page || state.page;
+            renderAuditLogs();
             return true;
+        } catch (error) {
+            if (disposed || mySeq !== requestSeq) return false;
+            logs = [];
+            lastPage = 1;
+            renderAuditLogs(apiErrorMessage(error, isAr));
+            return false;
+        } finally {
+            if (!disposed && mySeq === requestSeq) {
+                skeleton.hidden = true;
+                skeleton.style.display = 'none';
+                tbody.removeAttribute('aria-busy');
+                tableWrap.style.opacity = '';
+            }
         }
-        return true;
-    }
-
-    function filterAuditLogs(list) {
-        return list.filter(l => {
-            if (state.user !== 'all' && l.user !== state.user) return false;
-            if (state.type !== 'all' && l.type !== state.type) return false;
-            if (state.role !== 'all' && l.role !== state.role) return false;
-            if (state.status !== 'all' && l.status !== state.status) return false;
-            if (state.location !== 'all' && l.location !== state.location) return false;
-            if (!inDateRange(l)) return false;
-            return true;
-        });
-    }
-
-    function sortAuditLogs(list) {
-        const dir = state.sortDir === 'asc' ? 1 : -1;
-        const key = state.sortKey;
-        return list.slice().sort((a, b) => {
-            const av = a[key], bv = b[key];
-            if (av < bv) return -1 * dir;
-            if (av > bv) return 1 * dir;
-            return 0;
-        });
-    }
-
-    function visibleLogs() {
-        let list = logs.slice();
-        list = searchAuditLogs(list);
-        list = filterAuditLogs(list);
-        list = sortAuditLogs(list);
-        return list;
     }
 
     /* --- render -------------------------------------------------------------- */
-    function renderAuditLogs() {
-        const list = visibleLogs();
-        const totalPages = Math.max(1, Math.ceil(list.length / state.pageSize));
-        state.page = Math.min(state.page, totalPages);
-        const start = (state.page - 1) * state.pageSize;
-        const pageItems = list.slice(start, start + state.pageSize);
+    function renderAuditLogs(errorMessage) {
+        const emptyTitle = emptyState.querySelector('h3');
+        const emptyText = emptyState.querySelector('p');
+        if (!emptyState.dataset.title) { emptyState.dataset.title = emptyTitle.textContent; emptyState.dataset.text = emptyText.textContent; }
+        emptyTitle.textContent = errorMessage ? (isAr ? 'تعذّر تحميل سجل العمليات' : 'Could not load the audit log') : emptyState.dataset.title;
+        emptyText.textContent = errorMessage || emptyState.dataset.text;
+        $('#empty-reset-btn').textContent = errorMessage ? (isAr ? 'إعادة المحاولة' : 'Retry') : (isAr ? 'مسح الفلاتر' : 'Clear Filters');
+        emptyState.dataset.error = errorMessage ? '1' : '';
 
-        emptyState.hidden = list.length !== 0;
-        tableWrap.hidden = list.length === 0;
+        emptyState.hidden = logs.length !== 0;
+        tableWrap.hidden = logs.length === 0;
 
-        tbody.innerHTML = pageItems.map((l, i) => `
-            <tr data-id="${l.id}" class="row-animated" style="--stagger-idx:${i}">
-                <td class="mono audit-cell-nowrap">${formatDateTime(l.timestamp)}</td>
+        tbody.innerHTML = logs.map((l, i) => `
+            <tr data-id="${esc(l.id)}" class="row-animated" style="--stagger-idx:${i}">
+                <td class="mono audit-cell-nowrap">${esc(formatDateTime(l.timestamp))}</td>
                 <td>
                     <div class="audit-user-cell">
-                        <span class="audit-avatar">${initials(l.user)}</span>
+                        <span class="audit-avatar">${esc(initials(l.user))}</span>
                         <div class="audit-cell-truncate">
-                            <p class="font-medium text-on-surface audit-cell-truncate">${l.user}</p>
-                            <p class="text-label-sm text-on-surface-variant">${l.role}</p>
+                            <p class="font-medium text-on-surface audit-cell-truncate">${esc(l.user)}</p>
+                            <p class="text-label-sm text-on-surface-variant">${esc(labelText(l.role))}</p>
                         </div>
                     </div>
                 </td>
-                <td class="audit-cell-truncate" title="${l.action}">${l.action}</td>
-                <td class="audit-cell-nowrap">${l.type}</td>
-                <td class="audit-cell-truncate" title="${l.target}">${l.target}</td>
-                <td class="audit-cell-nowrap">${l.location}</td>
+                <td class="audit-cell-truncate" title="${esc(actionText(l.action))}">${esc(actionText(l.action))}</td>
+                <td class="audit-cell-nowrap">${esc(labelText(l.type))}</td>
+                <td class="audit-cell-nowrap">${esc(labelText(l.location))}</td>
                 <td>
                     <div class="audit-status-cell">
-                        <span class="badge ${STATUS_BADGE[l.status] || ''}">${statusText(l.status)}</span>
+                        <span class="badge ${STATUS_BADGE[l.status] || ''}">${esc(statusText(l.status))}</span>
                         ${l.sensitive ? `<span class="sensitive-chip"><span class="material-symbols-outlined">gpp_maybe</span>${isAr ? 'حساس' : 'Sensitive'}</span>` : ''}
                     </div>
                 </td>
@@ -201,14 +232,22 @@ export function initAdminAuditLog() {
                 </td>
             </tr>`).join('');
 
-        renderPagination(totalPages, list.length);
-        updateStatistics();
+        renderPagination(Math.max(1, lastPage));
+    }
+
+    // بحد أقصى 7 أزرار أرقام، عشان السجل ممكن يكون مئات الصفحات
+    function pageWindow(totalPages) {
+        const size = 7;
+        let start = Math.max(1, state.page - Math.floor(size / 2));
+        const end = Math.min(totalPages, start + size - 1);
+        start = Math.max(1, end - size + 1);
+        return Array.from({ length: end - start + 1 }, (_, i) => start + i);
     }
 
     function renderPagination(totalPages) {
-        if (totalPages <= 1) { pagination.innerHTML = ''; return; }
+        if (totalPages <= 1 || logs.length === 0) { pagination.innerHTML = ''; return; }
         let html = `<button type="button" data-page="${state.page - 1}" ${state.page === 1 ? 'disabled' : ''}>${isAr ? 'السابق' : 'Prev'}</button>`;
-        for (let p = 1; p <= totalPages; p++) {
+        for (const p of pageWindow(totalPages)) {
             html += `<button type="button" data-page="${p}" aria-current="${p === state.page}">${p}</button>`;
         }
         html += `<button type="button" data-page="${state.page + 1}" ${state.page === totalPages ? 'disabled' : ''}>${isAr ? 'التالي' : 'Next'}</button>`;
@@ -226,11 +265,10 @@ export function initAdminAuditLog() {
 
         $('#audit-detail-id').textContent = l.id;
         $('#audit-detail-time').textContent = formatDateTimeWithSeconds(l.timestamp);
-        $('#audit-detail-user').innerHTML = `<span class="audit-avatar">${initials(l.user)}</span><div><p class="font-medium text-on-surface">${l.user}</p><p class="text-label-sm text-on-surface-variant">${l.role}</p></div>`;
-        $('#audit-detail-action').textContent = l.action;
-        $('#audit-detail-target').textContent = l.target;
-        $('#audit-detail-location').textContent = l.location;
-        $('#audit-detail-status').innerHTML = `<span class="badge ${STATUS_BADGE[l.status] || ''}">${statusText(l.status)}</span>` + (l.sensitive ? ` <span class="sensitive-chip" style="margin-inline-start:6px"><span class="material-symbols-outlined">gpp_maybe</span>${isAr ? 'حساس' : 'Sensitive'}</span>` : '');
+        $('#audit-detail-user').innerHTML = `<span class="audit-avatar">${esc(initials(l.user))}</span><div><p class="font-medium text-on-surface">${esc(l.user)}</p><p class="text-label-sm text-on-surface-variant">${esc(labelText(l.role))}</p></div>`;
+        $('#audit-detail-action').textContent = actionText(l.action);
+        $('#audit-detail-location').textContent = labelText(l.location);
+        $('#audit-detail-status').innerHTML = `<span class="badge ${STATUS_BADGE[l.status] || ''}">${esc(statusText(l.status))}</span>` + (l.sensitive ? ` <span class="sensitive-chip" style="margin-inline-start:6px"><span class="material-symbols-outlined">gpp_maybe</span>${isAr ? 'حساس' : 'Sensitive'}</span>` : '');
         $('#audit-detail-ip').textContent = l.ip;
         if ($('#audit-detail-session')) $('#audit-detail-session').textContent = l.sessionId;
         $('#audit-detail-device').textContent = `${l.device} · ${l.browser}`;
@@ -272,6 +310,12 @@ export function initAdminAuditLog() {
             'Banned User': `تقييد الحساب (حساس): حظر المدير ${l.user} حساب ${l.target} بشكل دائم. تقييم التدقيق: تم إلغاء الوصول نهائيًا؛ تم إنهاء جميع الجلسات النشطة.`,
             'Deleted User': `حذف بيانات / إزالة حساب (حساس): نفّذ المدير ${l.user} عملية حذف حساب على ${l.target}. تقييم التدقيق: عملية حساسة عالية المخاطر؛ تم تمييز سجلات المستخدم للامتثال لسياسة الاحتفاظ بالبيانات.`,
             'Exported Audit Log': `استخراج بيانات (حساس): قام ${l.user} بتصدير سجل التدقيق. تقييم التدقيق: يتم تتبع التصدير لأغراض الامتثال ومنع التسريب.`,
+            'Requested Account Deletion': `طلب حذف حساب: طلب ${l.user} حذف حسابه. تقييم التدقيق: يبقى الحساب 14 يوماً قبل الحذف النهائي، ويمكن لصاحبه إلغاء الطلب خلالها.`,
+            'Cancelled Account Deletion': `إلغاء طلب الحذف: ألغى ${l.user} طلب حذف حسابه. تقييم التدقيق: بقي الحساب فعّالاً كما كان.`,
+            'Permanently Deleted Account': `حذف نهائي (حساس): انتهت مهلة الـ14 يوماً وحذف النظام البيانات الشخصية لحساب ${l.target}. تقييم التدقيق: لا يمكن استرجاع الحساب.`,
+            'Generated Report': `إنشاء تقرير: أنشأ ${l.user} تقريراً جديداً (${l.target}). تقييم التدقيق: أرقام التقرير محفوظة كما كانت لحظة إنشائه.`,
+            'Renamed Report': `تعديل تقرير: غيّر ${l.user} اسم التقرير ${l.target}. تقييم التدقيق: تغيير في الاسم فقط، والأرقام لم تتغير.`,
+            'Deleted Report': `حذف تقرير: حذف ${l.user} التقرير ${l.target}. تقييم التدقيق: لم يعد التقرير متاحاً لأي مدير.`,
         } : {
             'Login': `Authentication event: The user initiated a session authentication request from ${l.ip} using ${l.browser} on ${l.os}. Outcome: ${l.status}. Audit assessment: ${l.status === 'Success' ? 'Standard user access granted.' : 'Authentication failure recorded; monitored for brute-force or credential abuse.'}`,
             'Logout': `Session termination: The authenticated session ${l.sessionId} was cleanly invalidated and closed. Audit assessment: Clean session closure; access tokens revoked.`,
@@ -305,18 +349,28 @@ export function initAdminAuditLog() {
             'Banned User': `Account restriction (Sensitive): Administrator ${l.user} permanently banned the account for ${l.target}. Audit assessment: Access permanently revoked; all active sessions were terminated.`,
             'Deleted User': `Data deletion / Account removal (Sensitive): Administrator ${l.user} executed an account purge on ${l.target}. Audit assessment: High-risk privileged operation; user records flagged for retention policy compliance.`,
             'Exported Audit Log': `Data extraction (Sensitive): ${l.user} exported the audit log. Audit assessment: Export tracked for compliance and leak-prevention review.`,
+            'Requested Account Deletion': `Account deletion requested: ${l.user} asked to delete their account. Audit assessment: The account is kept for 14 days before final deletion, and its owner can cancel the request meanwhile.`,
+            'Cancelled Account Deletion': `Deletion request cancelled: ${l.user} cancelled the request to delete their account. Audit assessment: The account stays active as before.`,
+            'Permanently Deleted Account': `Permanent deletion (Sensitive): The 14-day period passed and the system removed the personal data of ${l.target}. Audit assessment: The account cannot be restored.`,
+            'Generated Report': `Report generated: ${l.user} generated a new report (${l.target}). Audit assessment: The report keeps its numbers as they were when it was created.`,
+            'Renamed Report': `Report edited: ${l.user} renamed the report ${l.target}. Audit assessment: Name change only; the numbers did not change.`,
+            'Deleted Report': `Report deleted: ${l.user} deleted the report ${l.target}. Audit assessment: The report is no longer available to any admin.`,
         };
         const fullExplanation = explanationMap[l.action] || (isAr
-            ? `${l.details} تم تنفيذ الإجراء على الهدف "${l.target}" بواسطة المستخدم "${l.user}" (${l.role}) من عنوان IP ${l.ip} بالحالة: ${statusText(l.status)}.`
+            ? `${actionText(l.action)}: تم تنفيذ الإجراء على "${l.target}" بواسطة "${l.user}" (${labelText(l.role)}) من عنوان IP ${l.ip} بالحالة: ${statusText(l.status)}.`
             : `${l.details} Action executed on target "${l.target}" by user "${l.user}" (${l.role}) from IP ${l.ip} with status: ${l.status}.`);
         $('#audit-detail-notes').textContent = fullExplanation;
 
-        const timeline = store.buildTimeline(l);
-        $('#audit-detail-timeline').innerHTML = timeline.map(step => `
+        // الباك بيسجّل لحظة العملية بس، فبنعرض خطوة وحدة حقيقية (بدون خطوات مؤلّفة)
+        const outcome = l.status === 'Failed' ? (isAr ? 'فشلت العملية' : 'The operation failed')
+            : l.status === 'Warning' ? (isAr ? 'تمت مع تحذير' : 'Completed with a warning')
+                : (isAr ? 'تمت بنجاح' : 'Completed successfully');
+        const stepText = `${actionText(l.action)} — ${outcome}${l.details ? `: ${l.details}` : '.'}`;
+        $('#audit-detail-timeline').innerHTML = `
             <div class="timeline-step">
-                <p class="timeline-step__time">${step.time}</p>
-                <p class="timeline-step__text">${step.text}</p>
-            </div>`).join('');
+                <p class="timeline-step__time">${esc(l.timestamp ? l.timestamp.slice(11) : '—')}</p>
+                <p class="timeline-step__text" dir="auto">${esc(stepText)}</p>
+            </div>`;
 
         detailsDialog.showModal();
     }
@@ -333,9 +387,9 @@ export function initAdminAuditLog() {
         openActivityDetails(row.dataset.id);
     });
 
-    /* --- reset / loading ------------------------------------------------------- */
+    /* --- reset / refresh ------------------------------------------------------- */
     function resetFilters() {
-        state.query = ''; state.user = 'all'; state.type = 'all'; state.role = 'all';
+        state.query = ''; state.type = 'all'; state.role = 'all';
         state.status = 'all'; state.location = 'all'; state.range = 'all';
         state.customStart = ''; state.customEnd = '';
         state.page = 1;
@@ -346,37 +400,84 @@ export function initAdminAuditLog() {
         $('#audit-filter-status').value = 'all';
         $('#audit-filter-location').value = 'all';
         $('#audit-filter-range').value = 'all';
+        $('#audit-range-start').value = '';
+        $('#audit-range-end').value = '';
         $('#audit-custom-range').hidden = true;
 
-        renderAuditLogs();
+        loadAuditLogs();
         showToast(isAr ? 'تمت إعادة تعيين الفلاتر' : 'Filters have been reset');
     }
 
-    function showLoading() {
-        tableWrap.hidden = true;
-        emptyState.hidden = true;
-        skeleton.hidden = false;
-        setTimeout(() => {
-            skeleton.hidden = true;
-            renderAuditLogs();
-            showToast(isAr ? 'تم تحديث سجل التدقيق' : 'Audit log refreshed');
-        }, 600);
+    // تصدير CSV بنفس الفلاتر الحالية (الباك بيسجّل التصدير كعملية حساسة)
+    let exporting = false;
+    async function exportCsv() {
+        if (exporting) return;
+        exporting = true;
+        const btn = $('#btn-export');
+        if (btn) btn.disabled = true;
+        try {
+            const { page, per_page, sort, direction, ...filters } = listParams();
+            const blob = await adminAuditLogService.exportCsv(filters);
+            if (disposed) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `audit-log-${ammanDate(0)}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast(isAr ? 'تم تصدير سجل العمليات' : 'Audit log exported');
+            // التصدير نفسه بينضاف للسجل
+            updateStatistics();
+            loadAuditLogs();
+        } catch (error) {
+            if (!disposed) showToast(apiErrorMessage(error, isAr), 'error');
+        } finally {
+            exporting = false;
+            if (btn) btn.disabled = false;
+        }
+    }
+
+    async function refresh() {
+        updateStatistics();
+        const ok = await loadAuditLogs({ quiet: false });
+        if (ok) showToast(isAr ? 'تم تحديث سجل التدقيق' : 'Audit log refreshed');
     }
 
     /* --- wiring ---------------------------------------------------------------- */
-    listen($('#audit-search'), 'input', (e) => { state.query = e.target.value.trim().toLowerCase(); state.page = 1; renderAuditLogs(); });
-    listen($('#audit-filter-type'), 'change', (e) => { state.type = e.target.value; state.page = 1; renderAuditLogs(); });
-    listen($('#audit-filter-role'), 'change', (e) => { state.role = e.target.value; state.page = 1; renderAuditLogs(); });
-    listen($('#audit-filter-status'), 'change', (e) => { state.status = e.target.value; state.page = 1; renderAuditLogs(); });
-    listen($('#audit-filter-location'), 'change', (e) => { state.location = e.target.value; state.page = 1; renderAuditLogs(); });
+    const applyFilter = (key) => (e) => { state[key] = e.target.value; state.page = 1; loadAuditLogs(); };
+
+    // البحث بيروح للباك بعد ما الأدمن يوقف كتابة شوي
+    let searchTimer = null;
+    listen($('#audit-search'), 'input', (e) => {
+        clearTimeout(searchTimer);
+        const value = e.target.value.trim();
+        searchTimer = setTimeout(() => { state.query = value.slice(0, 100); state.page = 1; loadAuditLogs(); }, 350);
+    });
+    listen($('#audit-filter-type'), 'change', applyFilter('type'));
+    listen($('#audit-filter-role'), 'change', applyFilter('role'));
+    listen($('#audit-filter-status'), 'change', applyFilter('status'));
+    listen($('#audit-filter-location'), 'change', applyFilter('location'));
     listen($('#audit-filter-range'), 'change', (e) => {
         state.range = e.target.value;
         $('#audit-custom-range').hidden = state.range !== 'custom';
         state.page = 1;
-        renderAuditLogs();
+        loadAuditLogs();
     });
-    listen($('#audit-range-start'), 'change', (e) => { state.customStart = e.target.value; state.page = 1; renderAuditLogs(); });
-    listen($('#audit-range-end'), 'change', (e) => { state.customEnd = e.target.value; state.page = 1; renderAuditLogs(); });
+    // النطاق المخصص: لو النهاية قبل البداية الباك بيرفض، فبنبدّلهم
+    const customChange = (key) => (e) => {
+        state[key] = e.target.value;
+        if (state.customStart && state.customEnd && state.customEnd < state.customStart) {
+            [state.customStart, state.customEnd] = [state.customEnd, state.customStart];
+            $('#audit-range-start').value = state.customStart;
+            $('#audit-range-end').value = state.customEnd;
+        }
+        state.page = 1;
+        loadAuditLogs();
+    };
+    listen($('#audit-range-start'), 'change', customChange('customStart'));
+    listen($('#audit-range-end'), 'change', customChange('customEnd'));
 
     $$('.dash-table th[data-sort]').forEach(th => listen(th, 'click', () => {
         const column = th.dataset.sort;
@@ -386,24 +487,48 @@ export function initAdminAuditLog() {
             if (t.dataset.sort === column) t.dataset.dir = state.sortDir;
             else t.removeAttribute('data-dir');
         });
-        renderAuditLogs();
+        state.page = 1;
+        loadAuditLogs();
     }));
 
     listen(pagination, 'click', (e) => {
         const btn = e.target.closest('button[data-page]');
         if (!btn || btn.disabled) return;
         state.page = Number(btn.dataset.page);
-        renderAuditLogs();
+        loadAuditLogs();
     });
 
-    listen($('#audit-rows-per-page'), 'change', (e) => { state.pageSize = Number(e.target.value); state.page = 1; renderAuditLogs(); });
+    listen($('#audit-rows-per-page'), 'change', (e) => { state.pageSize = Number(e.target.value); state.page = 1; loadAuditLogs(); });
 
     listen($('#btn-reset-filters'), 'click', resetFilters);
-    listen($('#empty-reset-btn'), 'click', resetFilters);
-    listen($('#btn-refresh'), 'click', showLoading);
+    listen($('#empty-reset-btn'), 'click', () => (emptyState.dataset.error ? refresh() : resetFilters()));
+    listen($('#btn-refresh'), 'click', refresh);
+    listen($('#btn-export'), 'click', exportCsv);
 
     /* --- init ------------------------------------------------------------ */
+    // A language toggle runs this init again on the same page, so the
+    // controls still hold what the admin picked: carry it into the new state
+    // instead of showing filters that no longer apply to the table.
+    const kept = {
+        type: $('#audit-filter-type')?.value, role: $('#audit-filter-role')?.value,
+        status: $('#audit-filter-status')?.value, location: $('#audit-filter-location')?.value,
+    };
+    const sortedTh = $('.dash-table th[data-sort][data-dir]');
     populateFilters();
-    renderAuditLogs();
-    return () => eventController.abort();
+    Object.entries(kept).forEach(([key, value]) => {
+        const select = $(`#audit-filter-${key}`);
+        if (!value || value === 'all' || !select?.querySelector(`option[value="${CSS.escape(value)}"]`)) return;
+        select.value = value;
+        state[key] = value;
+    });
+    state.query = ($('#audit-search')?.value || '').trim().slice(0, 100);
+    state.range = $('#audit-filter-range')?.value || 'all';
+    state.customStart = $('#audit-range-start')?.value || '';
+    state.customEnd = $('#audit-range-end')?.value || '';
+    if ($('#audit-custom-range')) $('#audit-custom-range').hidden = state.range !== 'custom';
+    if (sortedTh) { state.sortKey = sortedTh.dataset.sort; state.sortDir = sortedTh.dataset.dir === 'asc' ? 'asc' : 'desc'; }
+    state.pageSize = Number($('#audit-rows-per-page')?.value) || 20;
+    updateStatistics();
+    loadAuditLogs({ quiet: false });
+    return () => { disposed = true; clearTimeout(searchTimer); eventController.abort(); };
 }

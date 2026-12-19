@@ -304,8 +304,19 @@ export default function OrgPosts() {
             if (editingId) {
                 // PATCH /org/posts/{id}, then the image through its own routes
                 let res = await orgPostService.update(editingId, payload)
-                if (imageFile) res = await orgPostService.uploadImage(editingId, imageFile)
-                else if (editingPost?.image && !imageDataUrl) res = await orgPostService.deleteImage(editingId)
+                // The text is saved now: show it even if the image step below fails.
+                const textSaved = toOwnPost(res.data)
+                setOwnPosts(prev => prev.map(p => (p.id === editingId ? textSaved : p)))
+                try {
+                    if (imageFile) res = await orgPostService.uploadImage(editingId, imageFile)
+                    else if (editingPost?.image && !imageDataUrl) res = await orgPostService.deleteImage(editingId)
+                } catch (imageErr) {
+                    // The form stays open on this post, so the image can be tried again.
+                    toast(isAr
+                        ? `تم حفظ النص، لكن تعذّر تحديث الصورة: ${apiErrorMessage(imageErr, isAr)}`
+                        : `The text was saved, but the image could not be updated: ${apiErrorMessage(imageErr, isAr)}`, 'error')
+                    return
+                }
                 const updated = toOwnPost(res.data)
                 setOwnPosts(prev => prev.map(p => (p.id === editingId ? updated : p)))
                 toast(isAr ? 'تم تحديث الإعلان بنجاح' : 'Announcement updated successfully', 'success')

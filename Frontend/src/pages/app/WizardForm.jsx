@@ -235,6 +235,15 @@ export default function WizardForm() {
     const otherQuery = otherSearch.trim().toLowerCase()
     const otherMatches = otherQuery ? searchSpecializations(otherSearch) : []
 
+    // Experience already saved on the account. PATCH /profile replaces the whole list, so the
+    // wizard starts from it, and skipping the step keeps it instead of sending an empty list.
+    const [savedExperience] = useState(() => (Array.isArray(userProfile?.experience) ? userProfile.experience : []).map((e) => ({
+        title: e.title || '',
+        org: e.organization ?? e.org ?? '',
+        period: e.period || '',
+        desc: e.description ?? e.desc ?? '',
+    })))
+
     // Form inputs state
     const [formData, setFormData] = useState({
         name: userProfile?.fullName || '',
@@ -247,7 +256,7 @@ export default function WizardForm() {
         interests: userProfile?.interests && userProfile.interests.length > 0
             ? userProfile.interests
             : [],
-        experience: [
+        experience: savedExperience.length ? savedExperience : [
             {
                 title: '',
                 org: '',
@@ -430,7 +439,7 @@ export default function WizardForm() {
 
     // Optional Step 3 Skip handler
     const handleSkipExperience = () => {
-        setFormData((prev) => ({ ...prev, experience: [] }))
+        setFormData((prev) => ({ ...prev, experience: savedExperience }))
         setCurrentStep(4)
     }
 

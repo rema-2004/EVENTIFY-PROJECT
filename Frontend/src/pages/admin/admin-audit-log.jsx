@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
-import './admin-audit-log-data.js'
 import { initAdminAuditLog } from './admin-audit-log.js'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
 import AdminTopbar from '../../components/admin/AdminTopbar'
@@ -11,7 +10,8 @@ import '../../styles/admin/admin-audit-log.css'
 export default function AdminAuditLog() {
     const { language } = useLanguage()
     const ar = language === 'ar'
-    useEffect(() => initAdminAuditLog(), [])
+    // السكربت بيرسم الجدول؛ بيرجع يشتغل لما تتغيّر اللغة عشان النصوص
+    useEffect(() => initAdminAuditLog(ar), [ar])
 
     return (
         <>
@@ -160,6 +160,15 @@ export default function AdminAuditLog() {
                                     </span>{" "}
                                     {ar ? 'تحديث' : 'Refresh'}
                                 </button>
+                                <button type="button" id="btn-export" className="btn-secondary">
+                                    <span
+                                        className="material-symbols-outlined"
+                                        style={{ fontSize: 18 }}
+                                    >
+                                        download
+                                    </span>{" "}
+                                    {ar ? 'تصدير CSV' : 'Export CSV'}
+                                </button>
                             </div>
                         </div>
                         <div className="mb-4 flex items-center justify-between">
@@ -206,7 +215,6 @@ export default function AdminAuditLog() {
                                             <th data-sort="type">
                                                 {ar ? 'النوع' : 'Type'} <span className="sort-arrow" />
                                             </th>
-                                            <th>{ar ? 'الهدف' : 'Target'}</th>
                                             <th>{ar ? 'الموقع' : 'Location'}</th>
                                             <th data-sort="status">
                                                 {ar ? 'الحالة' : 'Status'} <span className="sort-arrow" />
@@ -308,10 +316,6 @@ export default function AdminAuditLog() {
                         <p id="audit-detail-action" style={{ marginTop: 2 }} />
                     </div>
                     <div>
-                        <p className="stat-card__label">{ar ? 'الهدف' : 'Target'}</p>
-                        <p id="audit-detail-target" style={{ marginTop: 2 }} />
-                    </div>
-                    <div>
                         <p className="stat-card__label">{ar ? 'الموقع' : 'Location'}</p>
                         <p id="audit-detail-location" style={{ marginTop: 2 }} />
                     </div>
@@ -341,7 +345,7 @@ export default function AdminAuditLog() {
                     <p id="audit-detail-notes" style={{ marginTop: 6, fontSize: 14, lineHeight: 1.6 }} />
                 </div>
                 <p className="stat-card__label" style={{ marginBottom: 6 }}>
-                    {ar ? 'الجدول الزمني للنشاط' : 'Activity Timeline'}
+                    {ar ? 'وقت التسجيل' : 'Recorded at'}
                 </p>
                 <div className="timeline" id="audit-detail-timeline" />
             </dialog>

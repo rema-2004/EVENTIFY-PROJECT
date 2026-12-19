@@ -1,16 +1,21 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { APP_TIME_ZONE } from '../../utils/dateTime'
+import { applicantService } from '../../services/organization/applicantService.js'
+import { toast } from '../../utils/toast.js'
 
 // Applicant profile window on the organization's Applicants page.
 // Everything shown comes from the registration's `user` (UserResource) that
-// GET /org/events/{slug}/registrations already returns — no extra request.
+// GET /org/events/{slug}/registrations already returns; only the CV file is fetched on demand.
 // Styled by .applicant-profile in styles/org/org-applicants.css.
 
 const STATUS_LABEL = {
     pending: { en: 'Pending', ar: 'قيد المراجعة' },
     accepted: { en: 'Accepted', ar: 'مقبول' },
     rejected: { en: 'Rejected', ar: 'مرفوض' },
-    cancelled: { en: 'Cancelled', ar: 'ملغى' },
+    // An individual's cancelled registration: the student withdrew (or deleted the account).
+    cancelled: { en: 'Withdrew', ar: 'منسحب' },
+    // A team member's: the team was rejected or cancelled, or the member left it.
+    cancelledInTeam: { en: 'Cancelled', ar: 'ملغى' },
 }
 
 function formatDate(iso, isRtl) {
@@ -32,9 +37,10 @@ function Section({ icon, title, children }) {
     )
 }
 
-export default function ApplicantProfileDialog({ applicant, isRtl, onClose }) {
+export default function ApplicantProfileDialog({ applicant, eventSlug, isRtl, onClose }) {
     const ref = useRef(null)
     const open = Boolean(applicant)
+    const [cvBusy, setCvBusy] = useState(false)
 
     useEffect(() => {
         const dialog = ref.current
@@ -48,7 +54,29 @@ export default function ApplicantProfileDialog({ applicant, isRtl, onClose }) {
     const skills = Array.isArray(u.skills) ? u.skills : []
     const interests = Array.isArray(u.interests) ? u.interests : []
     const experience = Array.isArray(u.experience) ? u.experience.filter(x => x && x.title) : []
-    const status = STATUS_LABEL[applicant?.status]
+    const status = STATUS_LABEL[applicant?.status === 'cancelled' && applicant?.teamName != null ? 'cancelledInTeam' : applicant?.status]
+    // The CV file (PDF or Word) always downloads under the name the applicant uploaded it with.
+    async function downloadCv() {
+        if (cvBusy || !eventSlug || !u.id) return
+        setCvBusy(true)
+        try {
+            const blob = await applicantService.downloadApplicantCv(eventSlug, u.id)
+            const url = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = url
+            a.download = u.cv_name || 'cv'
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+        } catch (err) {
+            toast(err?.status === 404
+                ? t('The CV file is not available right now.', 'ملف السيرة الذاتية غير متاح حالياً.')
+                : (err?.message || t('Could not download the CV.', 'تعذّر تنزيل السيرة الذاتية.')), 'error')
+        } finally {
+            setCvBusy(false)
+        }
+    }
 
     return (
         <dialog
@@ -83,10 +111,17 @@ export default function ApplicantProfileDialog({ applicant, isRtl, onClose }) {
                             <div className="applicant-profile__who">
                                 <h3 id="applicant-profile-name">{u.name || applicant.name}</h3>
                                 {u.headline && <p className="applicant-profile__headline" dir="auto">{u.headline}</p>}
-                                {u.location && (
+                                {/* The city picked in the profile (its label), else the free-text location. */}
+                                {(u.city ? u.city_label : u.location) && (
                                     <p className="applicant-profile__meta">
                                         <span className="material-symbols-outlined" aria-hidden="true">location_on</span>
-                                        <span dir="auto">{u.location}</span>
+                                        <span dir="auto">{u.city ? u.city_label : u.location}</span>
+                                    </p>
+                                )}
+                                {u.major && u.major_label && (
+                                    <p className="applicant-profile__meta">
+                                        <span className="material-symbols-outlined" aria-hidden="true">school</span>
+                                        <span dir="auto">{u.major_label}</span>
                                     </p>
                                 )}
                             </div>
@@ -150,12 +185,13 @@ export default function ApplicantProfileDialog({ applicant, isRtl, onClose }) {
 
                         <Section icon="description" title={t('CV', 'السيرة الذاتية')}>
                             {u.has_cv ? (
-                                <p className="applicant-profile__text">
-                                    <span dir="auto">{u.cv_name || 'CV'}</span>
-                                    <span className="applicant-profile__note">
-                                        {t(' — downloading the file is not available yet.', ' — تنزيل الملف غير متاح بعد.')}
-                                    </span>
-                                </p>
+                                <div className="applicant-profile__cv">
+                                    <span className="applicant-profile__cv-name" dir="auto">{u.cv_name || 'CV'}</span>
+                                    <button type="button" className="btn-secondary applicant-profile__cv-btn" onClick={downloadCv} disabled={cvBusy}>
+                                        <span className="material-symbols-outlined" aria-hidden="true">download</span>
+                                        {cvBusy ? t('Downloading…', 'جارٍ التنزيل…') : t('Download CV', 'تنزيل السيرة الذاتية')}
+                                    </button>
+                                </div>
                             ) : <p className="applicant-profile__empty">{t('No CV uploaded.', 'لم يرفع سيرة ذاتية.')}</p>}
                         </Section>
 

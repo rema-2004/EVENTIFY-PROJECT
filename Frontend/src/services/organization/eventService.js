@@ -19,8 +19,7 @@ export const eventService = {
     showEvent: (eventSlug) => http.get(`/org/events/${eventSlug}`),
     createEvent: (data) => http.post('/org/events', eventBody(data)),
     updateEvent: (eventSlug, data) => http.patch(`/org/events/${eventSlug}`, eventBody(data)),
+    // Deletes a draft quietly, or cancels and soft-deletes an active published event
+    // (notifying registered students and closing open teams).
     deleteEvent: (eventSlug) => http.delete(`/org/events/${eventSlug}`),
-    // Cancels a published event: PATCH /org/events/{slug}/cancel (no body).
-    // (the backend route is requested — until it exists the call answers 404/405).
-    cancelEvent: (eventSlug) => http.patch(`/org/events/${eventSlug}/cancel`),
 }

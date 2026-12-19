@@ -136,7 +136,7 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>{ar ? 'المسابقات عبر الزمن' : 'Competitions over time'}</h3>
+                                        <h3>{ar ? 'الفعاليات عبر الزمن' : 'Events over time'}</h3>
                                         <p>{ar ? 'تم إنشاؤها، نشطة ومكتملة' : 'Created, active and completed'}</p>
                                     </div>
                                 </div>
@@ -144,7 +144,7 @@ export default function AdminDashboard() {
                                     <canvas
                                         id="chart-competitions"
                                         role="img"
-                                        aria-label={ar ? 'المسابقات عبر الزمن' : 'Competitions over time'}
+                                        aria-label={ar ? 'الفعاليات عبر الزمن' : 'Events over time'}
                                     />
                                 </div>
                             </article>
@@ -159,7 +159,7 @@ export default function AdminDashboard() {
                                     <canvas
                                         id="chart-categories"
                                         role="img"
-                                        aria-label={ar ? 'المسابقات حسب الفئة' : 'Competitions by category'}
+                                        aria-label={ar ? 'الفعاليات حسب الفئة' : 'Events by category'}
                                     />
                                 </div>
                             </article>
@@ -180,14 +180,14 @@ export default function AdminDashboard() {
                             <article className="panel">
                                 <div className="panel__head">
                                     <div>
-                                        <h3>{ar ? 'أفضل المسابقات' : 'Top competitions'}</h3>
+                                        <h3>{ar ? 'أفضل الفعاليات' : 'Top events'}</h3>
                                     </div>
                                     <Link
                                         className="btn-secondary"
                                         style={{ padding: ".4rem .8rem" }}
                                         to="/admin/events"
                                     >
-                                        {ar ? 'كل المسابقات' : 'All competitions'}
+                                        {ar ? 'كل الفعاليات' : 'All events'}
                                     </Link>
                                 </div>
                                 <div id="top-competitions" />
