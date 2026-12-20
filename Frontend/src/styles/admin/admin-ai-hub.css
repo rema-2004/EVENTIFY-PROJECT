@@ -724,6 +724,161 @@ html.dark .aih-save,
     box-shadow: 0 8px 24px rgba(255, 77, 46, 0.45), 0 0 14px rgba(255, 77, 46, 0.3);
 }
 
+/* Improved LLM models display per provider */
+.aih-llm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.aih-llm-head .aih-lb {
+    margin-bottom: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.aih-llm-count {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 92, 57, 0.12);
+    color: #ff4d2e;
+}
+
+.aih-sync-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 92, 57, 0.28);
+    background: rgba(255, 92, 57, 0.08);
+    color: #ff4d2e;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.aih-sync-btn:hover:not(:disabled) {
+    background: rgba(255, 92, 57, 0.16);
+    transform: translateY(-1px);
+}
+
+.aih-sync-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+}
+
+.aih-llm-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    max-height: 92px;
+    overflow-y: auto;
+    padding: 2px 0;
+}
+
+.aih-llm-chip {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: rgba(148, 163, 184, 0.08);
+    color: inherit;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.aih-llm-chip:hover {
+    border-color: rgba(255, 92, 57, 0.55);
+}
+
+.aih-llm-chip.active {
+    background: linear-gradient(135deg, #ff7a3d 0%, #ff4d2e 100%);
+    border-color: transparent;
+    color: #ffffff;
+    box-shadow: 0 3px 10px rgba(255, 77, 46, 0.32);
+}
+
+.aih-custom-model {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.aih-custom-model input {
+    flex: 1;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: transparent;
+    color: inherit;
+}
+
+.aih-custom-model button {
+    height: 32px;
+    padding: 0 11px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 92, 57, 0.35);
+    background: rgba(255, 92, 57, 0.1);
+    color: #ff4d2e;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.aih-pf-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    flex-wrap: wrap;
+}
+
+.aih-test-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 92, 57, 0.38);
+    background: rgba(255, 92, 57, 0.08);
+    color: #ff4d2e;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.aih-test-btn:hover:not(:disabled) {
+    background: rgba(255, 92, 57, 0.16);
+    transform: translateY(-1px);
+}
+
+html.dark .aih-llm-count,
+html.dark .aih-sync-btn,
+html.dark .aih-custom-model button,
+html.dark .aih-test-btn,
+[data-theme="dark"] .aih-llm-count,
+[data-theme="dark"] .aih-sync-btn,
+[data-theme="dark"] .aih-custom-model button,
+[data-theme="dark"] .aih-test-btn {
+    color: #ff8266;
+}
+
 @keyframes aih-pulse-orange {
     0%, 100% {
         box-shadow: 0 0 10px rgba(255, 92, 57, 0.85), 0 0 0 3px rgba(255, 77, 46, 0.28);

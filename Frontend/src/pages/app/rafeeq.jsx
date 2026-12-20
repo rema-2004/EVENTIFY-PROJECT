@@ -3,10 +3,31 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { rafeeqService } from '../../services/rafeeqService'
 
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
 const CHATS_STORAGE_KEY = 'eventify_rafeeq_chats_v1'
+const MEMORIES_STORAGE_KEY = 'eventify_rafeeq_memories_v1'
 const SESSION_SEED = Date.now().toString(36)
+
+function loadMemories() {
+    try {
+        const raw = localStorage.getItem(MEMORIES_STORAGE_KEY)
+        if (!raw) return []
+        const parsed = JSON.parse(raw)
+        return Array.isArray(parsed) ? parsed : []
+    } catch {
+        return []
+    }
+}
+
+function saveMemories(memories) {
+    try {
+        localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(memories))
+    } catch {
+        // Ignore storage quota errors
+    }
+}
 
 function sortChats(list) {
     return [...list].sort((a, b) => {
@@ -50,6 +71,82 @@ function formatChatTime(timestamp, ar) {
     } catch {
         return ''
     }
+}
+
+function renderInlineRich(text, keyPrefix) {
+    const tokenRe = /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g
+    const parts = String(text || '').split(tokenRe)
+    return parts.map((part, idx) => {
+        if (!part) return null
+        const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part)
+        if (linkMatch) {
+            const [, label, href] = linkMatch
+            const cleanHref = href.trim()
+            if (cleanHref.startsWith('/')) {
+                return (
+                    <Link
+                        key={`${keyPrefix}-l-${idx}`}
+                        to={cleanHref}
+                        className="rfq-msg-link"
+                    >
+                        <span>{label}</span>
+                        <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">open_in_new</span>
+                    </Link>
+                )
+            }
+            if (/^https?:\/\//i.test(cleanHref)) {
+                return (
+                    <a
+                        key={`${keyPrefix}-a-${idx}`}
+                        href={cleanHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="rfq-msg-link"
+                    >
+                        <span>{label}</span>
+                        <span className="material-symbols-outlined" style={{ fontSize: 12 }} aria-hidden="true">open_in_new</span>
+                    </a>
+                )
+            }
+        }
+        const boldMatch = /^\*\*([^*]+)\*\*$/.exec(part)
+        if (boldMatch) {
+            return (
+                <strong key={`${keyPrefix}-b-${idx}`} className="font-bold text-on-surface">
+                    {renderInlineRich(boldMatch[1], `${keyPrefix}-bi-${idx}`)}
+                </strong>
+            )
+        }
+        return <span key={`${keyPrefix}-t-${idx}`}>{part}</span>
+    })
+}
+
+function RichMessageContent({ text }) {
+    const blocks = String(text || '')
+        .split(/\n{2,}/)
+        .map((b) => b.trim())
+        .filter(Boolean)
+
+    if (blocks.length <= 1 && !String(text || '').includes('\n')) {
+        return <div className="leading-relaxed">{renderInlineRich(text, 'single')}</div>
+    }
+
+    return (
+        <div className="space-y-2.5 leading-relaxed">
+            {blocks.map((block, bIdx) => {
+                const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+                return (
+                    <div key={`blk-${bIdx}`} className="space-y-1">
+                        {lines.map((line, lIdx) => (
+                            <p key={`ln-${bIdx}-${lIdx}`} className="m-0">
+                                {renderInlineRich(line, `p-${bIdx}-${lIdx}`)}
+                            </p>
+                        ))}
+                    </div>
+                )
+            })}
+        </div>
+    )
 }
 
 function buildDemoReply(promptText, ar) {
@@ -195,6 +292,9 @@ export default function Rafeeq() {
     const ar = language === 'ar'
 
     const [chats, setChats] = useState(loadChats)
+    const [memories, setMemories] = useState(loadMemories)
+    const [sidebarTab, setSidebarTab] = useState('chats')
+    const [memoryDraft, setMemoryDraft] = useState('')
     const [activeChatId, setActiveChatId] = useState(null)
     const [sidebarOpen, setSidebarOpen] = useState(() => (
         typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -208,6 +308,7 @@ export default function Rafeeq() {
     const [streamedText, setStreamedText] = useState('')
     const [isReturning, setIsReturning] = useState(false)
     const [isListening, setIsListening] = useState(false)
+    const [voiceReplyOn, setVoiceReplyOn] = useState(false)
     const [voiceStatus, setVoiceStatus] = useState('')
     const endRef = useRef(null)
     const inputRef = useRef(null)
@@ -215,15 +316,32 @@ export default function Rafeeq() {
     const returnTimerRef = useRef(null)
     const timersRef = useRef([])
     const recognitionRef = useRef(null)
+    const mediaRecorderRef = useRef(null)
+    const audioChunksRef = useRef([])
     const spokenRef = useRef('')
     const sendPromptRef = useRef(null)
+    const requestEpochRef = useRef(0)
     const nextIdRef = useRef(1)
 
     const activeChat = chats.find((c) => c.id === activeChatId) || null
     const messages = activeChat?.messages ?? []
+    const shortTermWindowCount = Math.min(messages.length, 10)
     const isReplying = isThinking || Boolean(streamingId)
     const isTyping = !isListening && (isInputFocused || message.trim().length > 0)
     const robotPhase = isReplying ? 'hidden' : (isReturning ? 'returning' : (isTyping ? 'watching' : 'idle'))
+
+    const speakText = (text) => {
+        if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return
+        try {
+            window.speechSynthesis.cancel()
+            const utter = new SpeechSynthesisUtterance(text)
+            utter.lang = ar ? 'ar-SA' : 'en-US'
+            utter.rate = 1.02
+            window.speechSynthesis.speak(utter)
+        } catch {
+            // ignore TTS errors
+        }
+    }
 
     const triggerRobotReturn = () => {
         setIsReturning(true)
@@ -234,8 +352,26 @@ export default function Rafeeq() {
     }
 
     useEffect(() => {
+        let mounted = true
+        rafeeqService.loadState().then((remote) => {
+            if (!mounted || !remote) return
+            if (Array.isArray(remote.conversations) && remote.conversations.length > 0) {
+                setChats(sortChats(remote.conversations))
+            }
+            if (Array.isArray(remote.memories)) {
+                setMemories(remote.memories)
+            }
+        })
+        return () => { mounted = false }
+    }, [])
+
+    useEffect(() => {
         saveChats(chats)
     }, [chats])
+
+    useEffect(() => {
+        saveMemories(memories)
+    }, [memories])
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -243,6 +379,7 @@ export default function Rafeeq() {
 
     const clearPendingTimers = () => {
         const wasActive = isThinking || Boolean(streamingId)
+        requestEpochRef.current += 1
         timersRef.current.forEach((id) => {
             clearTimeout(id)
             clearInterval(id)
@@ -255,7 +392,12 @@ export default function Rafeeq() {
     }
 
     useEffect(() => () => {
+        requestEpochRef.current += 1
         recognitionRef.current?.abort()
+        if (mediaRecorderRef.current?.state === 'recording') {
+            mediaRecorderRef.current.stop()
+        }
+        window.speechSynthesis?.cancel()
         clearTimeout(copyTimerRef.current)
         clearTimeout(returnTimerRef.current)
         timersRef.current.forEach((id) => {
@@ -293,6 +435,7 @@ export default function Rafeeq() {
         setChats((prev) => sortChats(
             prev.map((c) => (c.id === chatId ? { ...c, pinned: !c.pinned } : c)),
         ))
+        rafeeqService.togglePin(chatId)
     }
 
     const handleCopyMessage = (msgId, text) => {
@@ -320,6 +463,7 @@ export default function Rafeeq() {
             setActiveChatId(null)
         }
         setChats((prev) => prev.filter((c) => c.id !== chatId))
+        rafeeqService.deleteConversation(chatId)
     }
 
     const clearAllChats = () => {
@@ -327,16 +471,96 @@ export default function Rafeeq() {
         setReplyTarget(null)
         setActiveChatId(null)
         setChats([])
+        rafeeqService.clearConversations()
     }
 
-    const toggleListening = () => {
+    const handleAddMemory = async (e) => {
+        e.preventDefault()
+        const clean = memoryDraft.trim()
+        if (!clean) return
+        setMemoryDraft('')
+        const saved = await rafeeqService.addMemory({
+            content: clean,
+            category: 'preference',
+            label: ar ? 'معلومة محفوظة' : 'Saved Note',
+        })
+        const nextItem = saved || {
+            id: `mem-${Date.now()}`,
+            category: 'preference',
+            label: ar ? 'معلومة محفوظة' : 'Saved Note',
+            content: clean,
+            pinned: true,
+        }
+        setMemories((prev) => [nextItem, ...prev])
+    }
+
+    const handleDeleteMemory = (memId) => {
+        setMemories((prev) => prev.filter((m) => m.id !== memId))
+        rafeeqService.deleteMemory(memId)
+    }
+
+    const stopVoiceCapture = () => {
+        recognitionRef.current?.stop()
+        if (mediaRecorderRef.current?.state === 'recording') {
+            mediaRecorderRef.current.stop()
+        }
+    }
+
+    const toggleListening = async () => {
         if (isListening) {
-            recognitionRef.current?.stop()
+            stopVoiceCapture()
             return
         }
+        if (isThinking || streamingId) return
 
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-        if (!SpeechRecognition) {
+        if (SpeechRecognition) {
+            const recognition = new SpeechRecognition()
+            recognition.lang = ar ? 'ar-SA' : (navigator.language || 'en-US')
+            recognition.interimResults = false
+            recognition.maxAlternatives = 1
+            spokenRef.current = ''
+
+            recognition.onstart = () => {
+                setIsListening(true)
+                setVoiceStatus(ar ? 'جارٍ تسجيل الصوت (Pipecat STT)… تحدّث الآن' : 'Recording voice (Pipecat STT)… speak now')
+            }
+            recognition.onresult = (e) => {
+                const spoken = e.results?.[0]?.[0]?.transcript?.trim()
+                if (spoken) {
+                    spokenRef.current = spoken
+                }
+            }
+            recognition.onerror = (e) => {
+                spokenRef.current = ''
+                const msgs = {
+                    'not-allowed': ar ? 'تم رفض الوصول إلى الميكروفون.' : 'Microphone access was denied.',
+                    'service-not-allowed': ar ? 'المتصفح منع التعرف على الكلام.' : 'The browser blocked speech recognition.',
+                    'no-speech': ar ? 'لم يُكتشف أي كلام. حاول مرة أخرى.' : 'No speech detected. Try again.',
+                }
+                setVoiceStatus(msgs[e.error] || (ar ? 'تعذّر التقاط الصوت. حاول مرة أخرى.' : 'Voice input failed. Please try again.'))
+            }
+            recognition.onend = () => {
+                setIsListening(false)
+                const captured = spokenRef.current
+                spokenRef.current = ''
+                if (captured) {
+                    setVoiceStatus('')
+                    sendPromptRef.current?.(captured, { voiceMode: true })
+                }
+            }
+            recognitionRef.current = recognition
+
+            try {
+                recognition.start()
+                return
+            } catch {
+                setIsListening(false)
+            }
+        }
+
+        // Pipecat server-side MediaRecorder fallback when Web Speech API is unavailable
+        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
             setVoiceStatus(
                 ar
                     ? 'الإدخال الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome أو Edge.'
@@ -345,54 +569,43 @@ export default function Rafeeq() {
             return
         }
 
-        const recognition = new SpeechRecognition()
-        recognition.lang = ar ? 'ar-SA' : (navigator.language || 'en-US')
-        recognition.interimResults = false
-        recognition.maxAlternatives = 1
-        spokenRef.current = ''
-
-        recognition.onstart = () => {
-            setIsListening(true)
-            setVoiceStatus(ar ? 'جارٍ تسجيل الصوت… تحدّث الآن' : 'Recording voice… speak now')
-        }
-        recognition.onresult = (e) => {
-            const spoken = e.results?.[0]?.[0]?.transcript?.trim()
-            if (spoken) {
-                spokenRef.current = spoken
-            }
-        }
-        recognition.onerror = (e) => {
-            spokenRef.current = ''
-            const msgs = {
-                'not-allowed': ar ? 'تم رفض الوصول إلى الميكروفون.' : 'Microphone access was denied.',
-                'service-not-allowed': ar ? 'المتصفح منع التعرف على الكلام.' : 'The browser blocked speech recognition.',
-                'no-speech': ar ? 'لم يُكتشف أي كلام. حاول مرة أخرى.' : 'No speech detected. Try again.',
-            }
-            setVoiceStatus(msgs[e.error] || (ar ? 'تعذّر التقاط الصوت. حاول مرة أخرى.' : 'Voice input failed. Please try again.'))
-        }
-        recognition.onend = () => {
-            setIsListening(false)
-            const captured = spokenRef.current
-            spokenRef.current = ''
-            if (captured) {
-                setVoiceStatus('')
-                sendPromptRef.current?.(captured)
-            }
-        }
-        recognitionRef.current = recognition
-
         try {
-            recognition.start()
+            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+            const recorder = new MediaRecorder(stream)
+            audioChunksRef.current = []
+            recorder.ondataavailable = (ev) => {
+                if (ev.data.size > 0) audioChunksRef.current.push(ev.data)
+            }
+            recorder.onstart = () => {
+                setIsListening(true)
+                setVoiceStatus(ar ? 'جارٍ تسجيل الصوت لباك اند Pipecat…' : 'Recording audio for Pipecat voice pipeline…')
+            }
+            recorder.onstop = async () => {
+                setIsListening(false)
+                stream.getTracks().forEach((t) => t.stop())
+                const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+                setVoiceStatus(ar ? 'جارٍ تحويل الصوت إلى نص عبر Pipecat…' : 'Transcribing via Pipecat…')
+                const res = await rafeeqService.transcribeAudio(blob, ar ? 'ar' : 'en')
+                if (res?.ok && res?.text) {
+                    setVoiceStatus('')
+                    sendPromptRef.current?.(res.text, { voiceMode: true })
+                } else {
+                    setVoiceStatus(ar ? 'لم يتم تفعيل Whisper على السيرفر بعد؛ جرّب متصفح Chrome/Edge للإدخال الفوري.' : 'Server Whisper key is not configured; use Chrome/Edge for browser STT.')
+                }
+            }
+            mediaRecorderRef.current = recorder
+            recorder.start()
         } catch {
             setIsListening(false)
-            setVoiceStatus(ar ? 'تعذّر بدء التسجيل الصوتي.' : 'Could not start voice recording.')
+            setVoiceStatus(ar ? 'تعذّر الوصول إلى الميكروفون.' : 'Could not access microphone.')
         }
     }
 
-    const sendPrompt = (rawText) => {
+    const sendPrompt = async (rawText, opts = {}) => {
         const clean = String(rawText || '').trim()
         if (!clean || isThinking || streamingId) return
 
+        const myEpoch = ++requestEpochRef.current
         const targetChatId = activeChatId || `chat-${SESSION_SEED}-${nextIdRef.current++}`
         if (!activeChatId) {
             setActiveChatId(targetChatId)
@@ -408,6 +621,8 @@ export default function Rafeeq() {
             text: { en: clean, ar: clean },
             ...(activeReply ? { replyTo: activeReply } : {}),
         }
+
+        const priorMessages = activeChat?.messages ?? []
 
         setChats((prev) => {
             const exists = prev.some((c) => c.id === targetChatId)
@@ -438,37 +653,69 @@ export default function Rafeeq() {
         setMessage('')
         setIsThinking(true)
 
-        const reply = buildDemoReply(clean, ar)
+        const apiRes = await rafeeqService.sendTurn({
+            message: clean,
+            conversationId: activeChatId,
+            history: priorMessages,
+            longTermMemories: memories,
+            replyTo: activeReply,
+            language: ar ? 'ar' : 'en',
+            voiceMode: Boolean(opts.voiceMode),
+        })
+
+        if (requestEpochRef.current !== myEpoch) return
+
+        const replyText = apiRes?.reply || buildDemoReply(clean, ar).text
         const replyId = `ai-${nextIdRef.current++}`
+        const delayMs = apiRes?.reply ? 90 : 520
 
         const thinkTimer = window.setTimeout(() => {
+            if (requestEpochRef.current !== myEpoch) return
             setIsThinking(false)
-            const aiMsg = {
-                id: replyId,
-                role: 'ai',
-                text: { en: reply.text, ar: reply.text },
-            }
-            setChats((prev) =>
-                prev.map((c) =>
-                    c.id === targetChatId
-                        ? { ...c, updatedAt: Date.now(), messages: [...c.messages, aiMsg] }
-                        : c,
-                ),
-            )
 
+            if (apiRes?.fromServer && apiRes?.conversation) {
+                const serverChat = apiRes.conversation
+                setActiveChatId(serverChat.id)
+                setChats((prev) => {
+                    const withoutTemp = prev.filter((c) => c.id !== targetChatId && c.id !== serverChat.id)
+                    return sortChats([serverChat, ...withoutTemp])
+                })
+                if (Array.isArray(apiRes.memories)) {
+                    setMemories(apiRes.memories)
+                }
+            } else {
+                const aiMsg = {
+                    id: replyId,
+                    role: 'ai',
+                    text: { en: replyText, ar: replyText },
+                }
+                setChats((prev) =>
+                    prev.map((c) =>
+                        c.id === targetChatId
+                            ? { ...c, updatedAt: Date.now(), messages: [...c.messages, aiMsg] }
+                            : c,
+                    ),
+                )
+            }
+
+            if (voiceReplyOn || opts.voiceMode) {
+                speakText(replyText)
+            }
+
+            const renderedReplyId = apiRes?.ai_message?.id || replyId
             const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
             if (reduced) {
                 triggerRobotReturn()
                 return
             }
 
-            setStreamingId(replyId)
+            setStreamingId(renderedReplyId)
             setStreamedText('')
-            const words = reply.text.split(' ')
+            const words = replyText.split(' ')
             let idx = 0
 
             const streamInterval = window.setInterval(() => {
-                idx += 1
+                idx = Math.min(words.length, idx + 3)
                 setStreamedText(words.slice(0, idx).join(' '))
                 if (idx >= words.length) {
                     clearInterval(streamInterval)
@@ -476,9 +723,9 @@ export default function Rafeeq() {
                     setStreamedText('')
                     triggerRobotReturn()
                 }
-            }, 38)
+            }, 26)
             timersRef.current.push(streamInterval)
-        }, 780)
+        }, delayMs)
 
         timersRef.current.push(thinkTimer)
     }
@@ -538,20 +785,135 @@ export default function Rafeeq() {
                     </button>
                 </div>
 
-                {/* New Chat Action */}
-                <div className="px-3 pt-3 pb-2 shrink-0">
+                {/* New Chat Action + Sidebar Mode Switch (Chats vs Short/Long-Term Memory) */}
+                <div className="px-3 pt-3 pb-2 shrink-0 flex flex-col gap-2">
                     <button
                         type="button"
-                        onClick={startNewChat}
+                        onClick={() => {
+                            setSidebarTab('chats')
+                            startNewChat()
+                        }}
                         className="w-full h-10 px-3.5 rounded-xl border border-outline-variant/70 bg-surface hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] text-on-surface font-label-md text-label-md flex items-center justify-center gap-2 transition-colors shadow-xs"
                     >
                         <span className="material-symbols-outlined" style={{ fontSize: 18 }}>add</span>
                         <span>{ar ? 'محادثة جديدة' : 'New chat'}</span>
                     </button>
+
+                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-container/70 border border-outline-variant/40">
+                        <button
+                            type="button"
+                            onClick={() => setSidebarTab('chats')}
+                            className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                                sidebarTab === 'chats'
+                                    ? 'bg-surface text-[color:var(--accent)] shadow-xs'
+                                    : 'text-on-surface-variant hover:text-on-surface'
+                            }`}
+                        >
+                            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>forum</span>
+                            <span>{ar ? 'المحادثات' : 'Chats'}</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setSidebarTab('memory')}
+                            className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                                sidebarTab === 'memory'
+                                    ? 'bg-surface text-[color:var(--accent)] shadow-xs'
+                                    : 'text-on-surface-variant hover:text-on-surface'
+                            }`}
+                        >
+                            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>psychology</span>
+                            <span>{ar ? 'الذاكرة' : 'Memory'}</span>
+                        </button>
+                    </div>
                 </div>
 
+                {sidebarTab === 'memory' ? (
+                    <div className="flex-1 overflow-y-auto rfq-sidebar-scroll px-3 pb-4 flex flex-col gap-3">
+                        {/* Short-Term Memory Section */}
+                        <div className="rounded-xl border border-outline-variant/50 bg-surface p-3 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-[color:var(--accent)] flex items-center gap-1.5">
+                                    <span className="material-symbols-outlined" style={{ fontSize: 15 }}>bolt</span>
+                                    {ar ? 'الذاكرة قصيرة المدى' : 'Short-Term Memory'}
+                                </span>
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--accent)]/10 text-[color:var(--accent)]">
+                                    {shortTermWindowCount}/10
+                                </span>
+                            </div>
+                            <p className="text-[11px] text-on-surface-variant leading-relaxed">
+                                {activeChat
+                                    ? (ar
+                                        ? `سياق الجلسة الحالية: «${activeChat.title}» (${shortTermWindowCount} رسائل نشطة في نافذة الحوار).`
+                                        : `Active session: "${activeChat.title}" (${shortTermWindowCount} recent turns in buffer).`)
+                                    : (ar ? 'لا توجد جلسة نشطة حالياً؛ تبدأ مع أول رسالة.' : 'No active session yet; starts with your first message.')}
+                            </p>
+                        </div>
+
+                        {/* Long-Term Memory Section */}
+                        <div className="rounded-xl border border-outline-variant/50 bg-surface p-3 flex flex-col gap-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-on-surface flex items-center gap-1.5">
+                                    <span className="material-symbols-outlined text-[color:var(--accent)]" style={{ fontSize: 15 }}>database</span>
+                                    {ar ? 'الذاكرة طويلة المدى' : 'Long-Term Memory'}
+                                </span>
+                                <span className="text-[10px] text-on-surface-variant">{memories.length}</span>
+                            </div>
+
+                            <form onSubmit={handleAddMemory} className="flex items-center gap-1.5">
+                                <input
+                                    type="text"
+                                    value={memoryDraft}
+                                    onChange={(e) => setMemoryDraft(e.target.value)}
+                                    placeholder={ar ? 'أضف معلومة يتذكرها رفيق...' : 'Add fact to remember...'}
+                                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-[11px] text-on-surface focus:outline-none focus:border-[color:var(--accent)]"
+                                />
+                                <button
+                                    type="submit"
+                                    className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-white shrink-0"
+                                    style={{ background: RAFEEQ_GRADIENT }}
+                                    aria-label={ar ? 'حفظ بالذاكرة' : 'Save memory'}
+                                >
+                                    +
+                                </button>
+                            </form>
+
+                            {memories.length === 0 ? (
+                                <p className="text-[11px] text-on-surface-variant/80 py-2 text-center">
+                                    {ar ? 'يتعلم رفيق مهاراتك وأهدافك تلقائياً أثناء الحوار، أو يمكنك إضافتها هنا.' : 'Rafeeq learns your skills and goals automatically or you can add notes here.'}
+                                </p>
+                            ) : (
+                                <div className="flex flex-col gap-1.5">
+                                    {memories.map((mem) => (
+                                        <div
+                                            key={mem.id}
+                                            className="group flex items-start justify-between gap-2 rounded-lg border border-outline-variant/40 bg-surface-container-lowest px-2.5 py-2"
+                                        >
+                                            <div className="min-w-0">
+                                                <span className="block text-[10px] font-semibold text-[color:var(--accent)]">
+                                                    {mem.label || mem.category}
+                                                </span>
+                                                <p className="text-[11px] text-on-surface leading-snug break-words">
+                                                    {mem.content}
+                                                </p>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteMemory(mem.id)}
+                                                className="w-6 h-6 rounded flex items-center justify-center text-on-surface-variant hover:text-red-500 shrink-0"
+                                                aria-label={ar ? 'حذف المعلومة' : 'Delete memory'}
+                                            >
+                                                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>close</span>
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                <>
                 {/* History Header */}
-                <div className="px-4 pt-2 pb-1.5 flex items-center justify-between shrink-0">
+                <div className="px-4 pt-1 pb-1.5 flex items-center justify-between shrink-0">
                     <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
                         {ar ? 'سجل المحادثات' : 'History'}
                     </span>
@@ -653,6 +1015,8 @@ export default function Rafeeq() {
                         })
                     )}
                 </div>
+                </>
+                )}
             </aside>
 
             {/* Main Chat Column */}
@@ -692,6 +1056,26 @@ export default function Rafeeq() {
                     </div>
 
                     <div className="flex items-center gap-2 justify-self-end">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const next = !voiceReplyOn
+                                setVoiceReplyOn(next)
+                                if (!next) window.speechSynthesis?.cancel()
+                            }}
+                            className={`h-8 px-2.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                                voiceReplyOn
+                                    ? 'border-[color:var(--accent)] bg-[color:var(--accent)]/10 text-[color:var(--accent)]'
+                                    : 'border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-on-surface hover:border-[color:var(--accent)]'
+                            }`}
+                            aria-pressed={voiceReplyOn}
+                            title={voiceReplyOn ? (ar ? 'إيقاف القراءة الصوتية للردود' : 'Disable voice replies') : (ar ? 'تشغيل الرد الصوتي' : 'Enable voice replies')}
+                        >
+                            <span className="material-symbols-outlined" style={{ fontSize: 16 }}>
+                                {voiceReplyOn ? 'volume_up' : 'volume_off'}
+                            </span>
+                            <span className="hidden sm:inline">{ar ? 'صوت الرد' : 'Voice'}</span>
+                        </button>
                         {activeChat && (
                             <button
                                 type="button"
@@ -761,7 +1145,7 @@ export default function Rafeeq() {
                     return (
                         <div
                             key={msg.id}
-                            className={`flex gap-2 max-w-[74%] sm:max-w-[56%] ${
+                            className={`flex gap-2 max-w-[82%] sm:max-w-[68%] ${
                                 msg.role === 'user' ? 'self-end flex-row-reverse rfq-msg-user' : 'rfq-msg-ai'
                             }`}
                             style={{ '--stagger-idx': i }}
@@ -778,9 +1162,9 @@ export default function Rafeeq() {
                             <div className={`flex flex-col gap-0.5 min-w-0 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                                 {msg.role === 'ai' ? (
                                     <div
-                                        className={`rounded-lg px-2.5 py-1.5 text-xs leading-normal bg-surface-container-lowest border border-outline-variant text-on-surface shadow-xs ${ar ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
+                                        className={`rounded-xl px-3.5 py-2.5 text-[12.5px] leading-relaxed bg-surface-container-lowest border border-outline-variant text-on-surface shadow-xs ${ar ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
                                     >
-                                        <span>{bodyText}</span>
+                                        <RichMessageContent text={bodyText} />
                                         {isStreaming && <span className="rfq-cursor" aria-hidden="true" />}
                                     </div>
                                 ) : (
@@ -880,7 +1264,7 @@ export default function Rafeeq() {
                             <button
                                 type="button"
                                 onClick={() => {
-                                    if (isListening) recognitionRef.current?.stop()
+                                    if (isListening) stopVoiceCapture()
                                     setVoiceStatus('')
                                 }}
                                 className="text-xs font-semibold text-on-surface-variant hover:text-on-surface px-2 py-1 rounded-md"
@@ -920,7 +1304,7 @@ export default function Rafeeq() {
                         className="flex items-center gap-2"
                         onSubmit={(e) => {
                             e.preventDefault()
-                            if (isListening) recognitionRef.current?.stop()
+                            if (isListening) stopVoiceCapture()
                             setVoiceStatus('')
                             sendPrompt(message)
                         }}

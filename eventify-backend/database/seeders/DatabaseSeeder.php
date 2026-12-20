@@ -26,5 +26,6 @@ class DatabaseSeeder extends Seeder
         $this->call(ProfileDataSeeder::class);
         $this->call(SavedOpportunitySeeder::class);
         $this->call(NotificationSeeder::class);
+        $this->call(AiSeedSeeder::class);
     }
 }
