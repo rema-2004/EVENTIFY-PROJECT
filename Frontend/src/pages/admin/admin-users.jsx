@@ -84,11 +84,10 @@ export default function AdminUsers() {
         setLoading(true)
         try {
             const role = ROLE_TABS.find((tab) => tab.role === roleFilter)?.api
-            // صفحة المستخدمين للمنظمات الموثّقة بس؛ المعلّقة والمرفوضة مكانها صفحة توثيق المنظمات
-            const res = await adminUsersService.list({ role, status: role === 'organization' ? 'approved' : undefined, search: query || undefined, page })
+            // تبويب المنظمون يعرض الموثّقة والمعلّقة (حتى يقدر الأدمن يعيد تفعيل أو يحذف المعلّقة)؛ المرفوضة والمنتظرة مكانها صفحة توثيق المنظمات
+            const res = await adminUsersService.list({ role, search: query || undefined, page })
             if (myRequest !== requestId.current) return
-            // تبويب "الكل": الباك بيرجّع كل المنظمات، فبنخفي اللي مش موثّقة
-            setUsers((res?.data || []).filter((u) => u.role !== 'organization' || u.status === 'approved'))
+            setUsers((res?.data || []).filter((u) => u.role !== 'organization' || ['approved', 'suspended'].includes(u.status)))
             setLastPage(res?.meta?.last_page || 1)
             setLoadError(null)
         } catch (error) {
@@ -145,16 +144,7 @@ export default function AdminUsers() {
         if (!suspendTarget && dialog.open) dialog.close()
     }, [suspendTarget])
 
-    // الباك بيعلّق ويحذف الطلاب بس، والمنظمة ممكن يكون إلها نفس رقم طالب،
-    // فما بنبعت إجراء المنظمة للباك عشان ما يصير على الطالب بالغلط
-    const orgNotSupported = (user) => {
-        if (user.role !== 'organization') return false
-        toast(t('This action is not available for organizations yet.', 'هذا الإجراء غير متاح للمنظمات حالياً.'), 'error')
-        return true
-    }
-
     const openSuspend = (user) => {
-        if (orgNotSupported(user)) return
         setSuspendReason('')
         setSuspendTarget(user)
     }
@@ -174,7 +164,7 @@ export default function AdminUsers() {
         }
         setBusyId(`${user.role}-${user.id}`)
         try {
-            await adminUsersService.suspend(user.id, { reason })
+            await adminUsersService.suspend(user.id, { reason }, user.role)
             toast(t(`${user.name} suspended`, `تم تعليق حساب ${user.name}`), 'error')
             setSuspendTarget(null)
             await loadUsers()
@@ -186,10 +176,9 @@ export default function AdminUsers() {
     }
 
     const reinstate = async (user) => {
-        if (orgNotSupported(user)) return
         setBusyId(`${user.role}-${user.id}`)
         try {
-            await adminUsersService.activate(user.id)
+            await adminUsersService.activate(user.id, user.role)
             toast(t(`${user.name} reinstated`, `تمت إعادة تفعيل حساب ${user.name}`), 'success')
             await loadUsers()
         } catch (error) {
@@ -199,7 +188,7 @@ export default function AdminUsers() {
         }
     }
 
-    const deleteUser = (user) => { if (!orgNotSupported(user)) setPendingDelete(user) }
+    const deleteUser = (user) => { setPendingDelete(user) }
 
     const cancelDelete = () => { if (!busyId) setPendingDelete(null) }
 
@@ -208,7 +197,7 @@ export default function AdminUsers() {
         if (!user) return
         setBusyId(`${user.role}-${user.id}`)
         try {
-            await adminUsersService.remove(user.id)
+            await adminUsersService.remove(user.id, undefined, user.role)
             toast(t(`${user.name} deleted`, `تم حذف ${user.name}`), 'error')
             setPendingDelete(null)
             loadCounts()
@@ -401,10 +390,15 @@ export default function AdminUsers() {
             <ConfirmDialog
                 open={Boolean(pendingDelete)}
                 title={t(`Delete ${pendingDelete?.name || 'this account'}?`, `حذف حساب ${pendingDelete?.name || ''}؟`)}
-                message={t(
-                    'The account will be signed out, its registrations in upcoming events cancelled, and it cannot log in again. This cannot be undone.',
-                    'رح ينسجّل خروج الحساب، وتنلغى تسجيلاته بالفعاليات اللي لسا ما خلصت، وما رح يقدر يدخل مرة ثانية. لا يمكن التراجع عن ذلك.',
-                )}
+                message={pendingDelete?.role === 'organization'
+                    ? t(
+                        'The organization will be signed out and cannot log in again. This cannot be undone.',
+                        'رح ينسجّل خروج المنظمة، وما رح تقدر تدخل مرة ثانية. لا يمكن التراجع عن ذلك.',
+                    )
+                    : t(
+                        'The account will be signed out, its registrations in upcoming events cancelled, and it cannot log in again. This cannot be undone.',
+                        'رح ينسجّل خروج الحساب، وتنلغى تسجيلاته بالفعاليات اللي لسا ما خلصت، وما رح يقدر يدخل مرة ثانية. لا يمكن التراجع عن ذلك.',
+                    )}
                 confirmLabel={t('Delete', 'حذف')}
                 busy={Boolean(busyId)}
                 onConfirm={confirmDelete}
@@ -420,7 +414,11 @@ export default function AdminUsers() {
                 onClick={(e) => { if (e.target === e.currentTarget) closeSuspend() }}
             >
                 <h3 id="suspend-dialog-title">{t(`Suspend ${suspendTarget?.name || ''}?`, `تعليق حساب ${suspendTarget?.name || ''}؟`)}</h3>
-                <p>{t('The student will be signed out and receive the reason by email.', 'رح ينسجّل خروج الطالب، ويوصله السبب على الإيميل.')}</p>
+                <p>
+                    {suspendTarget?.role === 'organization'
+                        ? t('The organization will be signed out and receive the reason by email.', 'رح ينسجّل خروج المنظمة، ويوصلها السبب على الإيميل.')
+                        : t('The student will be signed out and receive the reason by email.', 'رح ينسجّل خروج الطالب، ويوصله السبب على الإيميل.')}
+                </p>
                 <textarea
                     className="input-primary w-full mt-3"
                     rows={3}

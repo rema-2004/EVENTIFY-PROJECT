@@ -11,7 +11,7 @@ import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSid
 import AdminTopbar from '../../components/admin/AdminTopbar'
 import '../../styles/admin/admin.css'
 
-const STATUS_ORDER = { pending: 0, approved: 1, rejected: 2 }
+const STATUS_ORDER = { pending: 0, approved: 1, suspended: 2, rejected: 3 }
 const PAGE_SIZE = 8
 const STATUS_TABS = [
     { status: 'all', en: 'All', ar: 'الكل' },
@@ -316,6 +316,12 @@ export default function AdminVerifyOrganizations() {
                                                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30 shadow-sm">
                                                     <span className="material-symbols-outlined text-[16px]">cancel</span>
                                                     {ar ? 'مرفوض' : 'Rejected'}
+                                                </span>
+                                            )}
+                                            {org.status === 'suspended' && (
+                                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-red-50 text-red-700 border border-red-200 dark:bg-red-500/10 dark:text-red-300 dark:border-red-500/30 shadow-sm">
+                                                    <span className="material-symbols-outlined text-[16px]">block</span>
+                                                    {ar ? 'معلّقة' : 'Suspended'}
                                                 </span>
                                             )}
                                         </div>

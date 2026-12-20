@@ -7,8 +7,7 @@ export const applicantService = {
         http.patch(`/org/events/${eventSlug}/registrations/${registrationId}/approve`),
     rejectApplicant: (eventSlug, registrationId, data) =>
         http.patch(`/org/events/${eventSlug}/registrations/${registrationId}/reject`, data),
-    // The applicant's CV file (PDF or Word). Route agreed with the backend team:
-    // GET /org/events/{event}/applicants/{user}/cv — until it exists the API answers 404.
+    // Downloads the applicant's CV file (PDF or Word): GET /org/events/{event}/applicants/{user}/cv.
     downloadApplicantCv: (eventSlug, userId) =>
         downloadBlob(`/org/events/${eventSlug}/applicants/${userId}/cv`),
 }
