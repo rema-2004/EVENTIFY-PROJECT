@@ -244,6 +244,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/organizations/{organization}/license', [OrganizationManagementController::class, 'downloadLicense']);
         Route::patch('/organizations/{organization}/approve', [OrganizationManagementController::class, 'approve']);
         Route::patch('/organizations/{organization}/reject', [OrganizationManagementController::class, 'reject']);
+        Route::patch('/organizations/{organization}/suspend', [OrganizationManagementController::class, 'suspend']);
+        Route::patch('/organizations/{organization}/activate', [OrganizationManagementController::class, 'activate']);
+        Route::delete('/organizations/{organization}', [OrganizationManagementController::class, 'destroy']);
 
         // Events review
         Route::get('/events', [EventManagementController::class, 'index']);
