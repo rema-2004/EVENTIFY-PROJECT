@@ -24,7 +24,6 @@ export default function Navbar() {
                     <Link to="/#rafeeq">{t('nav.rafeeq')}</Link>
                     <Link to="/#faq">{t('nav.faq')}</Link>
                     <Link to="/about">{t('nav.about')}</Link>
-                    <Link to="/contact">{t('nav.contact')}</Link>
                 </div>
                 <div className="nav-buttons">
                     <button

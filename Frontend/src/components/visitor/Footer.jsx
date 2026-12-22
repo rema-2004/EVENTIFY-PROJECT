@@ -15,12 +15,6 @@ export default function Footer() {
                             <span className="wordmark">EVENTIFY</span>
                         </Link>
                         <p className="desc">{t('footer.desc')}</p>
-                        <div className="social-links">
-                            <a href="#" aria-label="EVENTIFY on Facebook"><i className="fa-brands fa-facebook-f"></i></a>
-                            <a href="#" aria-label="EVENTIFY on Instagram"><i className="fa-brands fa-instagram"></i></a>
-                            <a href="#" aria-label="EVENTIFY on LinkedIn"><i className="fa-brands fa-linkedin-in"></i></a>
-                            <a href="#" aria-label="EVENTIFY on X"><i className="fa-brands fa-x-twitter"></i></a>
-                        </div>
                     </div>
                     <div>
                         <h4>{t('footer.product')}</h4>
@@ -35,7 +29,6 @@ export default function Footer() {
                         <h4>{t('footer.company')}</h4>
                         <ul>
                             <li><Link to="/about">{t('nav.about')}</Link></li>
-                            <li><Link to="/contact">{t('nav.contact')}</Link></li>
                             <li><Link to="/#faq">{t('nav.faq')}</Link></li>
                             <li><Link to="/auth/login">{t('nav.login')}</Link></li>
                         </ul>
@@ -43,8 +36,14 @@ export default function Footer() {
                     <div>
                         <h4>{t('footer.getInTouch')}</h4>
                         <ul>
-                            <li><a href="mailto:eventify.jo@gmail.com" dir="ltr">eventify.jo@gmail.com</a></li>
-                            <li><Link to="/contact">{t('footer.location')}</Link></li>
+                            <li>
+                                <a href="mailto:eventify.jo@gmail.com" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '18px', color: '#FF4D2E' }}>
+                                        mail
+                                    </span>
+                                    <span dir="ltr">eventify.jo@gmail.com</span>
+                                </a>
+                            </li>
                         </ul>
                     </div>
                 </div>

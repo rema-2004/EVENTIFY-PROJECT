@@ -434,9 +434,6 @@ export default function Landing() {
             <Link to="/about">
               {t('landing.s9')}
             </Link>
-            <Link to="/contact">
-              {t('landing.s10')}
-            </Link>
           </div>
           <div className="nav-buttons">
             <button className="lang-toggle" type="button" aria-label={t('nav.toggleLanguage')}>
@@ -2177,26 +2174,7 @@ export default function Landing() {
                     {' '}
                     {t('landing.s295')}
                   </li>
-                  <li>
-                    <i className="fa-solid fa-location-dot"></i>
-                    {' '}
-                    {t('landing.s296')}
-                  </li>
                 </ul>
-                <div className="social-links">
-                  <a href="#" aria-label="EVENTIFY on Facebook">
-                    <i className="fa-brands fa-facebook-f"></i>
-                  </a>
-                  <a href="#" aria-label="EVENTIFY on Instagram">
-                    <i className="fa-brands fa-instagram"></i>
-                  </a>
-                  <a href="#" aria-label="EVENTIFY on LinkedIn">
-                    <i className="fa-brands fa-linkedin-in"></i>
-                  </a>
-                  <a href="#" aria-label="EVENTIFY on X">
-                    <i className="fa-brands fa-x-twitter"></i>
-                  </a>
-                </div>
               </div>
               <div>
                 <h4>
@@ -2233,11 +2211,6 @@ export default function Landing() {
                   <li>
                     <Link to="/about">
                       {t('landing.s303')}
-                    </Link>
-                  </li>
-                  <li>
-                    <Link to="/contact">
-                      {t('landing.s304')}
                     </Link>
                   </li>
                   <li>

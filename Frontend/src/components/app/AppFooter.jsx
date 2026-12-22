@@ -84,7 +84,7 @@ export default function AppFooter() {
                                 <Link to="/#faq">{t('appFooter.faq')}</Link>
                             </li>
                             <li>
-                                <Link to="/contact">{t('appFooter.contact')}</Link>
+                                <a href="mailto:eventify.jo@gmail.com">{t('appFooter.contact')}</a>
                             </li>
                         </ul>
                     </div>

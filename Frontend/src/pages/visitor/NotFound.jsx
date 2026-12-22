@@ -22,7 +22,7 @@ export default function NotFound() {
                                 {t('notFound.backHome')} <i className="fa-solid fa-arrow-right"></i>
                             </Link>
                             <Link className="btn btn-secondary btn-lg" to="/#opportunities">{t('notFound.browse')}</Link>
-                            <Link className="btn btn-secondary btn-lg" to="/contact">{t('notFound.report')}</Link>
+                            <a className="btn btn-secondary btn-lg" href="mailto:eventify.jo@gmail.com">{t('notFound.report')}</a>
                         </div>
                     </div>
                 </div>
