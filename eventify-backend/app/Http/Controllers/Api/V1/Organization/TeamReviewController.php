@@ -30,8 +30,10 @@ class TeamReviewController extends Controller
      * GET /api/v1/org/events/{event}/teams?status=approved
      *
      * Teams that were submitted for this competition. The default filter
-     * is "submitted" (waiting for a decision). Drafts are never listed:
-     * the leader has not sent them to the organization yet.
+     * is "submitted" (waiting for a decision). Drafts are never listed: the
+     * leader has not sent them to the organization yet. Closed (cancelled)
+     * teams are not listed as "submitted" either — there is nothing to
+     * review any more.
      */
     public function index(Request $request, Event $event): JsonResponse
     {
@@ -51,6 +53,9 @@ class TeamReviewController extends Controller
 
         $teams = Team::where('event_id', $event->id)
             ->where('submission_status', $status)
+            // A closed team (cancelled at the deadline) is no longer waiting
+            // for the organization's decision.
+            ->when($status === Team::SUBMISSION_SUBMITTED, fn ($q) => $q->where('status', Team::STATUS_OPEN))
             ->withCount('approvedMembers')
             ->with(['leader', 'skills', 'approvedMembers.user', 'event.competition'])
             ->latest('submitted_at')
@@ -256,6 +261,11 @@ class TeamReviewController extends Controller
 
         if ($team->event_id !== $event->id) {
             return $this->error('Team not found for this event.', 404);
+        }
+
+        // A closed team (cancelled at the deadline) is final.
+        if (! $team->isOpen()) {
+            return $this->error('This team was cancelled and can no longer be reviewed.', 422);
         }
 
         return null;
