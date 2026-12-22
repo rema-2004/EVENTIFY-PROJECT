@@ -259,6 +259,11 @@ class TeamReviewController extends Controller
             return $forbidden;
         }
 
+        // Once the event has started, teams can no longer be reviewed.
+        if ($event->start_date && $event->start_date->isPast()) {
+            return $this->error('This event has already started, so teams can no longer be reviewed.', 422);
+        }
+
         if ($team->event_id !== $event->id) {
             return $this->error('Team not found for this event.', 404);
         }

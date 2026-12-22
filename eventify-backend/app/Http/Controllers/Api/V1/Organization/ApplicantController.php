@@ -260,12 +260,17 @@ class ApplicantController extends Controller
 
     /**
      * The event must belong to the logged-in organization, and the
-     * registration must belong to that event.
+     * registration must belong to that event. Once the event has started,
+     * pending registrations can no longer be reviewed.
      */
     private function ensureCanReview(Event $event, EventRegistration $registration): ?JsonResponse
     {
         if ($forbidden = $this->ensureOwnsEvent($event)) {
             return $forbidden;
+        }
+
+        if ($event->start_date && $event->start_date->isPast()) {
+            return $this->error('This event has already started, so registrations can no longer be reviewed.', 422);
         }
 
         if ($registration->event_id !== $event->id) {
