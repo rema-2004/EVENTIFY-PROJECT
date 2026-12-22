@@ -603,7 +603,10 @@ class EventController extends Controller
         $slug = $baseSlug;
         $counter = 1;
 
-        while (Event::where('slug', $slug)->exists()) {
+        // Soft-deleted events keep their slug in the table: the unique
+        // index still covers them, so a new event with the same title
+        // must skip over every slug ever used (trashed rows included).
+        while (Event::withTrashed()->where('slug', $slug)->exists()) {
             $slug = $baseSlug . '-' . $counter;
             $counter++;
         }
