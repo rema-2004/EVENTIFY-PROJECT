@@ -122,7 +122,6 @@ const PAGE_PATHS = {
     profile: '/app/profile',
     rafeeq: '/app/rafeeq',
     about: '/about',
-    contact: '/contact',
     privacy: '/auth/privacy',
     terms: '/auth/terms',
     landing: '/',

@@ -259,7 +259,7 @@ export default function AdminUsers() {
                             <span className="col-span-4">{t('User', 'المستخدم')}</span>
                             <span className="col-span-3">{t('Role', 'الدور')}</span>
                             <span className="col-span-2">{t('Status', 'الحالة')}</span>
-                            <span className="col-span-3 text-end">{t('Actions', 'الإجراءات')}</span>
+                            <span className="col-span-3 text-center">{t('Actions', 'الإجراءات')}</span>
                         </div>
                         {/* id is a styling hook only (staggered entrance + row hover in admin.css) */}
                         {/* أثناء تحميل فلتر أو بحث جديد، القائمة القديمة باهتة وما بتنكبس، عشان ما ينضغط على الشخص الغلط */}
@@ -299,7 +299,7 @@ export default function AdminUsers() {
                                             {label(STATUS_LABELS, user.status)}
                                         </span>
                                     </div>
-                                    <div className="md:col-span-3 flex justify-end gap-2">
+                                    <div className="md:col-span-3 flex justify-center gap-2">
                                         <>
                                                 {!['suspended', 'banned'].includes(user.status) ? (
                                                     <button

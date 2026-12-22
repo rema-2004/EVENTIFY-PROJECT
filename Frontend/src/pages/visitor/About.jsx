@@ -131,7 +131,7 @@ export default function About() {
                                 <Link className="btn btn-light btn-lg" to="/auth/signup">
                                     {t('about.ctaCreate')} <i className="fa-solid fa-arrow-right"></i>
                                 </Link>
-                                <Link className="btn btn-light btn-lg" to="/contact">{t('about.ctaTalk')}</Link>
+                                <a className="btn btn-light btn-lg" href="mailto:eventify.jo@gmail.com">{t('about.ctaTalk')}</a>
                             </div>
                         </div>
                     </div>

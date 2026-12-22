@@ -51,7 +51,7 @@ export default function Privacy() {
                         <h2>{t('legal.privacy.h8')}</h2>
                         <p>
                             {t('legal.privacy.p8')}{' '}
-                            <Link to="/contact" style={{ color: 'var(--primary)', fontWeight: 600 }}>{t('legal.contactForm')}</Link>. {t('legal.privacy.p8b')}
+                            <a href="mailto:eventify.jo@gmail.com" style={{ color: 'var(--primary)', fontWeight: 600 }}>eventify.jo@gmail.com</a>. {t('legal.privacy.p8b')}
                         </p>
                     </article>
                 </div>

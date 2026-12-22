@@ -29,7 +29,6 @@ import ProtectedRoute from './components/shared/ProtectedRoute'
 import WorkspaceLocalization from './i18n/WorkspaceLocalization'
 const Landing = lazy(() => import('./pages/visitor/Landing'))
 const About = lazy(() => import('./pages/visitor/About'))
-const Contact = lazy(() => import('./pages/visitor/Contact'))
 const NotFound = lazy(() => import('./pages/visitor/NotFound'))
 const ComingSoon = lazy(() => import('./pages/ComingSoon'))
 const Login = lazy(() => import('./pages/auth/Login'))
@@ -185,7 +184,6 @@ export default function App() {
 
                 <Route element={<VisitorLayout />}>
                     <Route path="/about" element={<About />} />
-                    <Route path="/contact" element={<Contact />} />
                     <Route path="/404" element={<NotFound />} />
                     <Route path="/auth/privacy" element={<Privacy />} />
                     <Route path="/auth/terms" element={<Terms />} />
