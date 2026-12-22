@@ -269,8 +269,8 @@ class RegistrationWindowTest extends TestCase
 
         $fresh = $event->fresh();
         $this->assertSame('2027-02-12 21:00:00', $fresh->start_date->format('Y-m-d H:i:s'));
-        $this->assertSame('2027-02-12 23:00:00', $fresh->end_date->format('Y-m-d H:i:s'));
-        $this->assertSame('2027-02-11 18:30:00', $fresh->registration_deadline->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-02-12 23:59:59', $fresh->end_date->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-02-11 23:59:59', $fresh->registration_deadline->format('Y-m-d H:i:s'));
     }
 
     public function test_a_date_sent_with_a_time_is_stored_as_sent(): void

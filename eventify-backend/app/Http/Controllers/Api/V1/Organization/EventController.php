@@ -145,6 +145,10 @@ class EventController extends Controller
 
         $validated = $request->validated();
 
+        // A date sent as a plain day is a boundary: end_date and
+        // registration_deadline close at 23:59:59, start fields start the day.
+        $validated = $this->applyNewEventDateDefaults($validated);
+
         $event = DB::transaction(function () use ($validated, $organization, $request) {
             $event = Event::create([
                 'organization_id' => $organization->id,
@@ -283,11 +287,10 @@ class EventController extends Controller
                 $validated['cover_image'] = $request->file('cover_image')->store('event-covers', 'public');
             }
 
-            // A date sent without a time keeps the time already stored,
-            // so editing the day never wipes the hour (21:00 -> 00:00).
-            foreach (['start_date', 'end_date', 'registration_start_date', 'registration_deadline'] as $field) {
-                $validated = $this->keepStoredTime($event, $field, $validated);
-            }
+            // A date sent as a plain day gets the right boundary: end_date
+            // and registration_deadline close at 23:59:59; start dates keep
+            // the stored time when one exists.
+            $validated = $this->applyUpdatedEventDateDefaults($event, $validated);
 
             // Fields locked by registrations arrive unchanged (the policy
             // refused real changes); never rewrite them.
@@ -367,6 +370,65 @@ class EventController extends Controller
     }
 
     /**
+     * Date-only values from the form ("2027-01-12") are day boundaries:
+     * start fields start the day; end fields close at 23:59:59.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function applyNewEventDateDefaults(array $validated): array
+    {
+        foreach (['start_date', 'end_date', 'registration_start_date', 'registration_deadline'] as $field) {
+            if (! $this->isDateOnly($validated[$field] ?? null)) {
+                continue;
+            }
+
+            $date = Carbon::parse($validated[$field]);
+
+            $validated[$field] = in_array($field, ['end_date', 'registration_deadline'], true)
+                ? $date->endOfDay()
+                : $date->startOfDay();
+        }
+
+        return $validated;
+    }
+
+    /**
+     * On update, date-only end/deadline values close the day; date-only
+     * start values keep the hour already stored (so editing the day never
+     * wipes the time), or start the day when none was stored.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function applyUpdatedEventDateDefaults(Event $event, array $validated): array
+    {
+        foreach (['start_date', 'end_date', 'registration_start_date', 'registration_deadline'] as $field) {
+            if (! $this->isDateOnly($validated[$field] ?? null)) {
+                continue;
+            }
+
+            if (in_array($field, ['end_date', 'registration_deadline'], true)) {
+                $validated[$field] = Carbon::parse($validated[$field])->endOfDay();
+                continue;
+            }
+
+            $stored = $event->{$field};
+
+            $validated[$field] = $stored
+                ? Carbon::parse($validated[$field])->setTimeFrom($stored)
+                : Carbon::parse($validated[$field])->startOfDay();
+        }
+
+        return $validated;
+    }
+
+    private function isDateOnly(mixed $value): bool
+    {
+        return is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($value)) === 1;
+    }
+
+    /**
      * Tells the admins an event is waiting for their review.
      */
     private function notifyAdminsOfReview(Event $event, bool $resubmitted): void
@@ -380,27 +442,6 @@ class EventController extends Controller
                 : "{$organizationName} submitted \"{$event->title}\" for review.",
             PlatformNotification::context($event) + ['is_resubmission' => $resubmitted],
         );
-    }
-
-    /**
-     * When $field arrives as a plain day ("2027-01-10") and the event
-     * already has a time stored for it, the new day gets the stored time.
-     *
-     * @param  array<string, mixed>  $validated
-     * @return array<string, mixed>
-     */
-    private function keepStoredTime(Event $event, string $field, array $validated): array
-    {
-        $sent = $validated[$field] ?? null;
-        $stored = $event->{$field};
-
-        if ($sent === null || $stored === null || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', trim((string) $sent))) {
-            return $validated;
-        }
-
-        $validated[$field] = Carbon::parse($sent)->setTimeFrom($stored);
-
-        return $validated;
     }
 
     /**
