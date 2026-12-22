@@ -18,13 +18,12 @@ CURATED_MODELS = {
         "gpt-3.5-turbo",
     ],
     "gemini": [
-        "gemini-2.5-flash",
-        "gemini-2.5-pro",
-        "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
-        "gemini-2.0-flash-lite",
-        "gemini-1.5-pro",
-        "gemini-1.5-flash",
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash-lite",
+        "gemini-flash-latest",
+        "gemini-pro-latest",
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
     ],
     "ollama": [
         "qwen2.5:0.5b",
@@ -56,7 +55,7 @@ DEFAULT_PROVIDERS = [
         "on": bool(ENV_DEFAULTS["gemini"]),
         "key": ENV_DEFAULTS["gemini"],
         "saved": bool(ENV_DEFAULTS["gemini"]),
-        "model": "gemini-2.5-flash",
+        "model": "gemini-flash-lite-latest",
         "models": list(CURATED_MODELS["gemini"]),
         "local": False,
     },
@@ -144,11 +143,12 @@ class AiHubStore:
                     item["url"] = str(incoming.get("url") or item.get("url") or "http://localhost:11434").strip()
                     item["saved"] = bool(item["url"])
                 else:
-                    raw_key = str(incoming.get("key") or "").strip()
-                    if raw_key and "•" not in raw_key:
-                        item["key"] = raw_key
-                    elif not raw_key:
+                    if incoming.get("clearKey"):
                         item["key"] = ""
+                    else:
+                        raw_key = str(incoming.get("key") or "").strip()
+                        if raw_key and "•" not in raw_key:
+                            item["key"] = raw_key
                     item["saved"] = bool(item.get("key"))
             updated.append(item)
 
@@ -218,7 +218,12 @@ async def fetch_provider_models(provider: dict) -> dict:
                 for m in resp.json().get("models", []):
                     methods = m.get("supportedGenerationMethods") or []
                     name = str(m.get("name") or "").replace("models/", "")
-                    if "generateContent" in methods and "gemini" in name.lower():
+                    low = name.lower()
+                    if (
+                        "generateContent" in methods
+                        and "gemini" in low
+                        and not any(x in low for x in ("-tts", "transcribe", "nano-banana", "omni", "robotics", "image", "computer-use"))
+                    ):
                         models.append(name)
                 models = sorted(set(models), reverse=True)
                 return {"live": True, "models": models or fallback, "detail": f"Synced {len(models or fallback)} Gemini models."}
@@ -270,7 +275,13 @@ def build_langchain_chat_model(provider: dict):
         key = str(provider.get("key") or "").strip()
         if not key or "•" in key:
             raise ProviderCallError("Google Gemini API key is missing.")
-        return ChatGoogleGenerativeAI(google_api_key=key, model=model or "gemini-2.5-flash", temperature=0.35, timeout=60)
+        return ChatGoogleGenerativeAI(
+            google_api_key=key,
+            model=model or "gemini-flash-lite-latest",
+            temperature=0.35,
+            timeout=25,
+            max_retries=1,
+        )
 
     if pid == "ollama":
         from langchain_ollama import ChatOllama
