@@ -161,9 +161,14 @@ class Event extends Model
         return self::REGISTRATION_OPEN;
     }
 
+    /**
+     * Registration is open only while the window is open AND there is a
+     * seat left: a full event is not open for registration even though
+     * its dates still say so.
+     */
     public function isRegistrationOpen(): bool
     {
-        return $this->registrationStatus() === self::REGISTRATION_OPEN;
+        return $this->registrationStatus() === self::REGISTRATION_OPEN && ! $this->isFull();
     }
 
     /**
