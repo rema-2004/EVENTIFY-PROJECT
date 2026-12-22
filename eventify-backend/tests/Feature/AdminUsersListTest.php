@@ -72,7 +72,7 @@ class AdminUsersListTest extends TestCase
         $this->assertSame('organization', $orgs->json('data.0.role'));
 
         // Anything else means the default "all" tab: every student +
-        // approved organizations only (the org above is approved).
+        // approved/suspended organizations only (the org above is approved).
         $this->assertCount(3, $this->getJson('/api/v1/admin/users?role=all')->json('data'));
         $this->assertCount(3, $this->getJson('/api/v1/admin/users?role=whatever')->json('data'));
     }
@@ -86,23 +86,21 @@ class AdminUsersListTest extends TestCase
         $this->makeOrganization(['status' => Organization::STATUS_APPROVED]);
         $this->makeOrganization(['status' => Organization::STATUS_SUSPENDED]);
 
-        // The default tab lists approved organizations only, so a suspended
-        // organization does not appear here - only the suspended student.
-        $this->assertCount(1, $this->getJson('/api/v1/admin/users?status=suspended')->json('data'));
+        // The default tab lists students and approved/suspended
+        // organizations, so "suspended" matches one of each.
+        $this->assertCount(2, $this->getJson('/api/v1/admin/users?status=suspended')->json('data'));
 
-        // A pending organization is not part of the default tab either;
-        // it belongs to the organizations tab.
+        // A pending organization belongs to the organizations tab.
         $pending = $this->getJson('/api/v1/admin/users?status=pending')->assertOk();
         $this->assertCount(0, $pending->json('data'));
 
-        // The organizations tab still sees every organization status.
         $pendingOrgs = $this->getJson('/api/v1/admin/users?role=organization&status=pending')->assertOk();
         $this->assertCount(1, $pendingOrgs->json('data'));
         $this->assertSame('organization', $pendingOrgs->json('data.0.role'));
 
         // An unknown status is ignored: back to the default tab
-        // (2 students + 1 approved organization).
-        $this->assertCount(3, $this->getJson('/api/v1/admin/users?status=nonsense')->json('data'));
+        // (2 students + 1 approved org + 1 suspended org).
+        $this->assertCount(4, $this->getJson('/api/v1/admin/users?status=nonsense')->json('data'));
     }
 
     public function test_search_looks_in_names_and_emails_of_both_kinds(): void
@@ -149,9 +147,9 @@ class AdminUsersListTest extends TestCase
         $this->makeOrganization(['name' => 'Waiting Org', 'status' => Organization::STATUS_PENDING, 'verification_submitted_at' => now()]);
         $this->makeOrganization(['name' => 'Approved Org', 'status' => Organization::STATUS_APPROVED]);
 
-        // The default tab lists approved organizations only, so the pending
-        // one is not there (it lives on the organizations page), and the
-        // unfinished one was never listed in the first place.
+        // The default tab lists approved/suspended organizations only, so
+        // the pending one is not there (it lives on the organizations
+        // page), and the unfinished one was never listed in the first place.
         $names = collect($this->getJson('/api/v1/admin/users')->assertOk()->json('data'))->pluck('name')->sort()->values()->all();
         $this->assertSame(['Approved Org'], $names);
 

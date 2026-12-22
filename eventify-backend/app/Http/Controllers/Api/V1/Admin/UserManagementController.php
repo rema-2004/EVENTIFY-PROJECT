@@ -35,11 +35,11 @@ class UserManagementController extends Controller
      *   organization status (pending, approved, rejected, suspended)
      * - search: part of the name or the email
      *
-     * In the "all" tab (no role) only approved organizations are listed,
-     * together with every student: the tab is for accounts the admin can
-     * act on here (suspend / activate / delete). Organizations still
-     * pending verification, or rejected, are handled on the organizations
-     * page, not this one.
+     * In the "all" tab (no role) students are always listed, and
+     * organizations are included only when they are approved OR suspended:
+     * these are the accounts the admin can act on here (suspend, activate,
+     * delete). Organizations still pending verification or rejected live on
+     * the organizations page instead.
      *
      * Every row is { id, name, email, role, status, joined_at }. A student
      * and an organization can share the same id, so the pair (role, id)
@@ -57,6 +57,7 @@ class UserManagementController extends Controller
             User::STATUS_BANNED,
             Organization::STATUS_PENDING,
             Organization::STATUS_APPROVED,
+            Organization::STATUS_SUSPENDED,
             Organization::STATUS_REJECTED,
         ], true)) {
             $status = null;
@@ -81,10 +82,15 @@ class UserManagementController extends Controller
         $parts = match ($role) {
             'student' => [$students],
             'organization' => [$organizations],
-            // "All" tab: every student + approved organizations only.
-            // Pending / rejected organizations belong to the organizations
-            // page, and must not eat into the pagination here.
-            default => [$students, $organizations->where('status', Organization::STATUS_APPROVED)],
+            // "All" tab: every student + approved and suspended
+            // organizations. Pending/rejected organizations belong to the
+            // organizations page and must not eat into the pagination here.
+            // Suspended ones ARE included so the admin can re-activate them
+            // from this tab instead of hunting for them elsewhere.
+            default => [$students, $organizations->whereIn('status', [
+                Organization::STATUS_APPROVED,
+                Organization::STATUS_SUSPENDED,
+            ])],
         };
 
         foreach ($parts as $part) {
