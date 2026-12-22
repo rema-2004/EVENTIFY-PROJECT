@@ -51,8 +51,14 @@ class StoreEventRequest extends FormRequest
             'location' => [$isSubmit ? 'required' : 'nullable', 'string', 'max:255'],
             'requirements' => ['nullable', 'string'],
 
-            // Dates required only when submitting for review.
-            'start_date' => [$isSubmit ? 'required' : 'nullable', 'date'],
+            // Dates required only when submitting for review. A new event
+            // cannot start in the past, and registration cannot close in
+            // the past either — otherwise it would be published useless.
+            'start_date' => [
+                $isSubmit ? 'required' : 'nullable',
+                'date',
+                'after_or_equal:today',
+            ],
             'end_date' => [$isSubmit ? 'required' : 'nullable', 'date', 'after_or_equal:start_date'],
             // When registration opens. Required for every event type once
             // the event is sent for review; a draft may leave it empty.
@@ -62,11 +68,12 @@ class StoreEventRequest extends FormRequest
                 Rule::when($this->filled('registration_deadline'), ['before_or_equal:registration_deadline']),
                 Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
             ],
-           'registration_deadline' => [
-             'nullable',
-              'date',
-            Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
-                            ],
+            'registration_deadline' => [
+                'nullable',
+                'date',
+                Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
+                'after_or_equal:today',
+            ],
 
             // Most people the event can take. Required when the event is sent for
             // review; a draft may leave it empty.
@@ -75,8 +82,6 @@ class StoreEventRequest extends FormRequest
             'cover_image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'], // 5MB
 
             // Competition-only fields — ignored for other types.
-            // team_size is the old free-text field, kept for compatibility;
-            // the structured fields below are what the rules are enforced on.
             'team_size' => ['nullable', 'string', 'max:100'],
             'prize' => ['nullable', 'string', 'max:255'],
 
@@ -89,8 +94,6 @@ class StoreEventRequest extends FormRequest
                     Competition::PARTICIPATION_BOTH,
                 ]),
             ],
-            // A team needs at least 2 members; 50 is a sanity cap.
-            // A solo-only competition has no team size at all.
             'min_team_size' => [
                 $requireTeamSize ? 'required' : 'nullable',
                 'integer',

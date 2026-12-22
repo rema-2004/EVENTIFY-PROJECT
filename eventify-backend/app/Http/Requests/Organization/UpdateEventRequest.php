@@ -75,7 +75,14 @@ class UpdateEventRequest extends FormRequest
             'location' => [$this->detail('location', $keepsDetails), 'string', 'max:255'],
             'requirements' => ['nullable', 'string'],
 
-            'start_date' => [$this->detail('start_date', $keepsDetails), 'date'],
+            // When the event is being sent for review, its dates cannot be
+            // in the past. A published (live/ended) event keeps its dates,
+            // so the past-date rule is not re-applied to edits of it.
+            'start_date' => [
+                $this->detail('start_date', $keepsDetails),
+                'date',
+                Rule::when($isSubmit && $this->filled('start_date'), ['after_or_equal:today']),
+            ],
             'end_date' => [$this->detail('end_date', $keepsDetails), 'date', 'after_or_equal:start_date'],
             'registration_start_date' => [$this->detail('registration_start_date', $keepsDetails), 'date'],
             'registration_deadline' => [
@@ -84,6 +91,7 @@ class UpdateEventRequest extends FormRequest
                 // Registration must close by the time the event starts.
                 // Only enforced when start_date is present (drafts may omit it).
                 Rule::when($this->filled('start_date'), ['before_or_equal:start_date']),
+                Rule::when($isSubmit && $this->filled('registration_deadline'), ['after_or_equal:today']),
             ],
 
             // Most people the event can take. Required once the event is sent for
@@ -92,8 +100,6 @@ class UpdateEventRequest extends FormRequest
 
             'cover_image' => ['nullable', 'image', 'mimes:png,jpg,jpeg,webp', 'max:5120'],
 
-            // team_size is the old free-text field, kept for compatibility;
-            // the structured fields below are what the rules are enforced on.
             'team_size' => ['nullable', 'string', 'max:100'],
             'prize' => ['nullable', 'string', 'max:255'],
 
@@ -106,7 +112,6 @@ class UpdateEventRequest extends FormRequest
                     Competition::PARTICIPATION_BOTH,
                 ]),
             ],
-            // A team needs at least 2 members; 50 is a sanity cap.
             'min_team_size' => [
                 $requireMin ? 'required' : 'nullable',
                 'integer',
@@ -142,6 +147,12 @@ class UpdateEventRequest extends FormRequest
                 }
 
                 $this->checkDatesAgainstStoredOnes($validator);
+
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
+                $this->checkNoPastDatesOnSubmit($validator);
 
                 if ($validator->errors()->isNotEmpty()) {
                     return;
@@ -261,9 +272,38 @@ class UpdateEventRequest extends FormRequest
     }
 
     /**
-     * The event type after this request: the new one if sent,
-     * otherwise the type already stored.
+     * On submit, the effective start date and registration deadline cannot
+     * be in the past — even when this request did not send them and they
+     * come from the stored event (the org must fix them before resubmitting).
      */
+    private function checkNoPastDatesOnSubmit(Validator $validator): void
+    {
+        $status = $this->route('event')?->status;
+
+        $isSubmit = $this->input('action') === 'submit'
+            || in_array($status, [Event::STATUS_PENDING_REVIEW, Event::STATUS_REJECTED], true);
+
+        if (! $isSubmit) {
+            return;
+        }
+
+        $start = $this->has('start_date')
+            ? $this->input('start_date')
+            : $this->route('event')?->start_date;
+
+        if ($start !== null && $start !== '' && Carbon::parse($start)->lt(Carbon::today())) {
+            $validator->errors()->add('start_date', 'The start date must be today or later.');
+        }
+
+        $deadline = $this->has('registration_deadline')
+            ? $this->input('registration_deadline')
+            : $this->route('event')?->registration_deadline;
+
+        if ($deadline !== null && $deadline !== '' && Carbon::parse($deadline)->lt(Carbon::today())) {
+            $validator->errors()->add('registration_deadline', 'The registration deadline must be today or later.');
+        }
+    }
+
     private function effectiveType(): ?string
     {
         return $this->has('type')
@@ -271,10 +311,6 @@ class UpdateEventRequest extends FormRequest
             : $this->route('event')?->type;
     }
 
-    /**
-     * A competition field after this request: the sent value if the
-     * request has the key, otherwise the stored one.
-     */
     private function effectiveCompetitionValue(string $field): mixed
     {
         if ($this->has($field)) {

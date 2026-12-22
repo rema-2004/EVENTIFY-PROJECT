@@ -184,6 +184,9 @@ class EventManagementController extends Controller
 
     /**
      * PATCH /api/v1/admin/events/{event}/approve
+     *
+     * Refuses to publish an event whose end date or registration deadline
+     * has already passed: by the time it is approved nobody could register.
      */
     public function approve(Event $event): JsonResponse
     {
@@ -192,6 +195,16 @@ class EventManagementController extends Controller
                 "Only events pending review can be approved. Current status: {$event->status}.",
                 422
             );
+        }
+
+        if ($event->end_date && $event->end_date->isPast()) {
+            return $this->error('Cannot approve this event: it has already ended.', 422);
+        }
+
+        $closesAt = $event->registrationClosesAt();
+
+        if ($closesAt && $closesAt->isPast()) {
+            return $this->error('Cannot approve this event: its registration deadline has already passed.', 422);
         }
 
         $event->update([
