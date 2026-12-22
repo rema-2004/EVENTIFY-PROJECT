@@ -18,9 +18,13 @@ export default function AdminAiHub() {
     const [providers, setProviders] = useState(() =>
         INITIAL_PROVIDERS.map((p) => ({ ...p, models: [...p.models] })),
     )
-    const [activeId, setActiveId] = useState('openai')
+    const [activeId, setActiveId] = useState('ollama')
     const [reveal, setReveal] = useState({})
     const [errors, setErrors] = useState({})
+    const [statusInfo, setStatusInfo] = useState({})
+    const [busySync, setBusySync] = useState({})
+    const [busyTest, setBusyTest] = useState({})
+    const [customModels, setCustomModels] = useState({})
     const [flashingId, setFlashingId] = useState(null)
 
     const triggerFlash = (id) => {
@@ -97,6 +101,55 @@ export default function AdminAiHub() {
         toast(t('adminAiHub.msgSaved', { name: provider.name }), 'success')
     }
 
+    const handleSyncModels = async (provider) => {
+        setBusySync((prev) => ({ ...prev, [provider.id]: true }))
+        setErrors((prev) => ({ ...prev, [provider.id]: null }))
+        try {
+            const res = await aiHubService.syncModels(provider)
+            const fetched = Array.isArray(res?.models) && res.models.length ? res.models : provider.models
+            const nextModel = fetched.includes(provider.model) ? provider.model : fetched[0]
+            patch(provider.id, { models: fetched, model: nextModel })
+            setStatusInfo((prev) => ({ ...prev, [provider.id]: res?.detail || t('adminAiHub.msgSynced', { name: provider.name, count: fetched.length }) }))
+            toast(t('adminAiHub.msgSynced', { name: provider.name, count: fetched.length }), 'success')
+        } catch (err) {
+            const msg = err?.message || 'Failed to sync models'
+            setErrors((prev) => ({ ...prev, [provider.id]: msg }))
+            toast(msg, 'error')
+        } finally {
+            setBusySync((prev) => ({ ...prev, [provider.id]: false }))
+        }
+    }
+
+    const handleTest = async (provider) => {
+        setBusyTest((prev) => ({ ...prev, [provider.id]: true }))
+        setErrors((prev) => ({ ...prev, [provider.id]: null }))
+        try {
+            const res = await aiHubService.testProvider(provider)
+            if (Array.isArray(res?.models) && res.models.length) {
+                const nextModel = res.models.includes(provider.model) ? provider.model : res.models[0]
+                patch(provider.id, { models: res.models, model: nextModel, saved: true })
+            }
+            const msg = res?.detail || t('adminAiHub.msgTested', { name: provider.name })
+            setStatusInfo((prev) => ({ ...prev, [provider.id]: msg }))
+            triggerFlash(provider.id)
+            toast(msg, 'success')
+        } catch (err) {
+            const msg = err?.message || 'Connection failed'
+            setErrors((prev) => ({ ...prev, [provider.id]: msg }))
+            toast(msg, 'error')
+        } finally {
+            setBusyTest((prev) => ({ ...prev, [provider.id]: false }))
+        }
+    }
+
+    const handleAddCustomModel = (provider) => {
+        const name = String(customModels[provider.id] || '').trim()
+        if (!name) return
+        const nextModels = Array.from(new Set([name, ...provider.models]))
+        patch(provider.id, { models: nextModels, model: name })
+        setCustomModels((prev) => ({ ...prev, [provider.id]: '' }))
+    }
+
     return (
         <>
             <AppPageHead title={t('adminAiHub.pageTitle')} />
@@ -171,6 +224,7 @@ export default function AdminAiHub() {
                             {providers.map((p) => {
                                 const iconName = PROVIDER_ICONS[p.id] || 'hub'
                                 const cardError = errors[p.id]
+                                const okInfo = statusInfo[p.id]
 
                                 return (
                                     <form
@@ -251,10 +305,28 @@ export default function AdminAiHub() {
                                                 </div>
                                             )}
 
+                                            {/* Improved LLM Selector + Live Sync + Visual Model Chips */}
                                             <div>
-                                                <label className="aih-lb" htmlFor={`aih-model-${p.id}`}>
-                                                    {t('adminAiHub.modelLabel')}
-                                                </label>
+                                                <div className="aih-llm-head">
+                                                    <label className="aih-lb" htmlFor={`aih-model-${p.id}`}>
+                                                        {t('adminAiHub.modelLabel')}
+                                                        <span className="aih-llm-count" translate="no">
+                                                            {t('adminAiHub.modelsCount', { count: p.models.length })}
+                                                        </span>
+                                                    </label>
+                                                    <button
+                                                        type="button"
+                                                        className="aih-sync-btn"
+                                                        onClick={() => handleSyncModels(p)}
+                                                        disabled={Boolean(busySync[p.id])}
+                                                    >
+                                                        <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                                                            sync
+                                                        </span>
+                                                        {busySync[p.id] ? t('adminAiHub.syncing') : t('adminAiHub.syncModels')}
+                                                    </button>
+                                                </div>
+
                                                 <select
                                                     id={`aih-model-${p.id}`}
                                                     className="aih-sel"
@@ -265,6 +337,38 @@ export default function AdminAiHub() {
                                                         <option key={m} value={m}>{m}</option>
                                                     ))}
                                                 </select>
+
+                                                <div className="aih-llm-chips" role="listbox" aria-label={p.name}>
+                                                    {p.models.map((m) => (
+                                                        <button
+                                                            key={m}
+                                                            type="button"
+                                                            translate="no"
+                                                            onClick={() => patch(p.id, { model: m })}
+                                                            className={`aih-llm-chip ${p.model === m ? 'active' : ''}`}
+                                                        >
+                                                            {m}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
+                                                <div className="aih-custom-model">
+                                                    <input
+                                                        type="text"
+                                                        value={customModels[p.id] || ''}
+                                                        placeholder={t('adminAiHub.customModelPlaceholder')}
+                                                        onChange={(e) => setCustomModels((prev) => ({ ...prev, [p.id]: e.target.value }))}
+                                                        onKeyDown={(e) => {
+                                                            if (e.key === 'Enter') {
+                                                                e.preventDefault()
+                                                                handleAddCustomModel(p)
+                                                            }
+                                                        }}
+                                                    />
+                                                    <button type="button" onClick={() => handleAddCustomModel(p)}>
+                                                        {t('adminAiHub.addModel')}
+                                                    </button>
+                                                </div>
                                             </div>
                                         </div>
 
@@ -277,13 +381,34 @@ export default function AdminAiHub() {
                                                     {cardError}
                                                 </span>
                                             )}
-
-                                            <button type="submit" className="aih-save btn-primary">
-                                                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
-                                                    save
+                                            {!cardError && okInfo && (
+                                                <span className="aih-hint ok" role="status">
+                                                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                                        check_circle
+                                                    </span>
+                                                    {okInfo}
                                                 </span>
-                                                {t('adminAiHub.save')}
-                                            </button>
+                                            )}
+
+                                            <div className="aih-pf-actions">
+                                                <button
+                                                    type="button"
+                                                    className="aih-test-btn"
+                                                    onClick={() => handleTest(p)}
+                                                    disabled={Boolean(busyTest[p.id])}
+                                                >
+                                                    <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                                                        network_check
+                                                    </span>
+                                                    {busyTest[p.id] ? t('adminAiHub.testing') : t('adminAiHub.testConnection')}
+                                                </button>
+                                                <button type="submit" className="aih-save btn-primary">
+                                                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                                                        save
+                                                    </span>
+                                                    {t('adminAiHub.save')}
+                                                </button>
+                                            </div>
                                         </div>
                                     </form>
                                 )

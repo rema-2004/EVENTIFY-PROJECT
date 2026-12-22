@@ -41,7 +41,7 @@ const STATUS_LABELS = {
     cancelled: { en: 'Withdrawn', ar: 'منسحب' },
 }
 
-const STATUS_FILTERS = ['all', 'confirmed', 'pending', 'rejected', 'cancelled']
+const STATUS_FILTERS = ['all', 'confirmed', 'pending', 'rejected']
 
 // Matches the opacity transition on the list wrapper below.
 const FADE_OUT_MS = 200
@@ -108,12 +108,7 @@ export default function EventRegistrationsSection({ eventId }) {
             setError(null)
         } catch (e) {
             if (myRequest !== requestId.current) return
-            // الباك لسا ما بيدعم فلتر "منسحب" (cancelled → 422)، فبنعرضه فاضي بدل خطأ
-            if (filter === 'cancelled' && e?.status === 422) {
-                setRegistrations([])
-                setLastPage(1)
-                setError(null)
-            } else if (nextPage > 1) {
+            if (nextPage > 1) {
                 // "Load more" failed: keep the rows already shown and say so
                 toast(apiErrorMessage(e, ar), 'error')
             } else {
@@ -220,7 +215,7 @@ export default function EventRegistrationsSection({ eventId }) {
                 </div>
             ) : (
                 <>
-                    <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-5">
+                    <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
                         <div className="rounded-xl bg-surface-container-low p-4">
                             <p className="text-label-sm font-semibold text-on-surface-variant">{t('Total', 'المجموع')}</p>
                             <p className="text-title-lg font-semibold">{total}</p>
@@ -236,10 +231,6 @@ export default function EventRegistrationsSection({ eventId }) {
                         <div className="rounded-xl bg-surface-container-low p-4">
                             <p className="text-label-sm font-semibold text-on-surface-variant">{statusLabel('rejected')}</p>
                             <p className="text-title-lg font-semibold text-error">{countBy('rejected')}</p>
-                        </div>
-                        <div className="rounded-xl bg-surface-container-low p-4">
-                            <p className="text-label-sm font-semibold text-on-surface-variant">{statusLabel('cancelled')}</p>
-                            <p className="text-title-lg font-semibold text-on-surface-variant">{countBy('cancelled')}</p>
                         </div>
                     </div>
 

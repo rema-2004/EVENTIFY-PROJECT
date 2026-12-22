@@ -1,0 +1,56 @@
+[
+  {
+    "id": "seed-platform-overview",
+    "title": "About EVENTIFY & Rafeeq AI",
+    "category": "platform",
+    "content": "EVENTIFY is an AI-powered student opportunity hub connecting university students and graduates with competitions, workshops, courses, events, and team formation. Rafeeq is a specialized assistant trained exclusively for EVENTIFY to guide students on technical and engineering fields, platform opportunities, teams, and CVs.\n\nمنصة EVENTIFY (إيفينتيفاي) هي منصة ذكية لربط الطلاب والخريجين بالفرص النوعية مثل المسابقات، ورش العمل، الدورات، الفعاليات، وتكوين الفرق. «رفيق» هو مساعد ذكي مخصّص ومُدرّب حصرياً لمنصة إيفينتيفاي لمساعدة الطلاب في كل خدمات المنصة والمجالات التقنية والهندسية."
+  },
+  {
+    "id": "seed-how-to-register",
+    "title": "How to Register for Events & Competitions",
+    "category": "howto",
+    "content": "To register for any event, workshop, course, or competition on EVENTIFY: 1) Open Explore (/app/explore) and click the opportunity card (/app/opportunity?event=<slug>). 2) Click Register Now; for competitions choose Solo or Team participation (/app/participation-type). 3) Track approval status under My Applications (/app/my-applications).\n\nطريقة التسجيل في أي فعالية أو ورشة أو دورة أو مسابقة في EVENTIFY: 1) افتح صفحة الاستكشاف (/app/explore) واختر الفعالية. 2) اضغط زر التسجيل الآن (وفي المسابقات اختر المشاركة فردياً أو ضمن فريق). 3) تابع حالة طلبك في صفحة طلباتي (/app/my-applications)."
+  },
+  {
+    "id": "seed-teams-guide",
+    "title": "Teams, Invitations & Project Submission Guide",
+    "category": "teams",
+    "content": "Students can browse active competition teams on /app/teams, request to join teams matching their skills, or create a new team via /app/create-team and invite teammates or submit team projects from the Team Dashboard (/app/team-dashboard).\n\nطريقة تكوين الفرق والانضمام إليها: تصفح الفرق المفتوحة في صفحة الفرق (/app/teams) واطلب الانضمام، أو أنشئ فريقاً جديداً من (/app/create-team)، وأدِر الدعوات وتسليم مشروع المسابقة من لوحة الفريق (/app/team-dashboard)."
+  },
+  {
+    "id": "seed-cv-profile-account",
+    "title": "Profile, CV Upload, Privacy & Password Guide",
+    "category": "profile",
+    "content": "Upload a PDF or Word CV (up to 10 MB) at /app/upload-cv. Edit your profile details, skills, courses, challenge submissions, privacy settings, password, or account deletion under Profile (/app/profile), or rerun setup on /app/wizard-form.\n\nإدارة الملف الشخصي والسيرة الذاتية والحساب: ارفع سيرتك الذاتية (PDF أو Word حتى 10 MB) من (/app/upload-cv)، وعدّل مهاراتك وبياناتك ودوراتك وإعدادات الخصوصية أو كلمة المرور من صفحة الملف الشخصي (/app/profile)."
+  },
+  {
+    "id": "seed-org-cert-support",
+    "title": "Organizations, Certificates, Notifications & Support",
+    "category": "faq",
+    "content": "Organizations register at /auth/signup, submit verification documents at /auth/organization-verification, and manage events, applicants, and posts in /org/dashboard. Students track saved items (/app/saved), announcements (/app/posts), notifications (/app/notifications), and contact support via /contact.\n\nالمنظمات والشهادات والدعم الفني: تسجل المنظمات عبر (/auth/signup) وتوثّق حسابها لإصدار الشهادات ونشر الفعاليات. ويتابع الطلاب المحفوظات (/app/saved)، المنشورات (/app/posts)، الإشعارات (/app/notifications)، أو يتواصلون مع الدعم عبر صفحة اتصل بنا (/contact)."
+  },
+  {
+    "id": "seed-domain-cybersecurity",
+    "title": "Cybersecurity & Networking Field Guide",
+    "category": "engineering",
+    "content": "Cybersecurity focuses on protecting systems, networks, and applications from attacks. Key skills include Linux, TCP/IP networking, web security (OWASP Top 10), penetration testing, Wireshark, SIEM monitoring, and Python scripting.\n\nالأمن السيبراني والشبكات: مجال يركّز على حماية الأنظمة والتطبيقات والشبكات من الاختراقات. أهم المهارات والأدوات: أنظمة Linux، أساسيات الشبكات وبروتوكولات TCP/IP، أمان تطبيقات الويب (OWASP Top 10)، اختبار الاختراق (Penetration Testing)، تحليل الحزم بـ Wireshark، وأدوات SIEM مع Python."
+  },
+  {
+    "id": "seed-domain-ai-data",
+    "title": "AI, Machine Learning & Data Science Guide",
+    "category": "engineering",
+    "content": "Artificial Intelligence and Data Science focus on building predictive models, LLM/RAG agents, and data analytics pipelines using Python, NumPy, Pandas, Scikit-learn, PyTorch, LangChain, and SQL.\n\nالذكاء الاصطناعي وتعلم الآلة وعلم البيانات: مجال يُعنى ببناء النماذج الذكية وتحليل البيانات وتطوير وكلاء المحادثة وأنظمة RAG عبر Python وPandas وNumPy وScikit-learn وPyTorch وLangChain."
+  },
+  {
+    "id": "seed-domain-software-cloud",
+    "title": "Software Engineering, Web, UI/UX & Cloud/DevOps Guide",
+    "category": "engineering",
+    "content": "Software Engineering and Cloud cover full-stack development, REST APIs, UI/UX, and DevOps using React, Laravel/PHP, Python/FastAPI, MySQL, Git, Docker, CI/CD, and Figma.\n\nهندسة البرمجيات وتطوير الويب والسحابة وUI/UX: يشمل بناء الأنظمة المتكاملة وتجربة المستخدم وتشغيلها عبر React وLaravel/PHP وPython/FastAPI وMySQL وDocker وGit وFigma."
+  },
+  {
+    "id": "seed-domain-engineering-core",
+    "title": "Computer, Electrical, Mechanical, Civil & Industrial Engineering Guide",
+    "category": "engineering",
+    "content": "Core engineering disciplines apply physics, electronics, mechanics, and design: Computer & Electrical (embedded systems, PCB, PLC, MATLAB, C/C++), Mechanical & Industrial (CAD/SolidWorks, robotics, optimization), and Civil (AutoCAD, Revit, structural analysis).\n\nالتخصصات الهندسية الأساسية (الحاسوب، الكهربائية، الميكانيكية، المدنية، والصناعية): تشمل الأنظمة المدمجة والـ PLC وMATLAB في الكهرباء والحاسوب، وSolidWorks والروبوتات في الميكانيك، وAutoCAD وRevit والتحليل الإنشائي في الهندسة المدنية."
+  }
+]

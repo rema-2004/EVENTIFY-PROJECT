@@ -2,7 +2,6 @@ import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import AppSidebar from '../../components/app/AppSidebar'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { useTheme } from '../../hooks/useTheme'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useState, useRef, useEffect, useCallback } from 'react'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
@@ -32,29 +31,15 @@ const DELETE_REASONS = [
     { key: 'privacy', ar: 'مخاوف تتعلق بالخصوصية', en: 'Privacy concerns' },
     { key: 'other', ar: 'سبب آخر', en: 'Other reason' },
 ]
-const EMPTY_COURSE = { id: null, title: '', provider: '', completed_at: '', image: null, preview: '', hasFile: false, fileType: '', fileName: '', removeFile: false }
+const EMPTY_COURSE = { id: null, title: '', provider: '', completed_at: '', image: null, preview: '', imageUrl: '' }
 const CERT_FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
 const CERT_FILE_MAX_BYTES = 2 * 1024 * 1024
 const isPdfFile = (f) => (f instanceof File ? f.type === 'application/pdf' : /\.pdf(\?|$)/i.test(String(f || '')))
-// Today in the student's own time zone (toISOString is UTC: in Jordan it is still
-// yesterday until 03:00, which blocked picking today's date).
-const todayISO = () => {
-    const d = new Date()
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-const BG_LIST = [
-    { key: 'default', light: '#FAFAF8', dark: '#0b0c0e', ar: 'افتراضي', en: 'Default' },
-    { key: 'sky', light: '#7ab0ee', dark: '#1b3a78', ar: 'أزرق', en: 'Blue' },
-    { key: 'mint', light: '#86cc7e', dark: '#17502c', ar: 'أخضر', en: 'Green' },
-    { key: 'lavender', light: '#bd95ea', dark: '#4a2a8a', ar: 'بنفسجي', en: 'Purple' },
-    { key: 'rose', light: '#f4a3bf', dark: '#7a2a55', ar: 'وردي', en: 'Rose' },
-]
+const todayISO = () => new Date().toISOString().slice(0, 10)
 
 export default function Profile() {
     const navigate = useNavigate()
     const location = useLocation()
-    const { isDark, bg, setBg } = useTheme()
     const { language } = useLanguage()
     const ar = language === 'ar'
     const { account, refresh, logout } = useAuth()
@@ -65,30 +50,6 @@ export default function Profile() {
     const [savingProfile, setSavingProfile] = useState(false)
 
     const [certModal, setCertModal] = useState(null)
-    // The open certificate's file: private, so it is fetched with the token
-    // (GET /my/courses/{id}/certificate) and shown from a local blob URL.
-    const [certFile, setCertFile] = useState({ status: 'idle', url: '' })
-    useEffect(() => {
-        const course = certModal?.course
-        if (!course?.has_certificate) {
-            setCertFile({ status: 'idle', url: '' })
-            return undefined
-        }
-        let alive = true
-        let url = ''
-        setCertFile({ status: 'loading', url: '' })
-        courseService.downloadCertificate(course.id)
-            .then((blob) => {
-                if (!alive) return
-                url = URL.createObjectURL(blob)
-                setCertFile({ status: 'ok', url })
-            })
-            .catch(() => { if (alive) setCertFile({ status: 'error', url: '' }) })
-        return () => {
-            alive = false
-            if (url) URL.revokeObjectURL(url)
-        }
-    }, [certModal])
     const [toast, setToast] = useState(null)
 
     // Change password (PATCH /password): the server checks the current password
@@ -459,11 +420,7 @@ export default function Profile() {
 
     const openCourse = (course) => {
         setCourseForm(course
-            ? {
-                id: course.id, title: course.title || '', provider: course.provider || '', completed_at: course.completed_at || '', image: null, preview: '',
-                // The saved file is private (it needs the token), so the form shows its name and type, not a picture.
-                hasFile: !!course.has_certificate, fileType: course.certificate_type || '', fileName: course.certificate_name || '', removeFile: false,
-            }
+            ? { id: course.id, title: course.title || '', provider: course.provider || '', completed_at: course.completed_at || '', image: null, preview: '', imageUrl: course.file || course.image || '' }
             : EMPTY_COURSE)
         setCourseErrors({})
     }
@@ -472,9 +429,6 @@ export default function Profile() {
         if (courseForm?.preview) URL.revokeObjectURL(courseForm.preview)
         setCourseForm(null)
     }
-
-    // The course's saved file, still kept (not replaced by a new pick, not marked for removal).
-    const savedCourseFile = !!courseForm && courseForm.hasFile && !courseForm.removeFile && !courseForm.image
 
     const pickCourseImage = (e) => {
         const file = e.target.files?.[0]
@@ -491,7 +445,7 @@ export default function Profile() {
         setCourseErrors((prev) => ({ ...prev, image: undefined }))
         setCourseForm((prev) => {
             if (prev.preview) URL.revokeObjectURL(prev.preview)
-            return { ...prev, image: file, removeFile: false, preview: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) }
+            return { ...prev, image: file, preview: file.type === 'application/pdf' ? '' : URL.createObjectURL(file) }
         })
     }
 
@@ -507,40 +461,30 @@ export default function Profile() {
         }
         setCourseErrors(next)
         if (Object.keys(next).length) return
-        const body = {
+        let body = {
             title: courseForm.title.trim(),
             provider: courseForm.provider.trim() || null,
             completed_at: courseForm.completed_at || null,
         }
+        if (courseForm.image) {
+            // With a picked file (image or PDF) the request is multipart (it travels as "file").
+            const fd = new FormData()
+            fd.append('title', body.title)
+            fd.append('provider', body.provider || '')
+            fd.append('completed_at', body.completed_at || '')
+            fd.append('file', courseForm.image)
+            body = fd
+        }
         setCourseBusy(true)
         try {
-            if (courseForm.id) {
-                // Edit: the details first, then the file on its own route
-                // (POST to replace it, DELETE to remove it; the course stays).
-                await courseService.update(courseForm.id, body)
-                if (courseForm.image) await courseService.uploadCertificate(courseForm.id, courseForm.image)
-                else if (courseForm.removeFile && courseForm.hasFile) await courseService.deleteCertificate(courseForm.id)
-            } else if (courseForm.image) {
-                // New course with its file: one multipart request (field "certificate").
-                const fd = new FormData()
-                fd.append('title', body.title)
-                fd.append('provider', body.provider || '')
-                fd.append('completed_at', body.completed_at || '')
-                fd.append('certificate', courseForm.image)
-                await courseService.create(fd)
-            } else {
-                await courseService.create(body)
-            }
-            if (courseForm.preview) URL.revokeObjectURL(courseForm.preview)
+            if (courseForm.id) await courseService.update(courseForm.id, body)
+            else await courseService.create(body)
             setCourseForm(null)
             loadLists()
             showToast(courseForm.id ? (ar ? 'تم تعديل الشهادة' : 'Certificate updated') : (ar ? 'تمت إضافة الشهادة' : 'Certificate added'))
         } catch (err) {
-            // Editing: the details may be saved even if the file step failed, so show what the server has now.
-            if (courseForm.id) loadLists()
             if (err?.errors) {
-                // The API names the file "certificate"; the form shows its error under the file box.
-                setCourseErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k === 'certificate' ? 'image' : k, v?.[0]])))
+                setCourseErrors(Object.fromEntries(Object.entries(err.errors).map(([k, v]) => [k, v?.[0]])))
             } else {
                 showToast(apiErrorMessage(err, ar), 'error')
             }
@@ -649,22 +593,10 @@ export default function Profile() {
                 ? draft.interests.split(/[,،]/).map((s) => s.trim()).filter(Boolean)
                 : (Array.isArray(draft.interests) ? draft.interests : []),
             experience: keepFilled(draft.experience, 'title'),
-            // Each project keeps its place in the draft (draftIndex), so a project created
-            // before a later step fails gets its new id back into the draft (no duplicate on retry).
-            projects: keepFilled((draft.projects || []).map((item, i) => ({ ...item, draftIndex: i })), 'title'),
+            projects: keepFilled(draft.projects, 'title'),
         }
         if (!next.name) {
             setEditError(ar ? 'الاسم مطلوب' : 'Name is required')
-            return
-        }
-        // The API counts a profile as complete only with a headline and at least one skill;
-        // without them the student is sent back to the first-time questions on the next login.
-        if (!next.headline) {
-            setEditError(ar ? 'المسمى التعريفي مطلوب' : 'Headline is required')
-            return
-        }
-        if (next.skills.length === 0) {
-            setEditError(ar ? 'أضف مهارة واحدة على الأقل' : 'Add at least one skill')
             return
         }
         setEditError('')
@@ -690,34 +622,18 @@ export default function Profile() {
             // Featured projects = challenge submissions: create new, update changed, delete removed.
             const keptIds = new Set(next.projects.filter((x) => x.id).map((x) => x.id))
             const jobs = []
-            const created = [] // [draftIndex, promise] of the new projects
             submissions.forEach((sub) => { if (!keptIds.has(sub.id)) jobs.push(challengeService.remove(sub.id)) })
             next.projects.forEach((proj) => {
                 const body = { title: proj.title, description: proj.desc || null }
-                if (!proj.id) {
-                    const job = challengeService.create(body)
-                    created.push([proj.draftIndex, job])
-                    jobs.push(job)
-                } else {
+                if (!proj.id) jobs.push(challengeService.create(body))
+                else {
                     const before = submissions.find((sub) => sub.id === proj.id)
                     if (!before || before.title !== proj.title || (before.description || '') !== (proj.desc || '')) {
                         jobs.push(challengeService.update(proj.id, body))
                     }
                 }
             })
-            const results = await Promise.allSettled(jobs)
-            const failed = results.find((r) => r.status === 'rejected')
-            if (failed) {
-                // Some steps were saved: keep the new ids in the draft and show what the server has now.
-                const newIds = new Map()
-                await Promise.all(created.map(([index, job]) => job.then((res) => { if (res?.data?.id) newIds.set(index, res.data.id) }, () => {})))
-                if (newIds.size) {
-                    setDraft((d) => ({ ...d, projects: d.projects.map((item, i) => (newIds.has(i) ? { ...item, id: newIds.get(i) } : item)) }))
-                }
-                refresh().catch(() => {})
-                loadLists()
-                throw failed.reason
-            }
+            await Promise.all(jobs)
             await refresh()
             loadLists()
             closeEdit()
@@ -783,6 +699,7 @@ export default function Profile() {
     const CERTS = courses.map((c) => ({
         id: String(c.id),
         course: c,
+        image: c.file || c.image || '',
         title: c.title,
         sub: [
             c.provider,
@@ -880,42 +797,22 @@ export default function Profile() {
                             <div className={LABEL}>
                                 {ar ? `ملف الشهادة: صورة أو PDF${courseForm.id ? ' (اختياري)' : ''}` : `Certificate file: image or PDF${courseForm.id ? ' (optional)' : ''}`}
                                 <label className={`${PRESS} flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-outline-variant bg-surface px-3 py-3 hover:border-primary`}>
-                                    {courseForm.image && isPdfFile(courseForm.image) ? (
+                                    {(courseForm.image && isPdfFile(courseForm.image)) || (!courseForm.image && courseForm.imageUrl && isPdfFile(courseForm.imageUrl)) ? (
                                         <span className="material-symbols-outlined text-[36px] text-primary">picture_as_pdf</span>
-                                    ) : courseForm.preview ? (
-                                        <img src={courseForm.preview} alt="" className="h-14 w-14 shrink-0 rounded-md border border-outline-variant object-cover" />
-                                    ) : savedCourseFile ? (
-                                        <span className="material-symbols-outlined text-[36px] text-primary">{courseForm.fileType === 'pdf' ? 'picture_as_pdf' : 'image'}</span>
+                                    ) : courseForm.preview || courseForm.imageUrl ? (
+                                        <img src={courseForm.preview || courseForm.imageUrl} alt="" className="h-14 w-14 shrink-0 rounded-md border border-outline-variant object-cover" />
                                     ) : (
                                         <span className="material-symbols-outlined text-[28px] text-outline">upload_file</span>
                                     )}
-                                    <span className="min-w-0 text-sm font-normal text-on-surface-variant">
+                                    <span className="text-sm font-normal text-on-surface-variant">
                                         {courseForm.image
                                             ? courseForm.image.name
-                                            : savedCourseFile
-                                                ? (
-                                                    <>
-                                                        {courseForm.fileName && <span className="block truncate font-medium text-on-surface" dir="ltr">{courseForm.fileName}</span>}
-                                                        {ar ? 'اضغط لاستبدال الملف' : 'Click to replace the file'}
-                                                    </>
-                                                )
+                                            : courseForm.imageUrl
+                                                ? (ar ? 'اضغط لاستبدال الملف' : 'Click to replace the file')
                                                 : (ar ? 'ارفع شهادتك (صورة JPG أو PNG أو WEBP، أو PDF، حتى 2MB)' : 'Upload your certificate (JPG, PNG, WEBP or PDF, up to 2MB)')}
                                     </span>
                                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="sr-only" onChange={pickCourseImage} />
                                 </label>
-                                {savedCourseFile && (
-                                    <button type="button" className={`${PRESS} self-start text-sm font-semibold text-error hover:underline`} onClick={() => setCourseForm({ ...courseForm, removeFile: true })}>
-                                        {ar ? 'حذف الملف' : 'Remove the file'}
-                                    </button>
-                                )}
-                                {courseForm.removeFile && courseForm.hasFile && !courseForm.image && (
-                                    <span className="text-sm font-normal text-on-surface-variant">
-                                        {ar ? 'سيُحذف ملف الشهادة عند الحفظ، وتبقى الشهادة.' : 'The certificate file will be removed when you save; the certificate stays.'}{' '}
-                                        <button type="button" className="font-semibold text-primary hover:underline" onClick={() => setCourseForm({ ...courseForm, removeFile: false })}>
-                                            {ar ? 'تراجع' : 'Undo'}
-                                        </button>
-                                    </span>
-                                )}
                                 {courseErrors.image && <span className="text-sm text-error font-normal" role="alert">{courseErrors.image}</span>}
                             </div>
                         </div>
@@ -954,49 +851,56 @@ export default function Profile() {
                         onSubmit={handleSaveProfile}
                         noValidate
                     >
-                        <header className="shrink-0 flex items-start justify-between gap-4 px-6 py-4 border-b border-outline-variant/40">
+                        <header className="shrink-0 flex items-center justify-between gap-4 px-6 py-4 border-b border-outline-variant/40 dark:border-white/10 bg-surface-container-lowest dark:bg-slate-800">
                             <div>
                                 <h3 id="edit-profile-title" className="text-lg font-bold text-gray-900 dark:text-white">{ar ? 'تعديل الملف الشخصي' : 'Edit Profile'}</h3>
-                                <p className="text-sm text-on-surface-variant">{ar ? 'حدّث بياناتك وسيظهر التعديل في ملفك مباشرة.' : 'Update your details and they show on your profile right away.'}</p>
+                                <p className="text-xs sm:text-sm text-on-surface-variant mt-0.5">{ar ? 'حدّث بياناتك وسيظهر التعديل في ملفك مباشرة.' : 'Update your details and they show on your profile right away.'}</p>
                             </div>
-                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closeEdit}>
+                            <button type="button" className={`${PRESS} w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container dark:hover:bg-slate-700`} aria-label={ar ? 'إغلاق' : 'Close'} onClick={closeEdit}>
                                 <span className="material-symbols-outlined text-[20px]">close</span>
                             </button>
                         </header>
 
                         <div data-edit-body className="flex-1 overflow-y-auto overscroll-contain px-6 py-5 space-y-5">
-                            <fieldset className="space-y-3 rounded-xl border border-outline-variant/50 p-4">
+                            <fieldset className="rounded-2xl border border-outline-variant/50 dark:border-white/10 bg-surface-container-lowest/60 dark:bg-slate-900/30 p-4 space-y-3.5">
                                 <legend className={LEGEND}><span className="material-symbols-outlined text-[18px] text-primary">person</span>{ar ? 'المعلومات الأساسية' : 'Basics'}</legend>
-                                {[
-                                    { key: 'name', label: ar ? 'الاسم' : 'Name', max: 60 },
-                                    { key: 'headline', label: ar ? 'المسمى التعريفي' : 'Headline', max: 100 },
-                                    { key: 'location', label: ar ? 'الموقع' : 'Location', max: 100 },
-                                ].map(({ key, label, max }) => (
-                                    <label key={key} className={LABEL}>
-                                        {label}
-                                        <input className={INPUT} maxLength={max} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    <label className={`${LABEL} sm:col-span-2`}>
+                                        {ar ? 'الاسم' : 'Name'}
+                                        <input className={INPUT} maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
                                     </label>
-                                ))}
-                                {[
-                                    { key: 'major', label: ar ? 'التخصص' : 'Major', options: MAJORS },
-                                    { key: 'city', label: ar ? 'المدينة' : 'City', options: CITIES },
-                                ].map(({ key, label, options }) => (
-                                    <label key={key} className={LABEL}>
-                                        {label}
-                                        <select className={INPUT} value={draft[key] || ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
-                                            <option value="">{ar ? 'غير محدد' : 'Not specified'}</option>
-                                            {options.map((o) => <option key={o.key} value={o.key}>{ar ? o.ar : o.en}</option>)}
-                                        </select>
+                                    {[
+                                        { key: 'headline', label: ar ? 'المسمى التعريفي' : 'Headline', max: 100 },
+                                        { key: 'location', label: ar ? 'الموقع' : 'Location', max: 100 },
+                                    ].map(({ key, label, max }) => (
+                                        <label key={key} className={LABEL}>
+                                            {label}
+                                            <input className={INPUT} maxLength={max} value={draft[key]} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+                                        </label>
+                                    ))}
+                                    {[
+                                        { key: 'major', label: ar ? 'التخصص' : 'Major', options: MAJORS },
+                                        { key: 'city', label: ar ? 'المدينة' : 'City', options: CITIES },
+                                    ].map(({ key, label, options }) => (
+                                        <label key={key} className={LABEL}>
+                                            {label}
+                                            <select className={INPUT} value={draft[key] || ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })}>
+                                                <option value="">{ar ? 'غير محدد' : 'Not specified'}</option>
+                                                {options.map((o) => <option key={o.key} value={o.key}>{ar ? o.ar : o.en}</option>)}
+                                            </select>
+                                        </label>
+                                    ))}
+                                    <label className={`${LABEL} sm:col-span-2`}>
+                                        <span className="flex items-center justify-between gap-2">
+                                            <span>{ar ? 'نبذة عني' : 'About'}</span>
+                                            <span className="text-xs font-normal text-outline">{draft.about.length} / 600</span>
+                                        </span>
+                                        <textarea className={INPUT} rows={3} maxLength={600} value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} />
                                     </label>
-                                ))}
-                                <label className={LABEL}>
-                                    {ar ? 'نبذة عني' : 'About'}
-                                    <textarea className={INPUT} rows={4} maxLength={600} value={draft.about} onChange={(e) => setDraft({ ...draft, about: e.target.value })} />
-                                    <span className="text-xs text-outline">{draft.about.length} / 600</span>
-                                </label>
+                                </div>
                             </fieldset>
 
-                            <fieldset className="space-y-3 rounded-xl border border-outline-variant/50 p-4">
+                            <fieldset className="space-y-3 rounded-2xl border border-outline-variant/50 dark:border-white/10 bg-surface-container-lowest/60 dark:bg-slate-900/30 p-4">
                                 <legend className={LEGEND}><span className="material-symbols-outlined text-[18px] text-primary">psychology</span>{ar ? 'المهارات' : 'Skills'}</legend>
                                 <label className={LABEL}>
                                     {ar ? 'المهارات (افصل بينها بفاصلة)' : 'Skills (separate with commas)'}
@@ -1004,7 +908,7 @@ export default function Profile() {
                                 </label>
                             </fieldset>
 
-                            <fieldset className="space-y-3 rounded-xl border border-outline-variant/50 p-4">
+                            <fieldset className="space-y-3 rounded-2xl border border-outline-variant/50 dark:border-white/10 bg-surface-container-lowest/60 dark:bg-slate-900/30 p-4">
                                 <legend className={LEGEND}><span className="material-symbols-outlined text-[18px] text-[color:var(--accent)]">interests</span>{ar ? 'مجالات الاهتمام والشغف' : 'Interests & Learning Aspirations'}</legend>
                                 <label className={LABEL}>
                                     {ar ? 'المجالات والاهتمامات (افصل بينها بفاصلة)' : 'Topics & Interests (separate with commas)'}
@@ -1012,25 +916,36 @@ export default function Profile() {
                                 </label>
                             </fieldset>
 
-                            <fieldset id="edit-experience" className="space-y-3 rounded-xl border border-outline-variant/50 p-4">
+                            <fieldset id="edit-experience" className="space-y-3 rounded-2xl border border-outline-variant/50 dark:border-white/10 bg-surface-container-lowest/60 dark:bg-slate-900/30 p-4">
                                 <legend className={LEGEND}><span className="material-symbols-outlined text-[18px] text-primary">work</span>{ar ? 'الخبرات' : 'Experience'}</legend>
                                 {draft.experience.map((item, i) => (
-                                    <div key={i} className="rounded-lg bg-surface-container-low p-3 space-y-2">
-                                        {[
-                                            { key: 'title', label: ar ? 'المسمى' : 'Title' },
-                                            { key: 'org', label: ar ? 'الجهة' : 'Organization' },
-                                            { key: 'period', label: ar ? 'الفترة' : 'Period' },
-                                        ].map(({ key, label }) => (
+                                    <div key={i} className="rounded-xl border border-outline-variant/30 dark:border-white/10 bg-surface-container-low/80 dark:bg-slate-800/70 p-3.5 space-y-2.5">
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                             <input
-                                                key={key}
-                                                className={INPUT}
-                                                aria-label={`${ar ? 'خبرة' : 'Experience'} ${i + 1} ${label}`}
-                                                placeholder={label}
+                                                className={`${INPUT} sm:col-span-2`}
+                                                aria-label={`${ar ? 'خبرة' : 'Experience'} ${i + 1} ${ar ? 'المسمى' : 'Title'}`}
+                                                placeholder={ar ? 'المسمى' : 'Title'}
                                                 maxLength={120}
-                                                value={item[key]}
-                                                onChange={(e) => updateItem('experience', i, key, e.target.value)}
+                                                value={item.title}
+                                                onChange={(e) => updateItem('experience', i, 'title', e.target.value)}
                                             />
-                                        ))}
+                                            <input
+                                                className={INPUT}
+                                                aria-label={`${ar ? 'خبرة' : 'Experience'} ${i + 1} ${ar ? 'الجهة' : 'Organization'}`}
+                                                placeholder={ar ? 'الجهة' : 'Organization'}
+                                                maxLength={120}
+                                                value={item.org}
+                                                onChange={(e) => updateItem('experience', i, 'org', e.target.value)}
+                                            />
+                                            <input
+                                                className={INPUT}
+                                                aria-label={`${ar ? 'خبرة' : 'Experience'} ${i + 1} ${ar ? 'الفترة' : 'Period'}`}
+                                                placeholder={ar ? 'الفترة' : 'Period'}
+                                                maxLength={120}
+                                                value={item.period}
+                                                onChange={(e) => updateItem('experience', i, 'period', e.target.value)}
+                                            />
+                                        </div>
                                         <textarea
                                             className={INPUT}
                                             aria-label={`${ar ? 'خبرة' : 'Experience'} ${i + 1} ${ar ? 'الوصف' : 'Description'}`}
@@ -1045,15 +960,15 @@ export default function Profile() {
                                         </button>
                                     </div>
                                 ))}
-                                <button type="button" className={`${PRESS} inline-flex items-center gap-1 rounded-full border border-primary/40 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5`} onClick={() => addItem('experience', { title: '', org: '', period: '', desc: '' })}>
+                                <button type="button" className={`${PRESS} inline-flex items-center gap-1.5 rounded-full border border-primary/40 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5`} onClick={() => addItem('experience', { title: '', org: '', period: '', desc: '' })}>
                                     <span className="material-symbols-outlined text-[18px]">add</span>{ar ? 'إضافة خبرة' : 'Add experience'}
                                 </button>
                             </fieldset>
 
-                            <fieldset id="edit-projects" className="space-y-3 rounded-xl border border-outline-variant/50 p-4">
+                            <fieldset id="edit-projects" className="space-y-3 rounded-2xl border border-outline-variant/50 dark:border-white/10 bg-surface-container-lowest/60 dark:bg-slate-900/30 p-4">
                                 <legend className={LEGEND}><span className="material-symbols-outlined text-[18px] text-primary">rocket_launch</span>{ar ? 'المشاريع المميزة' : 'Featured Projects'}</legend>
                                 {draft.projects.map((item, i) => (
-                                    <div key={i} className="rounded-lg bg-surface-container-low p-3 space-y-2">
+                                    <div key={i} className="rounded-xl border border-outline-variant/30 dark:border-white/10 bg-surface-container-low/80 dark:bg-slate-800/70 p-3.5 space-y-2.5">
                                         <input
                                             className={INPUT}
                                             aria-label={`${ar ? 'مشروع' : 'Project'} ${i + 1} ${ar ? 'العنوان' : 'Title'}`}
@@ -1076,16 +991,16 @@ export default function Profile() {
                                         </button>
                                     </div>
                                 ))}
-                                <button type="button" className={`${PRESS} inline-flex items-center gap-1 rounded-full border border-primary/40 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5`} onClick={() => addItem('projects', { title: '', desc: '' })}>
+                                <button type="button" className={`${PRESS} inline-flex items-center gap-1.5 rounded-full border border-primary/40 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/5`} onClick={() => addItem('projects', { title: '', desc: '' })}>
                                     <span className="material-symbols-outlined text-[18px]">add</span>{ar ? 'إضافة مشروع' : 'Add project'}
                                 </button>
                             </fieldset>
                         </div>
 
-                        <footer className="shrink-0 flex items-center justify-between gap-3 px-6 py-4 border-t border-outline-variant/40 bg-white dark:bg-slate-800">
+                        <footer className="shrink-0 flex items-center justify-between gap-3 px-6 py-4 border-t border-outline-variant/40 dark:border-white/10 bg-white dark:bg-slate-800">
                             <p className="text-sm text-error" role="alert">{editError}</p>
-                            <div className="flex gap-3">
-                                <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant font-label-md text-on-surface hover:bg-surface-container`} onClick={closeEdit}>
+                            <div className="ms-auto flex items-center gap-3">
+                                <button type="button" className={`${PRESS} px-5 py-2.5 rounded-full border border-outline-variant dark:border-white/15 font-label-md text-on-surface dark:text-gray-200 hover:bg-surface-container dark:hover:bg-slate-700`} onClick={closeEdit}>
                                     {ar ? 'إلغاء' : 'Cancel'}
                                 </button>
                                 <button type="button" className={`${PRESS} px-6 py-2.5 rounded-full font-semibold hover:shadow-lg disabled:opacity-60`} style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }} onClick={handleSaveProfile} disabled={savingProfile}>
@@ -1438,22 +1353,13 @@ export default function Profile() {
                             </div>
                             <h3 id="cert-modal-title" className="text-lg font-bold text-gray-900 dark:text-white">{certModal.title}</h3>
                             <p className="font-body-sm text-body-sm text-gray-500 dark:text-gray-400">{certModal.sub}</p>
-                            {certModal.course?.has_certificate && certFile.status === 'loading' ? (
-                                <div className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-sm text-on-surface-variant" role="status">
-                                    <span className="material-symbols-outlined animate-spin">progress_activity</span>
-                                    {ar ? 'جارٍ تحميل ملف الشهادة...' : 'Loading the certificate file...'}
-                                </div>
-                            ) : certModal.course?.has_certificate && certFile.status === 'error' ? (
-                                <div className="rounded-xl border border-error/30 bg-error/5 p-4 text-sm text-error" role="alert">
-                                    {ar ? 'تعذّر تحميل ملف الشهادة. حاول مرة أخرى لاحقاً.' : 'Could not load the certificate file. Try again later.'}
-                                </div>
-                            ) : certFile.status === 'ok' && certModal.course?.certificate_type === 'pdf' ? (
-                                <a href={certFile.url} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
+                            {certModal.image && isPdfFile(certModal.image) ? (
+                                <a href={certModal.image} target="_blank" rel="noreferrer" className="flex items-center justify-center gap-2 rounded-xl border border-outline-variant bg-surface p-4 text-primary font-semibold hover:bg-primary/5">
                                     <span className="material-symbols-outlined">picture_as_pdf</span>
                                     {ar ? 'فتح ملف الشهادة (PDF)' : 'Open certificate (PDF)'}
                                 </a>
-                            ) : certFile.status === 'ok' ? (
-                                <img src={certFile.url} alt={certModal.title} className="w-full max-h-72 rounded-xl border border-outline-variant object-contain bg-surface" />
+                            ) : certModal.image ? (
+                                <img src={certModal.image} alt={certModal.title} className="w-full max-h-72 rounded-xl border border-outline-variant object-contain bg-surface" />
                             ) : (
                                 <div className="border border-dashed border-primary/40 rounded-xl p-4 bg-primary/5">
                                     <p className="text-sm font-semibold text-primary">{ar ? 'شهادة أضفتها بنفسك' : 'A certificate you added yourself'}</p>
@@ -1886,73 +1792,44 @@ export default function Profile() {
                 </main>
 
                 {/* Right Settings Panel */}
-                <aside className="hidden lg:flex flex-col gap-5 self-start sticky top-[calc(72px+24px)] h-[calc(100vh-120px)] overflow-y-auto w-60 shrink-0 glass-sidebar border border-outline-variant/30 rounded-2xl p-4">
-                    <div className="flex flex-col gap-3">
-                        <h3 className="flex items-center gap-2 px-1 font-label-md text-label-md text-on-surface dark:text-white">
-                            <span className="material-symbols-outlined text-primary text-[20px]">manage_accounts</span>
-                            {ar ? 'إدارة الملف الشخصي' : 'Profile Management'}
-                        </h3>
-                        <div className="flex flex-col gap-2.5">
-                            {[
-                                {
-                                    icon: 'person_edit',
-                                    tint: 'bg-primary/10 text-primary',
-                                    label: ar ? 'تعديل الملف' : 'Edit Profile',
-                                    hint: ar ? 'الاسم، النبذة والمهارات' : 'Name, bio & skills',
-                                    action: openEdit,
-                                },
-                                {
-                                    icon: 'shield_lock',
-                                    tint: 'bg-secondary/10 text-secondary',
-                                    label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings',
-                                    hint: ar ? 'تحكّم بمن يرى ملفك' : 'Control who sees you',
-                                    action: openPrivacy,
-                                },
-                            ].map(({ icon, tint, label, hint, action }) => (
-                                <button
-                                    key={label}
-                                    type="button"
-                                    onClick={action}
-                                    className="group flex items-center gap-3 w-full p-3 rounded-xl border border-outline-variant/40 bg-surface-container-lowest/70 dark:bg-slate-800/60 hover:border-primary/40 hover:shadow-sm hover:-translate-y-0.5 transition-all duration-200 text-start text-on-surface dark:text-gray-200"
-                                >
-                                    <span className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${tint} group-hover:scale-105 transition-transform`}>
-                                        <span className="material-symbols-outlined text-[20px]">{icon}</span>
-                                    </span>
-                                    <span className="flex-1 min-w-0">
-                                        <span className="block font-label-md text-label-md leading-tight">{label}</span>
-                                        <span className="block mt-0.5 text-[11px] leading-snug text-on-surface-variant">{hint}</span>
-                                    </span>
-                                    <span className={`material-symbols-outlined shrink-0 text-outline text-[18px] group-hover:text-primary transition-colors ${ar ? 'rotate-180' : ''}`}>chevron_right</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="pt-5 border-t border-outline-variant/30 dark:border-white/10 flex flex-col gap-3">
-                        <h3 className="flex items-center gap-2 px-1 font-label-md text-label-md text-on-surface dark:text-white">
-                            <span className="material-symbols-outlined text-primary text-[20px]">palette</span>
-                            {ar ? 'الثيم' : 'Theme'}
-                        </h3>
-                        <div className="rounded-xl border border-outline-variant/40 bg-surface-container-lowest/70 dark:bg-slate-800/60 p-3 flex flex-col items-center gap-2.5">
-                            <div className="flex items-center justify-center gap-2.5" role="radiogroup" aria-label={ar ? 'الثيم' : 'Theme'}>
-                                {BG_LIST.map((b) => (
-                                    <button
-                                        key={b.key}
-                                        type="button"
-                                        role="radio"
-                                        aria-checked={bg === b.key}
-                                        aria-label={ar ? b.ar : b.en}
-                                        title={ar ? b.ar : b.en}
-                                        onClick={() => setBg(b.key)}
-                                        className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center border border-slate-300 dark:border-white/20 transition-transform hover:scale-110 cursor-pointer ${bg === b.key ? 'ring-2 ring-offset-2 ring-primary ring-offset-white dark:ring-offset-slate-900' : ''}`}
-                                        style={{ backgroundColor: isDark ? b.dark : b.light }}
-                                    >
-                                        {bg === b.key && <span className="material-symbols-outlined text-[16px] text-slate-700 dark:text-white">check</span>}
-                                    </button>
-                                ))}
-                            </div>
-                            <span className="text-[12px] font-semibold text-on-surface-variant">{ar ? (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).ar : (BG_LIST.find((x) => x.key === bg) || BG_LIST[0]).en}</span>
-                        </div>
+                <aside className="hidden lg:flex flex-col gap-3.5 self-start sticky top-[calc(72px+24px)] w-64 shrink-0 glass-sidebar border border-outline-variant/30 dark:border-white/10 rounded-2xl p-4 shadow-sm">
+                    <h3 className="flex items-center gap-2 px-1 pb-2 border-b border-outline-variant/25 dark:border-white/10 font-label-md text-label-md text-on-surface dark:text-white">
+                        <span className="material-symbols-outlined text-primary text-[20px]">manage_accounts</span>
+                        {ar ? 'إدارة الملف الشخصي' : 'Profile Management'}
+                    </h3>
+                    <div className="flex flex-col gap-2.5">
+                        {[
+                            {
+                                icon: 'person_edit',
+                                tint: 'bg-primary/10 text-primary',
+                                label: ar ? 'تعديل الملف' : 'Edit Profile',
+                                hint: ar ? 'الاسم، النبذة والمهارات' : 'Name, bio & skills',
+                                action: openEdit,
+                            },
+                            {
+                                icon: 'shield_lock',
+                                tint: 'bg-secondary/10 text-secondary',
+                                label: ar ? 'إعدادات الخصوصية' : 'Privacy Settings',
+                                hint: ar ? 'تحكّم بمن يرى ملفك' : 'Control who sees you',
+                                action: openPrivacy,
+                            },
+                        ].map(({ icon, tint, label, hint, action }) => (
+                            <button
+                                key={label}
+                                type="button"
+                                onClick={action}
+                                className="group flex items-center gap-3 w-full p-3 rounded-xl border border-outline-variant/40 dark:border-white/10 bg-surface-container-lowest/70 dark:bg-slate-800/60 hover:border-primary/40 hover:shadow-sm hover:-translate-y-0.5 transition-all duration-200 text-start text-on-surface dark:text-gray-200 cursor-pointer"
+                            >
+                                <span className={`shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${tint} group-hover:scale-105 transition-transform`}>
+                                    <span className="material-symbols-outlined text-[20px]">{icon}</span>
+                                </span>
+                                <span className="flex-1 min-w-0">
+                                    <span className="block font-label-md text-label-md leading-tight">{label}</span>
+                                    <span className="block mt-0.5 text-[11px] leading-snug text-on-surface-variant">{hint}</span>
+                                </span>
+                                <span className={`material-symbols-outlined shrink-0 text-outline text-[18px] group-hover:text-primary transition-colors ${ar ? 'rotate-180' : ''}`}>chevron_right</span>
+                            </button>
+                        ))}
                     </div>
                 </aside>
             </div>

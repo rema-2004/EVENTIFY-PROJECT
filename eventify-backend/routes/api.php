@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\AiAssistantController;
 use App\Http\Controllers\Api\V1\OrgAuthController;
 use App\Http\Controllers\Api\V1\EventController;
 use App\Http\Controllers\Api\V1\EventShareController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\UserManagementController;
 use App\Http\Controllers\Api\V1\Admin\ReportManagementController;
 use App\Http\Controllers\Api\V1\Admin\AdminDashboardController;
+use App\Http\Controllers\Api\V1\Admin\AiHubController;
 use App\Http\Controllers\Api\V1\Organization\EventController as OrgEventController;
 use App\Http\Controllers\Api\V1\Organization\ApplicantController;
 use App\Http\Controllers\Api\V1\Organization\TeamReviewController;
@@ -156,6 +158,20 @@ Route::prefix('v1')->group(function () {
         Route::get('/my/saved-opportunities', [SavedOpportunityController::class, 'index']);
         Route::post('/events/{event}/save', [SavedOpportunityController::class, 'store']);
         Route::delete('/events/{event}/save', [SavedOpportunityController::class, 'destroy']);
+
+        // Rafeeq AI Agent, Short-Term + Long-Term Memory, and Pipecat Voice
+        Route::prefix('ai')->group(function () {
+            Route::get('/conversations', [AiAssistantController::class, 'conversations']);
+            Route::patch('/conversations/{conversation}/pin', [AiAssistantController::class, 'togglePin']);
+            Route::delete('/conversations/{conversation}', [AiAssistantController::class, 'deleteConversation']);
+            Route::delete('/conversations', [AiAssistantController::class, 'clearConversations']);
+            Route::get('/memories', [AiAssistantController::class, 'listMemories']);
+            Route::post('/memories', [AiAssistantController::class, 'storeMemory']);
+            Route::delete('/memories/{memory}', [AiAssistantController::class, 'deleteMemory']);
+            Route::post('/chat', [AiAssistantController::class, 'chat']);
+            Route::post('/voice/chat', [AiAssistantController::class, 'voiceChat']);
+            Route::post('/voice/transcribe', [AiAssistantController::class, 'transcribe']);
+        });
     });
 
     // — Public Events routes (no auth required) ——————————————————————
@@ -282,6 +298,17 @@ Route::prefix('v1')->group(function () {
         Route::get('/reports/{adminReport}', [ReportManagementController::class, 'show']);
         Route::patch('/reports/{adminReport}', [ReportManagementController::class, 'update']);
         Route::delete('/reports/{adminReport}', [ReportManagementController::class, 'destroy']);
+
+        // Admin AI HUB (OpenAI, Gemini, Ollama) & RAG Knowledge Management
+        Route::prefix('ai-hub')->group(function () {
+            Route::get('/providers', [AiHubController::class, 'index']);
+            Route::put('/providers', [AiHubController::class, 'save']);
+            Route::post('/providers/{providerId}/models', [AiHubController::class, 'syncModels']);
+            Route::post('/test', [AiHubController::class, 'testConnection']);
+            Route::get('/documents', [AiHubController::class, 'listDocuments']);
+            Route::post('/documents', [AiHubController::class, 'uploadDocument']);
+            Route::delete('/documents/{document}', [AiHubController::class, 'deleteDocument']);
+        });
     });
 
 });
