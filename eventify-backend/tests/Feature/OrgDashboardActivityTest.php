@@ -241,7 +241,8 @@ class OrgDashboardActivityTest extends TestCase
         $org = $this->makeOrganization();
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        $event = $this->makeLive($org, ['title' => 'Hack Night']);
+        // Must be upcoming: reviews are blocked once the event has started.
+        $event = $this->makeUpcoming($org, ['title' => 'Hack Night']);
         $pendingIdea = $this->makeEvent($org, [
             'title' => 'Pending Idea',
             'status' => Event::STATUS_PENDING_REVIEW,

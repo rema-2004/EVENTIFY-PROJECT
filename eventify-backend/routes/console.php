@@ -13,6 +13,12 @@ Schedule::command('teams:cancel-incomplete')
     ->hourly()
     ->withoutOverlapping();
 
+// Close pending reviews (registrations / submitted teams) for events that
+// have already started — they can no longer be reviewed by the organization.
+Schedule::command('reviews:close-missed')
+    ->hourly()
+    ->withoutOverlapping();
+
 // Permanently remove accounts whose 14-day deletion period is over.
 Schedule::command('accounts:purge-deleted')
     ->daily()
