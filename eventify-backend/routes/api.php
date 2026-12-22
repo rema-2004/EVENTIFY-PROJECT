@@ -71,15 +71,16 @@ Route::prefix('v1')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
 
-        // Student's own profile and password (rate limited: password guessing)
+        // Password changes and account deletion (rate limited: password guessing)
         Route::middleware('throttle:auth')->group(function () {
-            Route::patch('/profile', [ProfileController::class, 'update']);
             Route::delete('/profile', [ProfileController::class, 'destroy']);
             Route::patch('/password', [ProfileController::class, 'changePassword']);
         });
 
-        // Profile pictures and CV (uploads, so not in the password-guessing limit above)
+        // Profile updates, pictures and CV (a normal per-user throttle, so
+        // several students on the same network can still save their profile)
         Route::middleware('throttle:30,1')->group(function () {
+            Route::patch('/profile', [ProfileController::class, 'update']);
             Route::post('/profile/avatar', [ProfileFilesController::class, 'uploadAvatar']);
             Route::delete('/profile/avatar', [ProfileFilesController::class, 'deleteAvatar']);
             Route::post('/profile/cover', [ProfileFilesController::class, 'uploadCover']);
