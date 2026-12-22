@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Team;
+use App\Models\TeamInvitation;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
@@ -155,6 +156,7 @@ class EventRegistrationController extends Controller
 
         // Team registrations: keep the roster in sync with the registration.
         $membership = null;
+        $soloLeaderClosingTeam = false;
 
         if ($registration->team_id) {
             $membership = TeamMember::where('team_id', $registration->team_id)
@@ -162,21 +164,33 @@ class EventRegistrationController extends Controller
                 ->whereIn('status', [TeamMember::STATUS_PENDING, TeamMember::STATUS_APPROVED])
                 ->first();
 
-            // A leader can't just walk away — the team would be orphaned.
-            // (Dissolving / transferring leadership comes with team management.)
-            if ($membership && $membership->isLeader()) {
-                return $this->error(
-                    'You are the leader of your team and cannot cancel your registration. Transfer the leadership first.',
-                    422
-                );
-            }
+            $team = Team::whereKey($registration->team_id)->first();
 
             // While the organization reviews the team, the roster is frozen.
-            if ($membership && Team::whereKey($registration->team_id)->first()?->isSubmitted()) {
+            if ($membership && $team?->isSubmitted()) {
                 return $this->error(
                     'Your team is under review. You cannot leave until the organization responds.',
                     422
                 );
+            }
+
+            // A leader can't just walk away if other approved members are
+            // counting on them — they must hand the team over first.
+            // A leader who is the ONLY approved member has nobody to
+            // transfer to: they can cancel, and the team is closed in the
+            // same step (pending invitations and join requests cleaned up).
+            if ($membership && $membership->isLeader()) {
+                $hasOtherApprovedMembers = $team
+                    && $team->approvedMembers()->where('user_id', '!=', $user->id)->exists();
+
+                if ($hasOtherApprovedMembers) {
+                    return $this->error(
+                        'You are the leader of your team and cannot cancel your registration. Transfer the leadership first.',
+                        422
+                    );
+                }
+
+                $soloLeaderClosingTeam = true;
             }
         }
 
@@ -184,14 +198,21 @@ class EventRegistrationController extends Controller
         // - an individual cancelling: the organization;
         // - an accepted member leaving a team: the leader, and the
         //   organization too when the team had been approved;
-        // - someone withdrawing a pending join request: nobody.
+        // - someone withdrawing a pending join request: nobody;
+        // - a solo leader closing the team: the organization only when
+        //   the team had been approved (roster changes).
         $leftTeam = $membership && $membership->status === TeamMember::STATUS_APPROVED
             ? Team::find($registration->team_id)
             : null;
         $teamWasApproved = $leftTeam?->isApproved() ?? false;
         $wasConfirmed = $registration->isConfirmed();
 
-        DB::transaction(function () use ($registration, $membership, $wasConfirmed) {
+        DB::transaction(function () use (
+            $registration,
+            $membership,
+            $wasConfirmed,
+            $soloLeaderClosingTeam
+        ) {
             $registration->update(['status' => EventRegistration::STATUS_CANCELLED]);
 
             $membership?->update([
@@ -199,11 +220,44 @@ class EventRegistrationController extends Controller
                 'responded_at' => now(),
             ]);
 
-            // A member leaving an APPROVED team does not undo the approval:
-            // the team stays approved, the members who stay keep their
-            // confirmed registrations, and the seat the leaver held stays
-            // reserved for the team until registration closes.
-            if ($membership && $wasConfirmed) {
+            if ($soloLeaderClosingTeam) {
+                // Close the team and clean up anything waiting on it.
+                $team = Team::whereKey($registration->team_id)->lockForUpdate()->first();
+
+                if ($team) {
+                    $team->update([
+                        'status' => Team::STATUS_CLOSED,
+                        'is_recruiting' => false,
+                    ]);
+
+                    // Pending invitations can no longer be accepted.
+                    $team->pendingInvitations()->update([
+                        'status' => TeamInvitation::STATUS_CANCELLED,
+                        'responded_at' => now(),
+                    ]);
+
+                    // Pending join requests are declined, and their pending
+                    // event registrations (if any) are cancelled too — same
+                    // as when the organization rejects a whole team.
+                    $waiting = $team->pendingRequests()->pluck('user_id');
+
+                    $team->pendingRequests()->update([
+                        'status' => TeamMember::STATUS_REJECTED,
+                        'responded_at' => now(),
+                    ]);
+
+                    if ($waiting->isNotEmpty()) {
+                        EventRegistration::where('team_id', $team->id)
+                            ->whereIn('user_id', $waiting)
+                            ->where('status', EventRegistration::STATUS_PENDING)
+                            ->update(['status' => EventRegistration::STATUS_CANCELLED]);
+                    }
+                }
+            } elseif ($membership && $wasConfirmed) {
+                // A member leaving an APPROVED team does not undo the approval:
+                // the team stays approved, the members who stay keep their
+                // confirmed registrations, and the seat the leaver held stays
+                // reserved for the team until registration closes.
                 $team = Team::whereKey($registration->team_id)->lockForUpdate()->first();
 
                 if ($team && $team->isApproved()) {
@@ -228,6 +282,18 @@ class EventRegistrationController extends Controller
                 "{$user->name} cancelled their registration for \"{$event->title}\".",
                 PlatformNotification::context($event) + ['student_name' => $user->name],
             );
+        } elseif ($soloLeaderClosingTeam) {
+            // The leader was the only approved member: the team is closed.
+            // Notify the organization only when the team had been approved
+            // (its cancellation changes the confirmed roster).
+            if ($teamWasApproved && $leftTeam) {
+                PlatformNotification::send(
+                    $event->organization,
+                    'registration_cancelled',
+                    "{$user->name} (team leader) cancelled their registration for \"{$event->title}\". The team \"{$leftTeam->name}\" is now closed.",
+                    PlatformNotification::context($event, $leftTeam) + ['student_name' => $user->name],
+                );
+            }
         } elseif ($leftTeam) {
             $data = PlatformNotification::context($event, $leftTeam) + ['student_name' => $user->name];
             $message = "{$user->name} left the team \"{$leftTeam->name}\" in \"{$event->title}\".";

@@ -8,6 +8,7 @@ use App\Http\Resources\TeamJoinRequestResource;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Team;
+use App\Models\TeamInvitation;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
@@ -273,6 +274,15 @@ class TeamMembershipController extends Controller
                 $this->cancelPendingRegistration($lockedTeam, $lockedMember->user_id);
             }
         });
+
+        // On approval, cancel the student's other pending invitations for
+        // this event so they stop holding seats in other teams.
+        if ($approve) {
+            TeamInvitation::cancelPendingForEvent(
+                User::find($member->user_id),
+                $team->event_id
+            );
+        }
 
         $member->refresh()->load('user');
 

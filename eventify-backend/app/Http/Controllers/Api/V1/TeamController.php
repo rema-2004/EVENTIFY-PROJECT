@@ -13,6 +13,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Skill;
 use App\Models\Team;
+use App\Models\TeamInvitation;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
@@ -183,6 +184,10 @@ class TeamController extends Controller
 
             return $team;
         });
+
+        // Creating a team registers the leader, so cancel their pending
+        // invitations from other teams of the same event.
+        TeamInvitation::cancelPendingForEvent($user, $event->id, 'created a team');
 
         $team->loadCount('approvedMembers');
         $team->load(['leader', 'skills', 'approvedMembers.user']);

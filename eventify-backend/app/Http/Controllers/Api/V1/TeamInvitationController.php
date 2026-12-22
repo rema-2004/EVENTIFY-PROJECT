@@ -321,6 +321,11 @@ class TeamInvitationController extends Controller
             }
         });
 
+        // Cancel the student's other pending invitations for this event so
+        // they stop holding seats in other teams — a student can only be in
+        // one team per event.
+        TeamInvitation::cancelPendingForEvent($user, $event->id);
+
         PlatformNotification::send(
             User::find($team->created_by),
             'team_invitation_accepted',
