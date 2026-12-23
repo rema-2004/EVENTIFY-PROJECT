@@ -1,7 +1,9 @@
 from copy import deepcopy
+import hashlib
 import json
 from typing import Optional
 import httpx
+import numpy as np
 
 from config import ENV_DEFAULTS, PROVIDERS_FILE
 
@@ -178,6 +180,39 @@ class AiHubStore:
                 return p
         return None
 
+    def get_embedding_provider(self, preferred: Optional[dict] = None) -> Optional[dict]:
+        """Return the best configured provider for semantic vector embeddings (Gemini -> OpenAI -> preferred)."""
+        if preferred and preferred.get("id") in ("gemini", "openai") and self._is_usable(preferred):
+            return preferred
+        for pid in ("gemini", "openai"):
+            match = next((p for p in self.state["providers"] if p["id"] == pid and self._is_usable(p)), None)
+            if match:
+                return match
+        return preferred if (preferred and self._is_usable(preferred)) else None
+
+    def get_failover_candidates(self, primary: Optional[dict]) -> list[dict]:
+        """Return ordered backup provider/model configs when primary fails (e.g., 503 spike or quota)."""
+        candidates: list[dict] = []
+        seen: set[tuple[str, str]] = set()
+        if primary:
+            seen.add((str(primary.get("id") or ""), str(primary.get("model") or "")))
+
+        if primary and primary.get("id") == "gemini" and self._is_usable(primary):
+            for alt_model in ("gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"):
+                key = ("gemini", alt_model)
+                if key not in seen:
+                    seen.add(key)
+                    candidates.append({**primary, "model": alt_model})
+
+        for p in self.state["providers"]:
+            if not (p.get("on") and self._is_usable(p)):
+                continue
+            key = (str(p.get("id") or ""), str(p.get("model") or ""))
+            if key not in seen:
+                seen.add(key)
+                candidates.append(deepcopy(p))
+        return candidates
+
     @staticmethod
     def _is_usable(provider: dict) -> bool:
         if provider.get("local"):
@@ -280,20 +315,154 @@ def build_langchain_chat_model(provider: dict):
             model=model or "gemini-flash-lite-latest",
             temperature=0.35,
             timeout=25,
-            max_retries=1,
+            max_retries=2,
         )
 
     if pid == "ollama":
         from langchain_ollama import ChatOllama
 
         url = str(provider.get("url") or "http://localhost:11434").strip().rstrip("/")
+        is_tiny = any(tag in model for tag in ("0.5b", "1b", "1.5b"))
         return ChatOllama(
             base_url=url,
             model=model or "qwen2.5:0.5b",
             temperature=0.3,
-            num_predict=150,
+            num_predict=180 if is_tiny else 500,
             repeat_penalty=1.22,
             keep_alive="15m",
         )
 
     raise ProviderCallError(f"Unsupported provider '{pid}'.")
+
+
+EMBED_DIM = 768
+_EMBED_CACHE: dict[str, list[float]] = {}
+_EMBED_CACHE_MAX = 2048
+
+
+def embedding_signature(provider: Optional[dict]) -> Optional[str]:
+    if not provider:
+        return None
+    pid = provider.get("id")
+    if pid == "gemini":
+        return f"gemini:gemini-embedding-001:{EMBED_DIM}"
+    if pid == "openai":
+        return f"openai:text-embedding-3-small:{EMBED_DIM}"
+    return None
+
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    arr = np.asarray(vec, dtype=np.float32)
+    norm = float(np.linalg.norm(arr))
+    if norm <= 0.0:
+        return []
+    return (arr / norm).tolist()
+
+
+def _cache_key(sig: str, task_type: str, text: str) -> str:
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:24]
+    return f"{sig}:{task_type}:{digest}"
+
+
+async def embed_texts(
+    provider: Optional[dict],
+    texts: list[str],
+    *,
+    task_type: str = "RETRIEVAL_DOCUMENT",
+) -> list[Optional[list[float]]]:
+    """Compute normalized 768-d semantic embeddings in batch with in-memory caching."""
+    sig = embedding_signature(provider)
+    if not sig or not texts:
+        return [None] * len(texts)
+
+    pid = provider.get("id")
+    key = str(provider.get("key") or "").strip()
+    if not key or "•" in key:
+        return [None] * len(texts)
+
+    results: list[Optional[list[float]]] = [None] * len(texts)
+    missing_indices: list[int] = []
+    missing_texts: list[str] = []
+
+    for idx, raw in enumerate(texts):
+        clean = str(raw or "").strip()
+        if not clean:
+            continue
+        ck = _cache_key(sig, task_type, clean)
+        if ck in _EMBED_CACHE:
+            results[idx] = _EMBED_CACHE[ck]
+        else:
+            missing_indices.append(idx)
+            missing_texts.append(clean[:4000])
+
+    if not missing_texts:
+        return results
+
+    try:
+        vectors: list[list[float]] = []
+        if pid == "gemini":
+            from google import genai
+
+            client = genai.Client(api_key=key)
+            for start in range(0, len(missing_texts), 32):
+                batch = missing_texts[start : start + 32]
+                resp = await client.aio.models.embed_content(
+                    model="gemini-embedding-001",
+                    contents=batch,
+                    config={
+                        "output_dimensionality": EMBED_DIM,
+                        "task_type": task_type,
+                    },
+                )
+                for emb in resp.embeddings or []:
+                    vectors.append(_l2_normalize(list(emb.values or [])))
+        elif pid == "openai":
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(api_key=key, timeout=15.0)
+            for start in range(0, len(missing_texts), 32):
+                batch = missing_texts[start : start + 32]
+                resp = await client.embeddings.create(
+                    model="text-embedding-3-small",
+                    input=batch,
+                    dimensions=EMBED_DIM,
+                )
+                for item in sorted(resp.data, key=lambda x: x.index):
+                    vectors.append(_l2_normalize(list(item.embedding or [])))
+
+        if len(_EMBED_CACHE) >= _EMBED_CACHE_MAX:
+            _EMBED_CACHE.clear()
+
+        for vec_idx, pos in enumerate(missing_indices):
+            vec = vectors[vec_idx] if vec_idx < len(vectors) else None
+            if vec:
+                results[pos] = vec
+                ck = _cache_key(sig, task_type, missing_texts[vec_idx])
+                _EMBED_CACHE[ck] = vec
+    except Exception:
+        return results
+
+    return results
+
+
+def build_embed_fn(provider: Optional[dict], *, task_type: str = "RETRIEVAL_QUERY"):
+    """Return an async single-text embedding callable for SimpleRagStore."""
+    if not embedding_signature(provider):
+        return None
+
+    async def _embed_one(text: str) -> Optional[list[float]]:
+        vecs = await embed_texts(provider, [text], task_type=task_type)
+        return vecs[0] if vecs else None
+
+    return _embed_one
+
+
+def build_batch_embed_fn(provider: Optional[dict], *, task_type: str = "RETRIEVAL_DOCUMENT"):
+    """Return an async batch embedding callable for indexing chunks or events."""
+    if not embedding_signature(provider):
+        return None
+
+    async def _embed_many(texts: list[str]) -> list[Optional[list[float]]]:
+        return await embed_texts(provider, texts, task_type=task_type)
+
+    return _embed_many

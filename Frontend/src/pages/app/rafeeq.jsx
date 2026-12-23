@@ -3,7 +3,14 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { getSession } from '../../services/api'
 import { rafeeqService } from '../../services/rafeeqService'
+import {
+    detectTextLanguage,
+    speakRafeeqText,
+    startBilingualVoiceCapture,
+    stopRafeeqSpeech,
+} from '../../services/rafeeqSpeech'
 
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
 const CHATS_STORAGE_KEY = 'eventify_rafeeq_chats_v1'
@@ -74,7 +81,7 @@ function formatChatTime(timestamp, ar) {
 }
 
 function renderInlineRich(text, keyPrefix) {
-    const tokenRe = /(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/g
+    const tokenRe = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g
     const parts = String(text || '').split(tokenRe)
     return parts.map((part, idx) => {
         if (!part) return null
@@ -109,6 +116,18 @@ function renderInlineRich(text, keyPrefix) {
                 )
             }
         }
+        const codeMatch = /^`([^`]+)`$/.exec(part)
+        if (codeMatch) {
+            return (
+                <code
+                    key={`${keyPrefix}-c-${idx}`}
+                    className="px-1.5 py-0.5 rounded-md bg-surface-container text-[color:var(--accent)] font-mono text-[11px]"
+                    dir="ltr"
+                >
+                    {codeMatch[1]}
+                </code>
+            )
+        }
         const boldMatch = /^\*\*([^*]+)\*\*$/.exec(part)
         if (boldMatch) {
             return (
@@ -122,26 +141,87 @@ function renderInlineRich(text, keyPrefix) {
 }
 
 function RichMessageContent({ text }) {
-    const blocks = String(text || '')
+    const raw = String(text || '').replace(/\r\n/g, '\n')
+    const blocks = raw
         .split(/\n{2,}/)
         .map((b) => b.trim())
         .filter(Boolean)
 
-    if (blocks.length <= 1 && !String(text || '').includes('\n')) {
+    if (blocks.length <= 1 && !raw.includes('\n') && !/^#{1,4}\s|^---+$/.test(raw.trim())) {
         return <div className="leading-relaxed">{renderInlineRich(text, 'single')}</div>
     }
 
     return (
         <div className="space-y-2.5 leading-relaxed">
             {blocks.map((block, bIdx) => {
+                if (block.startsWith('```') && block.endsWith('```') && block.length >= 6) {
+                    const inner = block.replace(/^```[^\n]*\n?/, '').replace(/```$/, '')
+                    return (
+                        <pre
+                            key={`pre-${bIdx}`}
+                            dir="ltr"
+                            className="p-2.5 rounded-lg bg-surface-container text-[11px] font-mono overflow-x-auto border border-outline-variant/60 text-on-surface"
+                        >
+                            <code>{inner}</code>
+                        </pre>
+                    )
+                }
+
                 const lines = block.split('\n').map((l) => l.trim()).filter(Boolean)
+                const isAllBullets = lines.every((l) => /^[-*•]\s+/.test(l))
+                if (isAllBullets) {
+                    return (
+                        <ul key={`ul-${bIdx}`} className="list-disc ps-4 space-y-1">
+                            {lines.map((line, lIdx) => (
+                                <li key={`li-${bIdx}-${lIdx}`} className="leading-relaxed">
+                                    {renderInlineRich(line.replace(/^[-*•]\s+/, ''), `ul-${bIdx}-${lIdx}`)}
+                                </li>
+                            ))}
+                        </ul>
+                    )
+                }
+
+                const isAllNumbered = lines.every((l) => /^\d+[.)]\s+/.test(l))
+                if (isAllNumbered) {
+                    return (
+                        <ol key={`ol-${bIdx}`} className="list-decimal ps-4 space-y-1">
+                            {lines.map((line, lIdx) => (
+                                <li key={`oli-${bIdx}-${lIdx}`} className="leading-relaxed">
+                                    {renderInlineRich(line.replace(/^\d+[.)]\s+/, ''), `ol-${bIdx}-${lIdx}`)}
+                                </li>
+                            ))}
+                        </ol>
+                    )
+                }
+
                 return (
-                    <div key={`blk-${bIdx}`} className="space-y-1">
-                        {lines.map((line, lIdx) => (
-                            <p key={`ln-${bIdx}-${lIdx}`} className="m-0">
-                                {renderInlineRich(line, `p-${bIdx}-${lIdx}`)}
-                            </p>
-                        ))}
+                    <div key={`blk-${bIdx}`} className="space-y-1.5">
+                        {lines.map((line, lIdx) => {
+                            if (/^---+$|^\*\*\*+$/.test(line)) {
+                                return <hr key={`hr-${bIdx}-${lIdx}`} className="my-1.5 border-outline-variant/60" />
+                            }
+                            const headingMatch = /^(#{1,4})\s+(.+)$/.exec(line)
+                            if (headingMatch) {
+                                return (
+                                    <h4 key={`hd-${bIdx}-${lIdx}`} className="text-[13px] font-bold text-on-surface pt-0.5">
+                                        {renderInlineRich(headingMatch[2], `hd-${bIdx}-${lIdx}`)}
+                                    </h4>
+                                )
+                            }
+                            if (/^[-*•]\s+/.test(line)) {
+                                return (
+                                    <div key={`bl-${bIdx}-${lIdx}`} className="flex items-start gap-1.5 ps-1">
+                                        <span className="text-[color:var(--accent)] font-bold leading-relaxed" aria-hidden="true">•</span>
+                                        <p className="m-0 flex-1">{renderInlineRich(line.replace(/^[-*•]\s+/, ''), `bl-${bIdx}-${lIdx}`)}</p>
+                                    </div>
+                                )
+                            }
+                            return (
+                                <p key={`ln-${bIdx}-${lIdx}`} className="m-0">
+                                    {renderInlineRich(line, `p-${bIdx}-${lIdx}`)}
+                                </p>
+                            )
+                        })}
                     </div>
                 )
             })}
@@ -310,15 +390,14 @@ export default function Rafeeq() {
     const [isListening, setIsListening] = useState(false)
     const [voiceReplyOn, setVoiceReplyOn] = useState(false)
     const [voiceStatus, setVoiceStatus] = useState('')
+    const [attachedImage, setAttachedImage] = useState(null)
     const endRef = useRef(null)
     const inputRef = useRef(null)
+    const imageInputRef = useRef(null)
     const copyTimerRef = useRef(null)
     const returnTimerRef = useRef(null)
     const timersRef = useRef([])
-    const recognitionRef = useRef(null)
-    const mediaRecorderRef = useRef(null)
-    const audioChunksRef = useRef([])
-    const spokenRef = useRef('')
+    const voiceCaptureRef = useRef(null)
     const sendPromptRef = useRef(null)
     const requestEpochRef = useRef(0)
     const nextIdRef = useRef(1)
@@ -331,16 +410,7 @@ export default function Rafeeq() {
     const robotPhase = isReplying ? 'hidden' : (isReturning ? 'returning' : (isTyping ? 'watching' : 'idle'))
 
     const speakText = (text) => {
-        if (!text || typeof window === 'undefined' || !('speechSynthesis' in window)) return
-        try {
-            window.speechSynthesis.cancel()
-            const utter = new SpeechSynthesisUtterance(text)
-            utter.lang = ar ? 'ar-SA' : 'en-US'
-            utter.rate = 1.02
-            window.speechSynthesis.speak(utter)
-        } catch {
-            // ignore TTS errors
-        }
+        speakRafeeqText(text, ar ? 'ar' : 'en')
     }
 
     const triggerRobotReturn = () => {
@@ -393,11 +463,8 @@ export default function Rafeeq() {
 
     useEffect(() => () => {
         requestEpochRef.current += 1
-        recognitionRef.current?.abort()
-        if (mediaRecorderRef.current?.state === 'recording') {
-            mediaRecorderRef.current.stop()
-        }
-        window.speechSynthesis?.cancel()
+        voiceCaptureRef.current?.stop?.()
+        stopRafeeqSpeech()
         clearTimeout(copyTimerRef.current)
         clearTimeout(returnTimerRef.current)
         timersRef.current.forEach((id) => {
@@ -500,109 +567,57 @@ export default function Rafeeq() {
     }
 
     const stopVoiceCapture = () => {
-        recognitionRef.current?.stop()
-        if (mediaRecorderRef.current?.state === 'recording') {
-            mediaRecorderRef.current.stop()
-        }
+        voiceCaptureRef.current?.stop?.()
+        voiceCaptureRef.current = null
     }
 
-    const toggleListening = async () => {
+    const toggleListening = () => {
         if (isListening) {
             stopVoiceCapture()
+            setVoiceStatus('')
             return
         }
         if (isThinking || streamingId) return
 
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-        if (SpeechRecognition) {
-            const recognition = new SpeechRecognition()
-            recognition.lang = ar ? 'ar-SA' : (navigator.language || 'en-US')
-            recognition.interimResults = false
-            recognition.maxAlternatives = 1
-            spokenRef.current = ''
+        voiceCaptureRef.current = startBilingualVoiceCapture({
+            ar,
+            onListeningChange: (val) => setIsListening(val),
+            onStatus: (msg) => setVoiceStatus(msg),
+            onError: (msg) => setVoiceStatus(msg),
+            onTranscript: (transcript) => {
+                voiceCaptureRef.current = null
+                sendPromptRef.current?.(transcript, { voiceMode: true })
+            },
+        })
+    }
 
-            recognition.onstart = () => {
-                setIsListening(true)
-                setVoiceStatus(ar ? 'جارٍ تسجيل الصوت (Pipecat STT)… تحدّث الآن' : 'Recording voice (Pipecat STT)… speak now')
-            }
-            recognition.onresult = (e) => {
-                const spoken = e.results?.[0]?.[0]?.transcript?.trim()
-                if (spoken) {
-                    spokenRef.current = spoken
-                }
-            }
-            recognition.onerror = (e) => {
-                spokenRef.current = ''
-                const msgs = {
-                    'not-allowed': ar ? 'تم رفض الوصول إلى الميكروفون.' : 'Microphone access was denied.',
-                    'service-not-allowed': ar ? 'المتصفح منع التعرف على الكلام.' : 'The browser blocked speech recognition.',
-                    'no-speech': ar ? 'لم يُكتشف أي كلام. حاول مرة أخرى.' : 'No speech detected. Try again.',
-                }
-                setVoiceStatus(msgs[e.error] || (ar ? 'تعذّر التقاط الصوت. حاول مرة أخرى.' : 'Voice input failed. Please try again.'))
-            }
-            recognition.onend = () => {
-                setIsListening(false)
-                const captured = spokenRef.current
-                spokenRef.current = ''
-                if (captured) {
-                    setVoiceStatus('')
-                    sendPromptRef.current?.(captured, { voiceMode: true })
-                }
-            }
-            recognitionRef.current = recognition
-
-            try {
-                recognition.start()
-                return
-            } catch {
-                setIsListening(false)
-            }
-        }
-
-        // Pipecat server-side MediaRecorder fallback when Web Speech API is unavailable
-        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-            setVoiceStatus(
-                ar
-                    ? 'الإدخال الصوتي غير مدعوم في هذا المتصفح. جرّب Chrome أو Edge.'
-                    : 'Voice input is not supported in this browser. Try Chrome or Edge.',
-            )
+    const handleAttachImage = (e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ''
+        if (!file) return
+        if (!file.type.startsWith('image/') || file.size > 3 * 1024 * 1024) {
+            setVoiceStatus(ar ? 'اختر صورة بحجم أقل من 3 MB.' : 'Choose an image under 3 MB.')
             return
         }
-
-        try {
-            const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-            const recorder = new MediaRecorder(stream)
-            audioChunksRef.current = []
-            recorder.ondataavailable = (ev) => {
-                if (ev.data.size > 0) audioChunksRef.current.push(ev.data)
-            }
-            recorder.onstart = () => {
-                setIsListening(true)
-                setVoiceStatus(ar ? 'جارٍ تسجيل الصوت لباك اند Pipecat…' : 'Recording audio for Pipecat voice pipeline…')
-            }
-            recorder.onstop = async () => {
-                setIsListening(false)
-                stream.getTracks().forEach((t) => t.stop())
-                const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
-                setVoiceStatus(ar ? 'جارٍ تحويل الصوت إلى نص عبر Pipecat…' : 'Transcribing via Pipecat…')
-                const res = await rafeeqService.transcribeAudio(blob, ar ? 'ar' : 'en')
-                if (res?.ok && res?.text) {
-                    setVoiceStatus('')
-                    sendPromptRef.current?.(res.text, { voiceMode: true })
-                } else {
-                    setVoiceStatus(ar ? 'لم يتم تفعيل Whisper على السيرفر بعد؛ جرّب متصفح Chrome/Edge للإدخال الفوري.' : 'Server Whisper key is not configured; use Chrome/Edge for browser STT.')
-                }
-            }
-            mediaRecorderRef.current = recorder
-            recorder.start()
-        } catch {
-            setIsListening(false)
-            setVoiceStatus(ar ? 'تعذّر الوصول إلى الميكروفون.' : 'Could not access microphone.')
+        const reader = new FileReader()
+        reader.onload = () => {
+            const result = String(reader.result || '')
+            const parts = result.split(',')
+            const b64 = parts[1] || ''
+            if (!b64) return
+            setAttachedImage({
+                name: file.name,
+                mime: file.type || 'image/png',
+                b64,
+                previewUrl: result,
+            })
         }
+        reader.readAsDataURL(file)
     }
 
     const sendPrompt = async (rawText, opts = {}) => {
-        const clean = String(rawText || '').trim()
+        const activeImage = attachedImage
+        const clean = String(rawText || '').trim() || (activeImage ? (ar ? 'حلّل هذه الصورة' : 'Analyze this image') : '')
         if (!clean || isThinking || streamingId) return
 
         const myEpoch = ++requestEpochRef.current
@@ -620,6 +635,7 @@ export default function Rafeeq() {
             role: 'user',
             text: { en: clean, ar: clean },
             ...(activeReply ? { replyTo: activeReply } : {}),
+            ...(activeImage ? { imageUrl: activeImage.previewUrl, imageName: activeImage.name } : {}),
         }
 
         const priorMessages = activeChat?.messages ?? []
@@ -650,25 +666,89 @@ export default function Rafeeq() {
         clearTimeout(returnTimerRef.current)
         setIsReturning(false)
         setReplyTarget(null)
+        setAttachedImage(null)
         setMessage('')
         setIsThinking(true)
 
-        const apiRes = await rafeeqService.sendTurn({
+        const replyId = `ai-${nextIdRef.current++}`
+        let liveStreamingActive = false
+
+        const turnLanguage = detectTextLanguage(clean, ar ? 'ar' : 'en')
+        const apiRes = await rafeeqService.streamTurn({
             message: clean,
             conversationId: activeChatId,
             history: priorMessages,
             longTermMemories: memories,
             replyTo: activeReply,
-            language: ar ? 'ar' : 'en',
+            imageB64: activeImage?.b64 || null,
+            imageMime: activeImage?.mime || null,
+            language: turnLanguage,
             voiceMode: Boolean(opts.voiceMode),
+            onDelta: (partial) => {
+                if (requestEpochRef.current !== myEpoch) return
+                if (!liveStreamingActive) {
+                    liveStreamingActive = true
+                    setIsThinking(false)
+                    setStreamingId(replyId)
+                    setChats((prev) =>
+                        prev.map((c) =>
+                            c.id === targetChatId
+                                ? {
+                                      ...c,
+                                      updatedAt: Date.now(),
+                                      messages: [...c.messages, { id: replyId, role: 'ai', text: { en: partial, ar: partial } }],
+                                  }
+                                : c,
+                        ),
+                    )
+                }
+                setStreamedText(partial)
+            },
         })
 
         if (requestEpochRef.current !== myEpoch) return
 
         const replyText = apiRes?.reply || buildDemoReply(clean, ar).text
-        const replyId = `ai-${nextIdRef.current++}`
-        const delayMs = apiRes?.reply ? 90 : 520
+        setIsThinking(false)
 
+        if (liveStreamingActive) {
+            setStreamingId(null)
+            setStreamedText('')
+            if (apiRes?.fromServer && apiRes?.conversation) {
+                const serverChat = apiRes.conversation
+                setActiveChatId(serverChat.id)
+                setChats((prev) => {
+                    const withoutTemp = prev.filter((c) => c.id !== targetChatId && c.id !== serverChat.id)
+                    return sortChats([serverChat, ...withoutTemp])
+                })
+                if (Array.isArray(apiRes.memories)) {
+                    setMemories(apiRes.memories)
+                }
+            } else {
+                setChats((prev) =>
+                    prev.map((c) =>
+                        c.id === targetChatId
+                            ? {
+                                  ...c,
+                                  updatedAt: Date.now(),
+                                  messages: c.messages.map((m) =>
+                                      m.id === replyId
+                                          ? { ...m, text: { en: replyText, ar: replyText }, sources: apiRes?.sources || [] }
+                                          : m,
+                                  ),
+                              }
+                            : c,
+                    ),
+                )
+            }
+            if (voiceReplyOn || opts.voiceMode) {
+                speakText(replyText)
+            }
+            triggerRobotReturn()
+            return
+        }
+
+        const delayMs = apiRes?.reply ? 40 : 420
         const thinkTimer = window.setTimeout(() => {
             if (requestEpochRef.current !== myEpoch) return
             setIsThinking(false)
@@ -688,6 +768,7 @@ export default function Rafeeq() {
                     id: replyId,
                     role: 'ai',
                     text: { en: replyText, ar: replyText },
+                    sources: apiRes?.sources || [],
                 }
                 setChats((prev) =>
                     prev.map((c) =>
@@ -1039,7 +1120,7 @@ export default function Rafeeq() {
 
                         <Link
                             className="flex items-center gap-1 text-on-surface-variant hover:text-on-surface transition-colors px-1.5 py-1 rounded-lg text-sm"
-                            to="/app"
+                            to={getSession()?.accountType === 'organization' ? '/org/dashboard' : '/app'}
                         >
                             <span className="material-symbols-outlined" style={{ fontSize: 18 }}>
                                 {ar ? 'arrow_forward' : 'arrow_back'}
@@ -1166,6 +1247,22 @@ export default function Rafeeq() {
                                     >
                                         <RichMessageContent text={bodyText} />
                                         {isStreaming && <span className="rfq-cursor" aria-hidden="true" />}
+                                        {!isStreaming && Array.isArray(msg.sources) && msg.sources.length > 0 && (
+                                            <div className="mt-2 pt-2 border-t border-outline-variant/50 flex flex-wrap items-center gap-1.5">
+                                                <span className="text-[10px] font-semibold text-on-surface-variant flex items-center gap-1">
+                                                    <span className="material-symbols-outlined" style={{ fontSize: 12 }}>menu_book</span>
+                                                    {ar ? 'المصادر:' : 'Sources:'}
+                                                </span>
+                                                {[...new Map(msg.sources.map((s) => [s.title, s])).values()].slice(0, 3).map((src, sIdx) => (
+                                                    <span
+                                                        key={`src-${msg.id}-${sIdx}`}
+                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-[10px] font-medium text-on-surface-variant border border-outline-variant/50"
+                                                    >
+                                                        <span>{src.title}</span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        )}
                                     </div>
                                 ) : (
                                     <div
@@ -1179,6 +1276,13 @@ export default function Rafeeq() {
                                                 </span>
                                                 <span className="truncate block max-w-[210px]">{msg.replyTo.snippet}</span>
                                             </div>
+                                        )}
+                                        {msg.imageUrl && (
+                                            <img
+                                                src={msg.imageUrl}
+                                                alt={msg.imageName || 'Attachment'}
+                                                className="mb-1.5 max-h-40 rounded-lg object-cover border border-white/30"
+                                            />
                                         )}
                                         <span>{ar ? msg.text.ar : msg.text.en}</span>
                                     </div>
@@ -1300,6 +1404,29 @@ export default function Rafeeq() {
                         </div>
                     )}
 
+                    {attachedImage && (
+                        <div className="rfq-reply-banner">
+                            <div className="min-w-0 flex items-center gap-2 text-xs">
+                                <img
+                                    src={attachedImage.previewUrl}
+                                    alt={attachedImage.name}
+                                    className="w-9 h-9 rounded-lg object-cover border border-outline-variant shrink-0"
+                                />
+                                <span className="text-on-surface font-medium truncate max-w-[240px]">
+                                    {attachedImage.name}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setAttachedImage(null)}
+                                className="w-6 h-6 rounded-md flex items-center justify-center text-on-surface-variant hover:text-on-surface shrink-0"
+                                aria-label={ar ? 'إزالة الصورة' : 'Remove image'}
+                            >
+                                <span className="material-symbols-outlined" style={{ fontSize: 15 }}>close</span>
+                            </button>
+                        </div>
+                    )}
+
                     <form
                         className="flex items-center gap-2"
                         onSubmit={(e) => {
@@ -1309,6 +1436,23 @@ export default function Rafeeq() {
                             sendPrompt(message)
                         }}
                     >
+                        <input
+                            ref={imageInputRef}
+                            type="file"
+                            accept="image/png,image/jpeg,image/webp,image/gif"
+                            className="hidden"
+                            onChange={handleAttachImage}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => imageInputRef.current?.click()}
+                            disabled={isListening || isThinking || Boolean(streamingId)}
+                            className="w-10 h-10 rounded-full flex items-center justify-center border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-[color:var(--accent)] hover:border-[color:var(--accent)] flex-shrink-0 transition-colors disabled:opacity-50"
+                            aria-label={ar ? 'إرفاق صورة' : 'Attach image'}
+                            title={ar ? 'إرفاق صورة ليحللها رفيق' : 'Attach image for Rafeeq to analyze'}
+                        >
+                            <span className="material-symbols-outlined" style={{ fontSize: 18 }}>add_photo_alternate</span>
+                        </button>
                         <input
                             ref={inputRef}
                             className="rfq-input flex-1 min-w-0 h-10 px-4 bg-surface-container-lowest border border-outline-variant rounded-full focus:outline-none focus:border-[color:var(--accent)] transition-all text-[13px]"
@@ -1341,7 +1485,7 @@ export default function Rafeeq() {
                             className="w-10 h-10 rounded-full flex items-center justify-center text-white shadow-sm hover:scale-105 active:scale-95 transition-transform flex-shrink-0 disabled:opacity-50"
                             style={{ background: RAFEEQ_GRADIENT }}
                             type="submit"
-                            disabled={isListening || !message.trim() || isThinking || Boolean(streamingId)}
+                            disabled={isListening || (!message.trim() && !attachedImage) || isThinking || Boolean(streamingId)}
                             aria-label={ar ? 'إرسال' : 'Send message'}
                         >
                             <span className="material-symbols-outlined" style={{ fontSize: 18 }}>send</span>

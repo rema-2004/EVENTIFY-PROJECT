@@ -12,6 +12,7 @@ class AiMessage extends Model
         'role',
         'content',
         'reply_to',
+        'image_data',
         'provider_id',
         'model',
         'mode',

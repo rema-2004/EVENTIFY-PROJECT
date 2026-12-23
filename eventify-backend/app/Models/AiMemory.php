@@ -9,6 +9,7 @@ class AiMemory extends Model
 {
     protected $fillable = [
         'user_id',
+        'organization_id',
         'category',
         'label',
         'content',

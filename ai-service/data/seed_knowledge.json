@@ -21,13 +21,43 @@
     "id": "seed-cv-profile-account",
     "title": "Profile, CV Upload, Privacy & Password Guide",
     "category": "profile",
-    "content": "Upload a PDF or Word CV (up to 10 MB) at /app/upload-cv. Edit your profile details, skills, courses, challenge submissions, privacy settings, password, or account deletion under Profile (/app/profile), or rerun setup on /app/wizard-form.\n\nإدارة الملف الشخصي والسيرة الذاتية والحساب: ارفع سيرتك الذاتية (PDF أو Word حتى 10 MB) من (/app/upload-cv)، وعدّل مهاراتك وبياناتك ودوراتك وإعدادات الخصوصية أو كلمة المرور من صفحة الملف الشخصي (/app/profile)."
+    "content": "Upload a PDF or Word (.docx) CV (up to 10 MB) at /app/upload-cv. Edit your profile details, skills, courses, challenge submissions, privacy settings, password, or account deletion under Profile (/app/profile), or rerun setup on /app/wizard-form.\n\nإدارة الملف الشخصي والسيرة الذاتية والحساب: ارفع سيرتك الذاتية (PDF أو Word .docx حتى 10 MB) من (/app/upload-cv)، وعدّل مهاراتك وبياناتك ودوراتك وإعدادات الخصوصية أو كلمة المرور من صفحة الملف الشخصي (/app/profile)."
   },
   {
     "id": "seed-org-cert-support",
     "title": "Organizations, Certificates, Notifications & Support",
     "category": "faq",
     "content": "Organizations register at /auth/signup, submit verification documents at /auth/organization-verification, and manage events, applicants, and posts in /org/dashboard. Students track saved items (/app/saved), announcements (/app/posts), notifications (/app/notifications), and contact support via /contact.\n\nالمنظمات والشهادات والدعم الفني: تسجل المنظمات عبر (/auth/signup) وتوثّق حسابها لإصدار الشهادات ونشر الفعاليات. ويتابع الطلاب المحفوظات (/app/saved)، المنشورات (/app/posts)، الإشعارات (/app/notifications)، أو يتواصلون مع الدعم عبر صفحة اتصل بنا (/contact)."
+  },
+  {
+    "id": "seed-competition-rules",
+    "title": "Competition Eligibility, Rejection Rules & Team Seats",
+    "category": "rules",
+    "content": "Each student may hold only one active team or solo registration per competition. Accepting a team invitation automatically cancels other pending invitations for the same event so seats are not locked. If an organization permanently rejects a participant from an event, that participant cannot reapply to the same event.\n\nقوانين المسابقات والأهلية والمقاعد في EVENTIFY: يُسمح للطالب بمشاركة نشطة واحدة فقط لكل مسابقة (إما فردياً أو ضمن فريق واحد). عند قبول دعوة فريق يتم إلغاء بقية الدعوات المعلقة تلقائياً لنفس الفعالية. وإذا رُفض طلب المتقدم نهائياً من الجهة المنظمة في فعالية معينة، لا يمكنه إعادة التقديم لنفس الفعالية."
+  },
+  {
+    "id": "seed-team-leadership-invitations",
+    "title": "Team Invitations, Leadership Transfer & Vacancy Roles",
+    "category": "teams",
+    "content": "Team leaders invite candidates by name or email, publish open vacancy roles and needed skills, respond to join requests, transfer team leadership to an approved teammate, and submit the final team entry from /app/team-dashboard before the registration deadline.\n\nإدارة الدعوات ونقل قيادة الفريق والشواغر: يمكن لقائد الفريق إرسال دعوات للطلاب بالاسم أو البريد، تحديد الدور والمهارات المطلوبة كشاغر، قبول أو رفض طلبات الانضمام، نقل القيادة لعضو آخر معتمد، وتسليم مشاركة الفريق من لوحة الفريق (/app/team-dashboard) قبل انتهاء الموعد."
+  },
+  {
+    "id": "seed-saved-posts-actions",
+    "title": "Saved Events, Saved Posts & Rafeeq Direct Actions",
+    "category": "platform",
+    "content": "Students can bookmark both published opportunities and organization announcements under Saved (/app/saved). Rafeeq AI can directly register students in eligible events, save/unsave opportunities or posts, send team join requests, accept/decline invitations, add skills to their profile, and analyze uploaded images.\n\nالفرص والمنشورات المحفوظة وأوامر رفيق المباشرة: يمكن حفظ الفرص والمنشورات والرجوع إليها من صفحة المحفوظات (/app/saved). كما يستطيع رفيق تنفيذ أوامر مباشرة نيابةً عنك مثل التسجيل في فعالية، حفظ فرصة أو منشور، طلب الانضمام لفريق، قبول دعوة، إضافة مهارات لملفك، وتحليل الصور المرفقة."
+  },
+  {
+    "id": "seed-admin-org-analytics",
+    "title": "Admin Governance, Verification Review, Audit Logs & Analytics",
+    "category": "admin",
+    "content": "Platform administrators review pending organization verification documents (/admin/verify-organizations), approve or reject submitted events (/admin/events), monitor audit logs (/admin/audit-log), generate platform PDF/Excel reports (/admin/reports), and configure LLM/RAG settings in AI HUB (/admin/ai-hub). Organizations monitor event views, shares, and registration funnels in /org/dashboard and /org/reports.\n\nحوكمة المشرفين والتحليلات وسجل العمليات: يراجع المشرف وثائق اعتماد المنظمات (/admin/verify-organizations)، يعتمد الفعاليات (/admin/events)، يتابع سجل العمليات (/admin/audit-log)، وينشئ تقارير المنصة (/admin/reports)، بينما تتابع المنظمات مشاهدات ومشاركات الفعاليات ونسب التسجيل من لوحتها (/org/dashboard)."
+  },
+  {
+    "id": "seed-hackathon-prep-judging",
+    "title": "Hackathon Preparation, Portfolio Projects & Judging Criteria",
+    "category": "guidance",
+    "content": "Strong hackathon and competition teams balance complementary roles (AI/Backend, Frontend/UI-UX, Pitch/Product), showcase verified skills and challenge submissions in their profile, deliver a working demo + clear problem statement, and address technical feasibility, innovation, UX polish, and real-world impact.\n\nالتحضير للهاكاثون ومعايير التحكيم: تعتمد الفرق الناجحة على توزيع الأدوار (الذكاء الاصطناعي/الباك إند، الواجهات وتجربة المستخدم، والعرض التقديمي)، وتوثيق المهارات والمشاريع السابقة في الملف الشخصي، وتقديم نموذج أولي يعمل فعلياً يركز على وضوح المشكلة والجدوى التقنية والابتكار والأثر الواقعي."
   },
   {
     "id": "seed-domain-cybersecurity",

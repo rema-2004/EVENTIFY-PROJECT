@@ -10,6 +10,7 @@ UPLOADS_DIR = DATA_DIR / "uploads"
 SEED_FILE = DATA_DIR / "seed_knowledge.json"
 PROVIDERS_FILE = DATA_DIR / "providers.json"
 INDEX_FILE = DATA_DIR / "vector_index.json"
+VECTOR_DB_FILE = DATA_DIR / "rag_vectors.sqlite"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,6 @@
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
+import EventRafeeqModal from '../../components/app/EventRafeeqModal'
 import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -251,6 +252,25 @@ export default function Opportunity() {
     const [savedSlugs, toggleSavedSlug] = useSavedSlugs()
     const saved = savedSlugs.has(comp.slug)
     const [toast, setToast] = useState(null)
+    const [rafeeqOpen, setRafeeqOpen] = useState(false)
+
+    const rafeeqEventScope = {
+        slug: comp.slug,
+        title: comp.title,
+        type: event?.type || comp.cat,
+        organization: event?.organization?.name || comp.org || '',
+        location: info.location?.[ar ? 'ar' : 'en'] || comp.location || '',
+        start_date: comp.startIso || '',
+        end_date: comp.endIso || '',
+        registration_deadline: comp.deadlineIso || '',
+        participation_type: comp.participationType || '',
+        team_size: (comp.minTeamSize || comp.maxTeamSize) ? sizeRange : (event?.competition?.team_size || ''),
+        prize: info.reward?.[ar ? 'ar' : 'en'] || comp.prize || '',
+        description: comp.description || info.about?.[ar ? 'ar' : 'en'] || '',
+        requirements: comp.requirements || (info.requirements || []).map((r) => r[ar ? 'ar' : 'en']).join('\n'),
+        capacity: comp.capacity || '',
+        active_registrations_count: event?.active_registrations_count ?? 0,
+    }
 
     const showToast = (msg, tone = 'success') => { setToast({ msg, tone }); setTimeout(() => setToast(null), 2800) }
     const toggleSave = () => {
@@ -734,15 +754,31 @@ export default function Opportunity() {
                                 <span className="material-symbols-outlined text-[18px]">share</span>
                                 {ar ? 'مشاركة الفرصة' : 'Share'}
                             </button>
-                            <div className={`border-t border-outline-variant/30 pt-4 flex items-center gap-3`}>
-                                <div className="w-10 h-10 rounded-full bg-secondary/10 flex items-center justify-center shrink-0">
-                                    <span className="material-symbols-outlined text-secondary" style={{ fontVariationSettings: '"FILL" 1' }}>smart_toy</span>
-                                </div>
-                                <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                    {ar ? 'اسأل ' : 'Ask '}
-                                    <Link className="font-semibold hover:underline" style={{ color: 'var(--accent)' }} to="/app/rafeeq">Rafeeq</Link>
-                                    {ar ? ' لتلخيص هذه الفرصة لك.' : ' to summarize this opportunity for you.'}
-                                </p>
+                            <div className="border-t border-outline-variant/30 pt-4">
+                                <button
+                                    type="button"
+                                    onClick={() => setRafeeqOpen(true)}
+                                    disabled={loadState !== 'ready' && !comp.title}
+                                    className="w-full flex items-center gap-3 p-2.5 -mx-1 rounded-xl hover:bg-[color:var(--accent)]/8 transition-colors text-start group disabled:opacity-50"
+                                >
+                                    <div
+                                        className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 text-white shadow-sm group-hover:scale-105 transition-transform"
+                                        style={{ background: 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)' }}
+                                    >
+                                        <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: '"FILL" 1' }}>smart_toy</span>
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <p className="font-semibold text-sm group-hover:underline" style={{ color: 'var(--accent)' }}>
+                                            {ar ? 'اسأل رفيق عن هذه الفعالية' : 'Ask Rafeeq about this event'}
+                                        </p>
+                                        <p className="text-[11px] text-on-surface-variant">
+                                            {ar ? 'ملخّص فوري بالصوت أو النص + أسئلة مخصّصة' : 'Instant voice or text brief + scoped Q&A'}
+                                        </p>
+                                    </div>
+                                    <span className="material-symbols-outlined text-[18px] text-on-surface-variant group-hover:text-[color:var(--accent)]">
+                                        {ar ? 'chevron_left' : 'chevron_right'}
+                                    </span>
+                                </button>
                             </div>
                         </div>
 
@@ -835,6 +871,13 @@ export default function Opportunity() {
                     </div>
                 </div>
             </main>
+
+            <EventRafeeqModal
+                open={rafeeqOpen}
+                onClose={() => setRafeeqOpen(false)}
+                eventScope={rafeeqEventScope}
+                ar={ar}
+            />
 
             <AppFooter />
         </>

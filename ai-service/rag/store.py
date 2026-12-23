@@ -1,51 +1,220 @@
 import json
 import math
+import sqlite3
 import uuid
 from collections import Counter
 from typing import Callable, Optional
 import numpy as np
 
-from config import INDEX_FILE, SEED_FILE
-from rag.text_utils import chunk_text, tokenize
+from config import INDEX_FILE, SEED_FILE, VECTOR_DB_FILE
+from rag.text_utils import chunk_text, expand_query_tokens, tokenize
 
 
 class SimpleRagStore:
-    """Bilingual (AR/EN) simple RAG store combining vector cosine similarity and BM25."""
+    """
+    Bilingual (AR/EN) scalable hybrid RAG store:
+    - Persists documents, chunks, and float32 vector BLOBs in SQLite (`rag_vectors.sqlite`).
+    - Auto-migrates existing `vector_index.json` and syncs `seed_knowledge.json`.
+    - Combines vectorized NumPy cosine similarity (0.78) + calibrated BM25 (0.22).
+    """
 
     def __init__(self) -> None:
         self.documents: list[dict] = []
         self.chunks: list[dict] = []
+        self.embedding_model: Optional[str] = None
+        self._vec_matrix: Optional[np.ndarray] = None
+        self._vec_indices: list[int] = []
+        self._init_db()
         self._load_or_seed()
 
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(str(VECTOR_DB_FILE))
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS meta (
+                    k TEXT PRIMARY KEY,
+                    v TEXT
+                );
+                CREATE TABLE IF NOT EXISTS documents (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    chunk_count INTEGER NOT NULL DEFAULT 1,
+                    char_count INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE TABLE IF NOT EXISTS chunks (
+                    chunk_id TEXT PRIMARY KEY,
+                    doc_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    text TEXT NOT NULL,
+                    embedding BLOB,
+                    FOREIGN KEY (doc_id) REFERENCES documents(id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_chunks_doc_id ON chunks(doc_id);
+                """
+            )
+
+    @staticmethod
+    def _pack_vec(vec: Optional[list[float]]) -> Optional[bytes]:
+        if not vec:
+            return None
+        return np.asarray(vec, dtype=np.float32).tobytes()
+
+    @staticmethod
+    def _unpack_vec(blob: Optional[bytes]) -> Optional[list[float]]:
+        if not blob:
+            return None
+        return np.frombuffer(blob, dtype=np.float32).tolist()
+
+    def _rebuild_memory_cache(self) -> None:
+        vecs: list[np.ndarray] = []
+        indices: list[int] = []
+        dim: Optional[int] = None
+        for idx, chunk in enumerate(self.chunks):
+            chunk["tokens"] = tokenize(
+                f"{chunk.get('title', '')} {chunk.get('category', '')} {chunk.get('text', '')}"
+            )
+            emb = chunk.get("embedding")
+            if emb:
+                arr = np.asarray(emb, dtype=np.float32)
+                norm = float(np.linalg.norm(arr))
+                if norm > 0.0 and (dim is None or arr.shape[0] == dim):
+                    dim = arr.shape[0]
+                    vecs.append(arr / norm)
+                    indices.append(idx)
+        self._vec_matrix = np.vstack(vecs) if vecs else None
+        self._vec_indices = indices
+
+    def _load_from_sqlite(self) -> None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT v FROM meta WHERE k = 'embedding_model'").fetchone()
+            self.embedding_model = row["v"] if row else None
+            self.documents = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, title, category, source, chunk_count, char_count FROM documents ORDER BY rowid"
+                ).fetchall()
+            ]
+            self.chunks = [
+                {
+                    "chunk_id": r["chunk_id"],
+                    "doc_id": r["doc_id"],
+                    "title": r["title"],
+                    "category": r["category"],
+                    "text": r["text"],
+                    "tokens": [],
+                    "embedding": self._unpack_vec(r["embedding"]),
+                }
+                for r in conn.execute(
+                    "SELECT chunk_id, doc_id, title, category, text, embedding FROM chunks ORDER BY rowid"
+                ).fetchall()
+            ]
+        self._rebuild_memory_cache()
+
+    def _save_document_to_sqlite(self, doc_record: dict, doc_chunks: list[dict]) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO documents (id, title, category, source, chunk_count, char_count) VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    doc_record["id"],
+                    doc_record["title"],
+                    doc_record["category"],
+                    doc_record["source"],
+                    doc_record["chunk_count"],
+                    doc_record["char_count"],
+                ),
+            )
+            for c in doc_chunks:
+                conn.execute(
+                    "INSERT OR REPLACE INTO chunks (chunk_id, doc_id, title, category, text, embedding) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        c["chunk_id"],
+                        c["doc_id"],
+                        c["title"],
+                        c["category"],
+                        c["text"],
+                        self._pack_vec(c.get("embedding")),
+                    ),
+                )
+
+    def _persist(self) -> None:
+        with self._connect() as conn:
+            if self.embedding_model:
+                conn.execute(
+                    "INSERT OR REPLACE INTO meta (k, v) VALUES ('embedding_model', ?)",
+                    (self.embedding_model,),
+                )
+            conn.execute("DELETE FROM chunks")
+            conn.execute("DELETE FROM documents")
+            for d in self.documents:
+                conn.execute(
+                    "INSERT INTO documents (id, title, category, source, chunk_count, char_count) VALUES (?, ?, ?, ?, ?, ?)",
+                    (d["id"], d["title"], d["category"], d["source"], d["chunk_count"], d["char_count"]),
+                )
+            for c in self.chunks:
+                conn.execute(
+                    "INSERT INTO chunks (chunk_id, doc_id, title, category, text, embedding) VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        c["chunk_id"],
+                        c["doc_id"],
+                        c["title"],
+                        c["category"],
+                        c["text"],
+                        self._pack_vec(c.get("embedding")),
+                    ),
+                )
+        self._rebuild_memory_cache()
+
     def _load_or_seed(self) -> None:
-        if INDEX_FILE.exists():
+        self._load_from_sqlite()
+
+        # One-time migration from legacy vector_index.json if SQLite vector DB is empty
+        if not self.documents and INDEX_FILE.exists():
             try:
                 data = json.loads(INDEX_FILE.read_text(encoding="utf-8"))
                 self.documents = data.get("documents", [])
                 self.chunks = data.get("chunks", [])
+                self.embedding_model = data.get("embedding_model")
                 if self.documents:
-                    return
+                    self._persist()
             except (json.JSONDecodeError, OSError):
-                pass
+                self.documents = []
+                self.chunks = []
 
         if SEED_FILE.exists():
             try:
                 seeds = json.loads(SEED_FILE.read_text(encoding="utf-8"))
+                existing_ids = {d.get("id") for d in self.documents}
+                added = False
                 for doc in seeds:
-                    self._insert_document(
-                        doc_id=doc.get("id") or f"seed-{uuid.uuid4().hex[:8]}",
+                    doc_id = doc.get("id") or f"seed-{uuid.uuid4().hex[:8]}"
+                    if doc_id in existing_ids:
+                        continue
+                    rec, new_chunks = self._insert_document(
+                        doc_id=doc_id,
                         title=doc.get("title", "Untitled"),
                         category=doc.get("category", "general"),
                         content=doc.get("content", ""),
                         source="seed",
                     )
-                self._persist()
+                    self._save_document_to_sqlite(rec, new_chunks)
+                    existing_ids.add(doc_id)
+                    added = True
+                if added:
+                    self._rebuild_memory_cache()
             except (json.JSONDecodeError, OSError):
                 pass
 
-    def _persist(self) -> None:
-        payload = {"documents": self.documents, "chunks": self.chunks}
-        INDEX_FILE.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    @staticmethod
+    def _chunk_embed_text(chunk: dict) -> str:
+        return f"{chunk.get('title', '')} ({chunk.get('category', 'general')})\n{chunk.get('text', '')}".strip()
 
     def _insert_document(
         self,
@@ -55,20 +224,21 @@ class SimpleRagStore:
         category: str,
         content: str,
         source: str = "manual",
-    ) -> dict:
+    ) -> tuple[dict, list[dict]]:
         pieces = chunk_text(content)
+        created_chunks: list[dict] = []
         for idx, piece in enumerate(pieces):
-            self.chunks.append(
-                {
-                    "chunk_id": f"{doc_id}#c{idx}",
-                    "doc_id": doc_id,
-                    "title": title,
-                    "category": category,
-                    "text": piece,
-                    "tokens": tokenize(f"{title} {category} {piece}"),
-                    "embedding": None,
-                }
-            )
+            chunk = {
+                "chunk_id": f"{doc_id}#c{idx}",
+                "doc_id": doc_id,
+                "title": title,
+                "category": category,
+                "text": piece,
+                "tokens": tokenize(f"{title} {category} {piece}"),
+                "embedding": None,
+            }
+            self.chunks.append(chunk)
+            created_chunks.append(chunk)
         doc_record = {
             "id": doc_id,
             "title": title,
@@ -78,7 +248,46 @@ class SimpleRagStore:
             "char_count": len(content),
         }
         self.documents.append(doc_record)
-        return doc_record
+        return doc_record, created_chunks
+
+    async def _ensure_chunk_embeddings(
+        self,
+        *,
+        embed_fn: Optional[Callable] = None,
+        batch_embed_fn: Optional[Callable] = None,
+        embed_sig: Optional[str] = None,
+    ) -> None:
+        if not self.chunks or (not embed_fn and not batch_embed_fn):
+            return
+
+        model_changed = bool(embed_sig and self.embedding_model != embed_sig)
+        target_indices = [
+            idx for idx, c in enumerate(self.chunks) if model_changed or not c.get("embedding")
+        ]
+        if not target_indices:
+            return
+
+        texts = [self._chunk_embed_text(self.chunks[idx]) for idx in target_indices]
+        vectors = await batch_embed_fn(texts) if batch_embed_fn else [await embed_fn(t) for t in texts]
+
+        updated = 0
+        with self._connect() as conn:
+            for idx, vec in zip(target_indices, vectors):
+                if vec:
+                    self.chunks[idx]["embedding"] = vec
+                    conn.execute(
+                        "UPDATE chunks SET embedding = ? WHERE chunk_id = ?",
+                        (self._pack_vec(vec), self.chunks[idx]["chunk_id"]),
+                    )
+                    updated += 1
+            if updated > 0 and embed_sig:
+                self.embedding_model = embed_sig
+                conn.execute(
+                    "INSERT OR REPLACE INTO meta (k, v) VALUES ('embedding_model', ?)",
+                    (embed_sig,),
+                )
+        if updated > 0:
+            self._rebuild_memory_cache()
 
     async def add_document(
         self,
@@ -88,20 +297,27 @@ class SimpleRagStore:
         category: str = "general",
         source: str = "manual",
         embed_fn: Optional[Callable] = None,
+        batch_embed_fn: Optional[Callable] = None,
+        embed_sig: Optional[str] = None,
     ) -> dict:
         doc_id = f"doc-{uuid.uuid4().hex[:10]}"
-        doc = self._insert_document(
+        doc, new_chunks = self._insert_document(
             doc_id=doc_id,
             title=title,
             category=category,
             content=content,
             source=source,
         )
-        if embed_fn:
-            for chunk in self.chunks:
-                if chunk["doc_id"] == doc_id:
-                    chunk["embedding"] = await embed_fn(chunk["text"])
-        self._persist()
+        if new_chunks and (batch_embed_fn or embed_fn):
+            texts = [self._chunk_embed_text(c) for c in new_chunks]
+            vecs = await batch_embed_fn(texts) if batch_embed_fn else [await embed_fn(t) for t in texts]
+            for c, v in zip(new_chunks, vecs):
+                if v:
+                    c["embedding"] = v
+            if embed_sig and any(vecs):
+                self.embedding_model = embed_sig
+        self._save_document_to_sqlite(doc, new_chunks)
+        self._rebuild_memory_cache()
         return doc
 
     def delete_document(self, doc_id: str) -> bool:
@@ -110,24 +326,46 @@ class SimpleRagStore:
         if len(self.documents) == before:
             return False
         self.chunks = [c for c in self.chunks if c["doc_id"] != doc_id]
-        self._persist()
+        with self._connect() as conn:
+            conn.execute("DELETE FROM chunks WHERE doc_id = ?", (doc_id,))
+            conn.execute("DELETE FROM documents WHERE id = ?", (doc_id,))
+        self._rebuild_memory_cache()
         return True
 
-    async def reindex(self, embed_fn: Optional[Callable] = None) -> dict:
+    async def reindex(
+        self,
+        embed_fn: Optional[Callable] = None,
+        batch_embed_fn: Optional[Callable] = None,
+        embed_sig: Optional[str] = None,
+    ) -> dict:
         updated = 0
-        if embed_fn:
-            for chunk in self.chunks:
-                vec = await embed_fn(chunk["text"])
+        if self.chunks and (batch_embed_fn or embed_fn):
+            texts = [self._chunk_embed_text(c) for c in self.chunks]
+            vecs = await batch_embed_fn(texts) if batch_embed_fn else [await embed_fn(t) for t in texts]
+            for chunk, vec in zip(self.chunks, vecs):
                 if vec:
                     chunk["embedding"] = vec
                     updated += 1
-            self._persist()
+            if embed_sig and updated > 0:
+                self.embedding_model = embed_sig
+        self._persist()
         return {"documents": len(self.documents), "chunks": len(self.chunks), "embedded_chunks": updated}
 
-    def _lexical_scores(self, query_tokens: list[str]) -> list[float]:
+    def _lexical_scores(self, query: str) -> list[float]:
         n_docs = len(self.chunks)
-        if not n_docs or not query_tokens:
+        base_tokens = tokenize(query)
+        expanded_tokens = expand_query_tokens(query)
+        if not n_docs or not expanded_tokens:
             return [0.0] * n_docs
+
+        base_set = set(base_tokens)
+        weighted_terms: list[tuple[str, float]] = []
+        seen_q: set[str] = set()
+        for q in expanded_tokens:
+            if q in seen_q:
+                continue
+            seen_q.add(q)
+            weighted_terms.append((q, 1.0 if q in base_set else 0.45))
 
         df: Counter[str] = Counter()
         lengths = []
@@ -139,24 +377,22 @@ class SimpleRagStore:
 
         avg_len = (sum(lengths) / n_docs) or 1.0
         k1, b = 1.4, 0.75
-        raw_scores: list[float] = []
+        scores: list[float] = []
 
         for idx, chunk in enumerate(self.chunks):
             toks = chunk.get("tokens") or []
             tf = Counter(toks)
-            score = 0.0
-            for q in query_tokens:
+            raw = 0.0
+            for q, weight in weighted_terms:
                 if tf[q] == 0:
                     continue
                 idf = math.log(1.0 + (n_docs - df[q] + 0.5) / (df[q] + 0.5))
                 denom = tf[q] + k1 * (1.0 - b + b * (lengths[idx] / avg_len))
-                score += idf * ((tf[q] * (k1 + 1.0)) / (denom or 1.0))
-            raw_scores.append(score)
+                raw += weight * idf * ((tf[q] * (k1 + 1.0)) / (denom or 1.0))
+            calibrated = raw / (raw + 3.2) if raw > 0.0 else 0.0
+            scores.append(calibrated)
 
-        max_s = max(raw_scores) if raw_scores else 0.0
-        if max_s <= 0:
-            return [0.0] * n_docs
-        return [s / max_s for s in raw_scores]
+        return scores
 
     @staticmethod
     def _cosine(a: list[float], b: list[float]) -> float:
@@ -173,26 +409,62 @@ class SimpleRagStore:
         query: str,
         top_k: int = 3,
         embed_fn: Optional[Callable] = None,
+        batch_embed_fn: Optional[Callable] = None,
+        embed_sig: Optional[str] = None,
     ) -> list[dict]:
-        if not self.chunks:
+        if not self.chunks or not str(query or "").strip():
             return []
 
-        q_tokens = tokenize(query)
-        lex_scores = self._lexical_scores(q_tokens)
+        await self._ensure_chunk_embeddings(
+            embed_fn=embed_fn,
+            batch_embed_fn=batch_embed_fn,
+            embed_sig=embed_sig,
+        )
+
+        lex_scores = self._lexical_scores(query)
 
         q_vec = None
-        if embed_fn and any(c.get("embedding") for c in self.chunks):
+        if embed_fn and self._vec_matrix is not None:
             q_vec = await embed_fn(query)
 
-        scored: list[tuple[float, dict]] = []
+        vec_map: dict[int, float] = {}
+        has_vec = False
+        if q_vec and self._vec_matrix is not None:
+            qv = np.asarray(q_vec, dtype=np.float32)
+            q_norm = float(np.linalg.norm(qv))
+            if q_norm > 0.0 and qv.shape[0] == self._vec_matrix.shape[1]:
+                sims = np.clip(self._vec_matrix @ (qv / q_norm), 0.0, 1.0)
+                for pos, sim in zip(self._vec_indices, sims.tolist()):
+                    vec_map[pos] = float(sim)
+                has_vec = True
+
+        candidates: list[tuple[float, float, float, dict]] = []
         for idx, chunk in enumerate(self.chunks):
             lex = lex_scores[idx]
-            vec_score = self._cosine(q_vec, chunk["embedding"]) if (q_vec and chunk.get("embedding")) else 0.0
-            combined = (0.65 * vec_score + 0.35 * lex) if (q_vec and chunk.get("embedding")) else lex
-            if combined > 0.04:
-                scored.append((combined, chunk))
+            vec_score = vec_map.get(idx, 0.0)
+            combined = (0.78 * vec_score + 0.22 * lex) if (has_vec and idx in vec_map) else lex
+            candidates.append((combined, vec_score, lex, chunk))
 
-        scored.sort(key=lambda item: item[0], reverse=True)
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        if not candidates:
+            return []
+
+        top_combined, top_vec, _, _ = candidates[0]
+        if has_vec:
+            if top_vec < 0.56 and top_combined < 0.50:
+                return []
+            min_keep = max(0.50, top_combined - 0.055)
+        else:
+            if top_combined < 0.26:
+                return []
+            min_keep = max(0.24, top_combined * 0.62)
+
+        filtered: list[tuple[float, dict]] = []
+        for combined, _, _, chunk in candidates[:top_k]:
+            if combined < min_keep:
+                continue
+            filtered.append((combined, chunk))
+
         return [
             {
                 "chunk_id": chunk["chunk_id"],
@@ -202,5 +474,5 @@ class SimpleRagStore:
                 "text": chunk["text"],
                 "score": round(score, 4),
             }
-            for score, chunk in scored[:top_k]
+            for score, chunk in filtered
         ]

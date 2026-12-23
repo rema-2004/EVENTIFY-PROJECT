@@ -1,11 +1,22 @@
+import base64
+import json
 from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from agent.rafeeq_agent import RafeeqLangChainAgent
 from config import AI_SERVICE_PORT, CORS_ORIGINS, UPLOADS_DIR
-from providers.hub import AiHubStore, ProviderCallError, fetch_provider_models, test_provider_connection
+from providers.hub import (
+    AiHubStore,
+    ProviderCallError,
+    build_batch_embed_fn,
+    build_embed_fn,
+    embedding_signature,
+    fetch_provider_models,
+    test_provider_connection,
+)
 from rag.loader import extract_text_from_bytes
 from rag.store import SimpleRagStore
 from voice.pipecat_pipeline import PIPECAT_AVAILABLE, run_pipecat_voice_turn, transcribe_audio_bytes
@@ -26,7 +37,18 @@ app.add_middleware(
 
 hub_store = AiHubStore()
 rag_store = SimpleRagStore()
-rafeeq_agent = RafeeqLangChainAgent(rag_store)
+rafeeq_agent = RafeeqLangChainAgent(rag_store, hub_store=hub_store)
+
+
+def _rag_embed_kwargs(preferred: Optional[dict] = None) -> dict:
+    ep = hub_store.get_embedding_provider(preferred=preferred)
+    if not ep:
+        return {}
+    return {
+        "embed_fn": build_embed_fn(ep, task_type="RETRIEVAL_QUERY"),
+        "batch_embed_fn": build_batch_embed_fn(ep, task_type="RETRIEVAL_DOCUMENT"),
+        "embed_sig": embedding_signature(ep),
+    }
 
 
 class ProviderPayload(BaseModel):
@@ -77,7 +99,10 @@ class AgentChatRequest(BaseModel):
     student_context: Optional[dict] = None
     platform_events: list[dict] = Field(default_factory=list)
     site_context: Optional[dict] = None
+    event_scope: Optional[dict] = None
     reply_to: Optional[ReplyQuote] = None
+    image_b64: Optional[str] = None
+    image_mime: Optional[str] = None
     language: str = "ar"
     provider_id: Optional[str] = None
     provider_override: Optional[dict] = None
@@ -163,6 +188,7 @@ async def create_rag_document(payload: DocumentCreateRequest):
         content=payload.content.strip(),
         category=payload.category.strip() or "general",
         source="api",
+        **_rag_embed_kwargs(),
     )
     return {"document": doc}
 
@@ -185,6 +211,7 @@ async def upload_rag_document(
         content=extracted,
         category=category.strip() or "uploaded",
         source=safe_name,
+        **_rag_embed_kwargs(),
     )
     return {"document": doc, "extracted_chars": len(extracted)}
 
@@ -196,15 +223,21 @@ def delete_rag_document(doc_id: str):
     return {"deleted": True, "doc_id": doc_id}
 
 
+@app.post("/api/rag/reindex")
+async def reindex_rag():
+    return await rag_store.reindex(**_rag_embed_kwargs())
+
+
 @app.post("/api/rag/search")
 async def search_rag(payload: RagSearchRequest):
-    hits = await rag_store.search(query=payload.query, top_k=payload.top_k)
+    hits = await rag_store.search(query=payload.query, top_k=payload.top_k, **_rag_embed_kwargs())
     return {"query": payload.query, "results": hits}
 
 
 @app.post("/api/agent/chat")
 async def agent_chat(payload: AgentChatRequest):
     provider = hub_store.get_provider(payload.provider_id, override=payload.provider_override)
+    embed_provider = hub_store.get_embedding_provider(preferred=provider)
     return await rafeeq_agent.run(
         message=payload.message,
         history=[h.model_dump() for h in payload.history],
@@ -212,10 +245,45 @@ async def agent_chat(payload: AgentChatRequest):
         student_context=payload.student_context,
         platform_events=payload.platform_events,
         site_context=payload.site_context,
+        event_scope=payload.event_scope,
         reply_to=payload.reply_to.model_dump() if payload.reply_to else None,
+        image_b64=payload.image_b64,
+        image_mime=payload.image_mime,
         language=payload.language,
         provider=provider,
+        embedding_provider=embed_provider,
         top_k=payload.top_k,
+    )
+
+
+@app.post("/api/agent/chat/stream")
+async def agent_chat_stream(payload: AgentChatRequest):
+    provider = hub_store.get_provider(payload.provider_id, override=payload.provider_override)
+    embed_provider = hub_store.get_embedding_provider(preferred=provider)
+
+    async def _event_stream():
+        async for evt in rafeeq_agent.stream_run(
+            message=payload.message,
+            history=[h.model_dump() for h in payload.history],
+            long_term_memories=payload.long_term_memories,
+            student_context=payload.student_context,
+            platform_events=payload.platform_events,
+            site_context=payload.site_context,
+            event_scope=payload.event_scope,
+            reply_to=payload.reply_to.model_dump() if payload.reply_to else None,
+            image_b64=payload.image_b64,
+            image_mime=payload.image_mime,
+            language=payload.language,
+            provider=provider,
+            embedding_provider=embed_provider,
+            top_k=payload.top_k,
+        ):
+            yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
@@ -226,7 +294,14 @@ async def voice_transcribe(
 ):
     raw = await file.read()
     openai_provider = next((p for p in hub_store.state["providers"] if p["id"] == "openai"), None)
-    return await transcribe_audio_bytes(raw, file.filename or "voice.webm", language, openai_provider=openai_provider)
+    gemini_provider = next((p for p in hub_store.state["providers"] if p["id"] == "gemini"), None)
+    return await transcribe_audio_bytes(
+        raw,
+        file.filename or "voice.webm",
+        language,
+        openai_provider=openai_provider,
+        gemini_provider=gemini_provider,
+    )
 
 
 @app.post("/api/voice/chat")
@@ -240,6 +315,7 @@ async def voice_chat(payload: AgentChatRequest):
         student_context=payload.student_context,
         platform_events=payload.platform_events,
         site_context=payload.site_context,
+        event_scope=payload.event_scope,
         language=payload.language,
         provider=provider,
     )
@@ -247,16 +323,37 @@ async def voice_chat(payload: AgentChatRequest):
 
 @app.websocket("/ws/voice")
 async def voice_websocket(websocket: WebSocket):
-    """Real-time Pipecat voice session endpoint (JSON frames: {message, language, history, ...})."""
+    """Real-time Pipecat voice session endpoint (supports text transcripts or base64 audio frames)."""
     await websocket.accept()
     try:
         while True:
             data = await websocket.receive_json()
+            language = data.get("language", "ar")
             transcript = str(data.get("message") or "").strip()
+
+            if not transcript and data.get("audio_b64"):
+                try:
+                    audio_raw = base64.b64decode(str(data.get("audio_b64") or ""))
+                except Exception:
+                    audio_raw = b""
+                openai_p = next((p for p in hub_store.state["providers"] if p["id"] == "openai"), None)
+                gemini_p = next((p for p in hub_store.state["providers"] if p["id"] == "gemini"), None)
+                stt = await transcribe_audio_bytes(
+                    audio_raw,
+                    str(data.get("filename") or "voice.webm"),
+                    language,
+                    openai_provider=openai_p,
+                    gemini_provider=gemini_p,
+                )
+                transcript = str(stt.get("text") or "").strip()
+                if not transcript:
+                    await websocket.send_json({"error": stt.get("detail") or "Empty voice transcript."})
+                    continue
+
             if not transcript:
                 await websocket.send_json({"error": "Empty voice transcript."})
                 continue
-            language = data.get("language", "ar")
+
             provider = hub_store.get_provider(data.get("provider_id"), override=data.get("provider_override"))
             res = await run_pipecat_voice_turn(
                 agent=rafeeq_agent,
@@ -265,10 +362,12 @@ async def voice_websocket(websocket: WebSocket):
                 long_term_memories=data.get("long_term_memories") or [],
                 student_context=data.get("student_context"),
                 platform_events=data.get("platform_events") or [],
+                site_context=data.get("site_context"),
+                event_scope=data.get("event_scope"),
                 language=language,
                 provider=provider,
             )
-            await websocket.send_json(res)
+            await websocket.send_json({"transcript": transcript, **res})
     except WebSocketDisconnect:
         pass
 

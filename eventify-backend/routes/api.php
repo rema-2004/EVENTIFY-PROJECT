@@ -170,6 +170,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/memories', [AiAssistantController::class, 'storeMemory']);
             Route::delete('/memories/{memory}', [AiAssistantController::class, 'deleteMemory']);
             Route::post('/chat', [AiAssistantController::class, 'chat']);
+            Route::post('/chat/stream', [AiAssistantController::class, 'chatStream']);
             Route::post('/voice/chat', [AiAssistantController::class, 'voiceChat']);
             Route::post('/voice/transcribe', [AiAssistantController::class, 'transcribe']);
         });
@@ -241,6 +242,21 @@ Route::prefix('v1')->group(function () {
         Route::get('/org/notifications', [NotificationController::class, 'index']);
         Route::patch('/org/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::patch('/org/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
+
+        // Rafeeq AI Agent for Organization accounts
+        Route::prefix('org/ai')->group(function () {
+            Route::get('/conversations', [AiAssistantController::class, 'conversations']);
+            Route::patch('/conversations/{conversation}/pin', [AiAssistantController::class, 'togglePin']);
+            Route::delete('/conversations/{conversation}', [AiAssistantController::class, 'deleteConversation']);
+            Route::delete('/conversations', [AiAssistantController::class, 'clearConversations']);
+            Route::get('/memories', [AiAssistantController::class, 'listMemories']);
+            Route::post('/memories', [AiAssistantController::class, 'storeMemory']);
+            Route::delete('/memories/{memory}', [AiAssistantController::class, 'deleteMemory']);
+            Route::post('/chat', [AiAssistantController::class, 'chat']);
+            Route::post('/chat/stream', [AiAssistantController::class, 'chatStream']);
+            Route::post('/voice/chat', [AiAssistantController::class, 'voiceChat']);
+            Route::post('/voice/transcribe', [AiAssistantController::class, 'transcribe']);
+        });
 
         // Organization reports center (options must come before {report})
         Route::get('/org/reports', [ReportController::class, 'index']);

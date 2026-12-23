@@ -10,6 +10,7 @@ class AiConversation extends Model
 {
     protected $fillable = [
         'user_id',
+        'organization_id',
         'title',
         'pinned',
         'short_term_summary',

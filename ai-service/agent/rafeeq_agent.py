@@ -5,10 +5,17 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, Tool
 from langchain_core.tools import tool
 
 from agent.tech_knowledge import match_entity_lookup_reply, match_tech_concept_reply
-from providers.hub import ProviderCallError, build_langchain_chat_model
+from providers.hub import (
+    ProviderCallError,
+    build_batch_embed_fn,
+    build_embed_fn,
+    build_langchain_chat_model,
+    embed_texts,
+    embedding_signature,
+)
 from rag.loader import extract_text_from_bytes
 from rag.store import SimpleRagStore
-from rag.text_utils import select_language_text
+from rag.text_utils import expand_query_tokens, select_language_text, tokenize
 
 _MEMORY_PATTERNS = [
     (re.compile(r"(?:تخصصي|ادرس|أدرس|my major is|i study)\s+([^\n.!؟]{3,60})", re.I), "academic", "Major / Field"),
@@ -113,7 +120,7 @@ def _extract_cv_preview(student_context: Optional[dict]) -> str:
         raw = base64.b64decode(b64)
         filename = student_context.get("cv_name") or "cv.pdf"
         text = extract_text_from_bytes(filename, raw)
-        return re.sub(r"\s+", " ", text).strip()[:900]
+        return re.sub(r"\s+", " ", text).strip()[:2400]
     except Exception:
         return ""
 
@@ -697,11 +704,250 @@ def _build_grounded_fallback(language: str, chunks: list[dict], warning: Optiona
     return f"Based on **{top['title']}**:\n\n{snippet}"
 
 
-class RafeeqLangChainAgent:
-    """LangChain tool-calling agent with full EVENTIFY site visibility, SimpleRagStore, and dual memory."""
+_AUTO_EVENT_SUMMARY_MARKER = "__AUTO_EVENT_SUMMARY__"
 
-    def __init__(self, rag_store: SimpleRagStore) -> None:
+
+def _detect_message_language(message: str, fallback: str = "ar") -> str:
+    """Detect whether the user's message is written/spoken in Arabic or English."""
+    text = str(message or "").strip()
+    fb = "ar" if fallback == "ar" else "en"
+    if not text or text == _AUTO_EVENT_SUMMARY_MARKER:
+        return fb
+    ar_chars = len(re.findall(r"[\u0600-\u06FF]", text))
+    en_chars = len(re.findall(r"[A-Za-z]", text))
+    if ar_chars >= 2:
+        return "ar"
+    if en_chars >= 1 and ar_chars == 0:
+        return "en"
+    if ar_chars > en_chars:
+        return "ar"
+    if en_chars > ar_chars:
+        return "en"
+    return fb
+
+
+def _resolve_scoped_event(event_scope: Optional[dict], platform_events: list[dict]) -> Optional[dict]:
+    if not isinstance(event_scope, dict):
+        return None
+    slug = str(event_scope.get("slug") or "").strip()
+    title = str(event_scope.get("title") or "").strip()
+    if not slug and not title:
+        return None
+
+    matched = None
+    for ev in platform_events or []:
+        ev_slug = str(ev.get("slug") or "").strip()
+        ev_title = str(ev.get("title") or "").strip()
+        if slug and ev_slug and ev_slug.lower() == slug.lower():
+            matched = ev
+            break
+        if title and ev_title and _norm_ar(ev_title) == _norm_ar(title):
+            matched = ev
+            break
+
+    merged: dict[str, Any] = {}
+    for k, v in event_scope.items():
+        if v not in (None, "", []):
+            merged[k] = v
+    if matched:
+        for k, v in matched.items():
+            if v not in (None, "", []):
+                merged[k] = v
+    if "mode" in event_scope:
+        merged["mode"] = event_scope.get("mode") or "text"
+    return merged
+
+
+def _build_scoped_event_summary_reply(
+    language: str,
+    ev: dict,
+    student_context: Optional[dict] = None,
+    voice_mode: bool = False,
+) -> str:
+    ar = language == "ar"
+    title = str(ev.get("title") or ("هذه الفعالية" if ar else "this event")).strip()
+    ev_type = str(ev.get("type") or "event").lower()
+    org = str(ev.get("organization") or "EVENTIFY").strip()
+    loc = str(ev.get("location") or ("أونلاين" if ar else "Online")).strip()
+    deadline = str(ev.get("registration_deadline") or "").strip()
+    start_date = str(ev.get("start_date") or "").strip()
+    reqs = str(ev.get("requirements") or "").strip()
+    desc = str(ev.get("description") or "").strip()
+    prize = str(ev.get("prize") or "").strip()
+    ptype = str(ev.get("participation_type") or "").strip()
+    team_size = str(ev.get("team_size") or "").strip()
+    skills = [str(s).strip() for s in ((student_context or {}).get("skills") or []) if str(s).strip()]
+
+    type_word_ar = {"competition": "مسابقة", "workshop": "ورشة عمل", "course": "دورة تدريبية", "event": "فعالية"}.get(ev_type, "فعالية")
+    type_word_en = {"competition": "competition", "workshop": "workshop", "course": "course", "event": "event"}.get(ev_type, "event")
+
+    hay = f"{title} {desc} {reqs}".lower()
+    matched_skills = [s for s in skills if s.lower() in hay]
+
+    if ar:
+        parts = [f"يا هلا! خليني ألخصلك «{title}» ببساطة وبأسلوب سريع: هي {type_word_ar} بتقدّمها {org}، ومكانها {loc}."]
+        if desc:
+            short_desc = desc[:220].rsplit(" ", 1)[0] + ("..." if len(desc) > 220 else "")
+            parts.append(f"فكرتها ببساطة: {short_desc}")
+        timing = []
+        if start_date:
+            timing.append(f"بتبدأ بتاريخ {start_date}")
+        if deadline:
+            timing.append(f"وآخر موعد للتسجيل هو {deadline}")
+        if ptype == "team" or (ev_type == "competition" and team_size):
+            timing.append(f"والمشاركة فيها كفريق" + (f" ({team_size})" if team_size else ""))
+        elif ptype == "solo":
+            timing.append("والتسجيل فيها فردي")
+        if timing:
+            parts.append("، ".join(timing) + ".")
+        if reqs:
+            short_reqs = reqs[:160].rsplit(" ", 1)[0] + ("..." if len(reqs) > 160 else "")
+            parts.append(f"بالنسبة للشروط المطلوبة: {short_reqs}")
+        if prize:
+            parts.append(f"وكمان فيها ميزة/جائزة حلوة: {prize}.")
+        if matched_skills:
+            parts.append(f"الحلو إن مهاراتك في {' و'.join(matched_skills)} بتناسبها كثير!")
+        parts.append("إذا عندك أي سؤال عن تفاصيلها أو الشروط أو التسجيل فيها، اسألني مباشرة!" if voice_mode else "💬 اسألني أي سؤال يخطر ببالك عن تفاصيل هذه الفعالية أو شروطها أو طريقة التسجيل فيها!")
+        return " ".join(parts) if voice_mode else "\n\n".join(parts)
+
+    parts = [f"Hey! Here's the quick, friendly rundown of \"{title}\": it's a {type_word_en} hosted by {org} ({loc})."]
+    if desc:
+        short_desc = desc[:220].rsplit(" ", 1)[0] + ("..." if len(desc) > 220 else "")
+        parts.append(f"In short: {short_desc}")
+    details = []
+    if start_date:
+        details.append(f"starts on {start_date}")
+    if deadline:
+        details.append(f"registration closes on {deadline}")
+    if ptype == "team" or (ev_type == "competition" and team_size):
+        details.append("team participation" + (f" ({team_size})" if team_size else ""))
+    elif ptype == "solo":
+        details.append("solo registration")
+    if details:
+        parts.append("Quick logistics: " + ", ".join(details) + ".")
+    if reqs:
+        short_reqs = reqs[:160].rsplit(" ", 1)[0] + ("..." if len(reqs) > 160 else "")
+        parts.append(f"What you'll need: {short_reqs}")
+    if prize:
+        parts.append(f"Perks/Prize: {prize}.")
+    if matched_skills:
+        parts.append(f"Nice bonus — your {', '.join(matched_skills)} skills fit this really well!")
+    parts.append("Ask me anything about this specific opportunity and I'll walk you through it!")
+    return " ".join(parts) if voice_mode else "\n\n".join(parts)
+
+
+def _build_scoped_refusal_reply(language: str, ev: dict, voice_mode: bool = False) -> str:
+    ar = language == "ar"
+    title = str(ev.get("title") or ("هذه الفعالية" if ar else "this event")).strip()
+    if ar:
+        if voice_mode:
+            return f"يا صديقي، في هذه النافذة أنا مخصص فقط للإجابة عن كل ما يتعلق بفعالية {title}. إذا حاب تسأل عن أي موضوع ثاني أو فرص أخرى، افتح محادثة رفيق الرئيسية."
+        return f"😊 في هذه النافذة أنا مخصّص **فقط** لمساعدتك والإجابة عن أسئلتك حول **«{title}»**.\n\nلو حاب تسأل عن مواضيع عامة أو فعاليات ثانية، تقدر تفتح محادثة رفيق الرئيسية من القائمة. شو حاب تعرف كمان عن هذه الفعالية؟"
+    if voice_mode:
+        return f"Hey friend, in this mini window I can only answer questions about {title}. For anything else, feel free to open the main Rafeeq chat!"
+    return f"😊 In this mini assistant window, I can **only** answer questions about **\"{title}\"**.\n\nFor other events or general questions, please open the main Rafeeq chat. What else would you like to know about this opportunity?"
+
+
+def _is_on_topic_for_scoped_fallback(qn: str, ev: dict) -> bool:
+    if not qn or _AUTO_EVENT_SUMMARY_MARKER.lower() in qn:
+        return True
+    other_ev_cue = re.search(r"(?:فعاليات\s*ثاني|فرص\s*ثاني|مسابقات\s*غيرها|غير\s*ه[ذد]ه|other\s+event|other\s+opportunit|another\s+event)", qn)
+    if other_ev_cue:
+        return False
+    event_cues = re.compile(
+        r"(?:ملخص|لخص|خلاصه|فكره|تفاصيل|موعد|متى|تاريخ|تنتهي|تبدأ|مكان|موقع|اونلاين|حضور|شروط|متطلب|تحتاج|تطلب|مناسب|تناسب|يناسب|مهارات|جائزه|جوائز|شهاده|شهادات|مزايا|سجل|تسجيل|انضم|فريق|فرق|تيم|اعضاء|كم|منظم|جهه|حفظ|احفظ|ممكن\s*اسال|وضح|فهم|اشرح|اكثر|هذي|هذه|هادي|هاي|summar|detail|when|date|deadline|where|location|online|require|skill|fit|match|prize|certif|register|apply|team|who|host|save|more|this\s+event)",
+        re.I,
+    )
+    if event_cues.search(qn):
+        return True
+    ev_tokens = set(tokenize(f"{ev.get('title', '')} {ev.get('description', '')} {ev.get('requirements', '')}"))
+    q_tokens = set(tokenize(qn))
+    return len(ev_tokens & q_tokens) >= 1
+
+
+class RafeeqLangChainAgent:
+    """LangChain tool-calling agent with semantic RAG, full EVENTIFY site visibility, and dual memory."""
+
+    def __init__(self, rag_store: SimpleRagStore, hub_store: Any = None) -> None:
         self.rag_store = rag_store
+        self.hub_store = hub_store
+
+    def _resolve_embed_provider(
+        self, provider: Optional[dict], embedding_provider: Optional[dict] = None
+    ) -> Optional[dict]:
+        if embedding_provider:
+            return embedding_provider
+        if self.hub_store is not None and hasattr(self.hub_store, "get_embedding_provider"):
+            return self.hub_store.get_embedding_provider(preferred=provider)
+        if provider and provider.get("id") in ("gemini", "openai"):
+            return provider
+        return None
+
+    @staticmethod
+    def _build_contextual_query(
+        message: str, history: list[dict], reply_to: Optional[dict]
+    ) -> str:
+        """Enrich short or referential follow-up queries with recent conversation context for higher RAG recall."""
+        msg = str(message or "").strip()
+        if reply_to and reply_to.get("snippet"):
+            return f"{msg}\n{str(reply_to.get('snippet'))[:220]}"
+
+        words = msg.split()
+        is_referential = len(words) <= 6 or bool(
+            re.search(
+                r"(?:هذا|هذه|هاد|هادا|فيها|بها|عليه|عليها|منها|التفاصيل|الثاني|الثالث|الاول|كم|متي|متى|\bit\b|\bthat\b|\bthis\b|\bmore\b)",
+                _norm_ar(msg),
+            )
+        )
+        if is_referential and history:
+            recent_snippets = [
+                str(t.get("content") or "").strip()[:180]
+                for t in history[-2:]
+                if str(t.get("content") or "").strip()
+            ]
+            if recent_snippets:
+                return f"{msg}\n" + " ".join(recent_snippets)
+        return msg
+
+    @staticmethod
+    def _lexical_overlap_score(query: str, target_text: str) -> float:
+        q_tokens = set(expand_query_tokens(query))
+        t_tokens = set(tokenize(target_text))
+        if not q_tokens or not t_tokens:
+            return 0.0
+        hits = len(q_tokens & t_tokens)
+        return hits / (len(q_tokens) ** 0.5 + 1.0)
+
+    async def _rank_items_semantically(
+        self,
+        *,
+        query: str,
+        items: list[dict],
+        text_builder,
+        embed_provider: Optional[dict],
+    ) -> list[dict]:
+        """Rank dynamic platform events or teams by semantic embedding similarity + bilingual overlap."""
+        if not items:
+            return []
+        item_texts = [text_builder(item) for item in items]
+        lex_scores = [self._lexical_overlap_score(query, txt) for txt in item_texts]
+
+        vec_scores = [0.0] * len(items)
+        if embed_provider and embedding_signature(embed_provider):
+            q_vecs = await embed_texts(embed_provider, [query], task_type="RETRIEVAL_QUERY")
+            d_vecs = await embed_texts(embed_provider, item_texts, task_type="RETRIEVAL_DOCUMENT")
+            q_vec = q_vecs[0] if q_vecs else None
+            if q_vec:
+                for idx, dv in enumerate(d_vecs):
+                    if dv:
+                        vec_scores[idx] = SimpleRagStore._cosine(q_vec, dv)
+
+        ranked = sorted(
+            zip(items, vec_scores, lex_scores),
+            key=lambda x: (0.75 * x[1] + 0.25 * min(1.0, x[2])) if x[1] > 0 else x[2],
+            reverse=True,
+        )
+        return [item for item, _, _ in ranked]
 
     def _make_tools(
         self,
@@ -711,44 +957,69 @@ class RafeeqLangChainAgent:
         site_context: dict,
         cv_preview: str,
         collected_memories: list[dict],
+        collected_actions: list[dict],
+        embed_provider: Optional[dict] = None,
+        scoped_event: Optional[dict] = None,
     ):
         rag_store = self.rag_store
 
         @tool
         async def search_rag_knowledge(query: str) -> str:
-            """Search the EVENTIFY bilingual RAG knowledge base for guides, engineering domains, rules, and FAQs."""
-            hits = await rag_store.search(query=query, top_k=3)
+            """Search the EVENTIFY bilingual RAG knowledge base semantically for guides, engineering domains, rules, and FAQs."""
+            ef = build_embed_fn(embed_provider, task_type="RETRIEVAL_QUERY") if embed_provider else None
+            bf = build_batch_embed_fn(embed_provider, task_type="RETRIEVAL_DOCUMENT") if embed_provider else None
+            sig = embedding_signature(embed_provider) if embed_provider else None
+            hits = await rag_store.search(
+                query=query,
+                top_k=4,
+                embed_fn=ef,
+                batch_embed_fn=bf,
+                embed_sig=sig,
+            )
             if not hits:
                 return "No matching RAG document found."
-            return "\n\n".join(f"[{h['title']} ({h['category']})]: {h['text']}" for h in hits)
+            return "\n\n".join(f"[{h['title']} ({h['category']}, score={h['score']})]: {h['text']}" for h in hits)
 
         @tool
-        def lookup_platform_opportunities(keyword: str = "") -> str:
-            """Inspect live published opportunities (competitions, workshops, events, courses) from EVENTIFY database."""
+        async def lookup_platform_opportunities(keyword: str = "") -> str:
+            """Semantically inspect and rank live published opportunities (competitions, workshops, events, courses) from EVENTIFY database."""
             if not platform_events:
                 return "No live platform opportunities passed in this request."
-            kw = keyword.strip().lower()
-            filtered = [
-                e for e in platform_events
-                if not kw or kw in f"{e.get('title', '')} {e.get('type', '')} {e.get('description', '')}".lower()
-            ]
-            items = (filtered or platform_events)[:8]
+            kw = keyword.strip()
+            if kw:
+                items = await self._rank_items_semantically(
+                    query=kw,
+                    items=platform_events,
+                    text_builder=lambda e: f"{e.get('title', '')} {e.get('type', '')} {e.get('organization', '')} {e.get('location', '')} {e.get('description', '')} {e.get('requirements', '')}",
+                    embed_provider=embed_provider,
+                )
+            else:
+                items = platform_events
+            items = items[:10]
             return "\n".join(
-                f"- {e.get('title')} (type={e.get('type')}, link={_event_link(e)}, org={e.get('organization') or 'EVENTIFY'}, location={e.get('location') or 'Online'}, deadline={e.get('registration_deadline') or 'N/A'})"
+                f"- {e.get('title')} (type={e.get('type')}, link={_event_link(e)}, org={e.get('organization') or 'EVENTIFY'}, location={e.get('location') or 'Online'}, deadline={e.get('registration_deadline') or 'N/A'}, desc={str(e.get('description') or '')[:140]}, reqs={str(e.get('requirements') or '')[:100]})"
                 for e in items
             )
 
         @tool
-        def lookup_open_teams(keyword: str = "") -> str:
-            """Inspect open/recruiting student teams on EVENTIFY and their needed skills."""
+        async def lookup_open_teams(keyword: str = "") -> str:
+            """Semantically inspect open/recruiting student teams on EVENTIFY and their needed skills."""
             teams = site_context.get("teams") or []
             if not teams:
                 return "No open teams currently listed."
-            kw = keyword.strip().lower()
-            filtered = [t for t in teams if not kw or kw in f"{t.get('name', '')} {t.get('vacancy_role', '')} {' '.join(t.get('skills') or [])}".lower()]
+            kw = keyword.strip()
+            if kw:
+                items = await self._rank_items_semantically(
+                    query=kw,
+                    items=teams,
+                    text_builder=lambda t: f"{t.get('name', '')} {t.get('vacancy_role', '')} {t.get('event_title', '')} {' '.join(t.get('vacancy_skills') or t.get('skills') or [])}",
+                    embed_provider=embed_provider,
+                )
+            else:
+                items = teams
             return "\n".join(
-                f"- {t.get('name')} ({t.get('members_count')}/{t.get('max_members')}, role={t.get('vacancy_role')}, event={t.get('event_title')}, link=/app/teams)"
-                for t in (filtered or teams)[:8]
+                f"- {t.get('name')} ({t.get('members_count')}/{t.get('max_members')}, role={t.get('vacancy_role')}, skills={', '.join(t.get('vacancy_skills') or t.get('skills') or [])}, event={t.get('event_title')}, link=/app/teams)"
+                for t in items[:8]
             )
 
         @tool
@@ -797,6 +1068,209 @@ class RafeeqLangChainAgent:
                 collected_memories.append({"category": category[:40], "label": "Agent Memory", "content": clean})
             return f"Saved long-term memory: {clean}"
 
+        def _match_event(query: str) -> Optional[dict]:
+            q = _norm_ar(query)
+            if not q:
+                return None
+            for ev in platform_events:
+                if str(ev.get("slug") or "").lower() == q or _norm_ar(ev.get("title") or "") == q:
+                    return ev
+            for ev in platform_events:
+                if q in _norm_ar(ev.get("title") or "") or q in str(ev.get("slug") or "").lower():
+                    return ev
+            return None
+
+        @tool
+        def bookmark_opportunity(event_slug_or_title: str, save: bool = True) -> str:
+            """Save or unsave an EVENTIFY opportunity for the student ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            ev = _match_event(event_slug_or_title)
+            if not ev:
+                return f"Could not find a published event matching '{event_slug_or_title}'."
+            collected_actions.append({
+                "type": "save_event" if save else "unsave_event",
+                "event_slug": ev.get("slug"),
+                "event_title": ev.get("title"),
+            })
+            return f"Queued {'save' if save else 'unsave'} for event '{ev.get('title')}' (slug={ev.get('slug')})."
+
+        @tool
+        def bookmark_post(post_title: str, save: bool = True) -> str:
+            """Save or unsave an organization announcement/post ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            q = _norm_ar(post_title)
+            posts = site_context.get("posts") or []
+            hit = next((p for p in posts if q and (q == _norm_ar(p.get("title") or "") or q in _norm_ar(p.get("title") or ""))), None)
+            if not hit or not hit.get("id"):
+                return f"Could not find a post matching '{post_title}'."
+            collected_actions.append({
+                "type": "save_post" if save else "unsave_post",
+                "post_id": hit.get("id"),
+                "post_title": hit.get("title"),
+            })
+            return f"Queued {'save' if save else 'unsave'} for post '{hit.get('title')}'."
+
+        @tool
+        def register_in_event(event_slug_or_title: str) -> str:
+            """Register the signed-in student individually in a published EVENTIFY event/workshop/course/solo-allowed competition ONLY when explicitly asked."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            ev = _match_event(event_slug_or_title)
+            if not ev:
+                return f"Could not find a published event matching '{event_slug_or_title}'."
+            if ev.get("type") == "competition" and ev.get("participation_type") == "team":
+                return f"'{ev.get('title')}' requires a team; ask the student to create or join a team instead."
+            collected_actions.append({
+                "type": "register_event",
+                "event_slug": ev.get("slug"),
+                "event_title": ev.get("title"),
+            })
+            return f"Queued registration request for '{ev.get('title')}' (slug={ev.get('slug')})."
+
+        @tool
+        def request_join_team(team_name: str) -> str:
+            """Send a join request to an open student team on EVENTIFY ONLY when explicitly requested by the student."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            q = _norm_ar(team_name)
+            teams = site_context.get("teams") or []
+            hit = next((t for t in teams if q and (q == _norm_ar(t.get("name") or "") or q in _norm_ar(t.get("name") or ""))), None)
+            if not hit or not hit.get("id"):
+                return f"Could not find an open team matching '{team_name}'."
+            collected_actions.append({
+                "type": "join_team",
+                "team_id": hit.get("id"),
+                "team_name": hit.get("name"),
+            })
+            return f"Queued join request for team '{hit.get('name')}'."
+
+        @tool
+        def respond_team_invitation(team_name_or_id: str, accept: bool = True) -> str:
+            """Accept or reject a pending incoming team invitation ONLY when explicitly requested by the student."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            incoming = (student_context.get("team_invitations") or {}).get("incoming") or []
+            pending = [i for i in incoming if i.get("status") == "pending"]
+            q = _norm_ar(team_name_or_id)
+            hit = next(
+                (i for i in pending if str(i.get("id")) == str(team_name_or_id).strip() or (q and q in _norm_ar(i.get("team_name") or ""))),
+                None,
+            )
+            if not hit:
+                return f"No pending incoming invitation matched '{team_name_or_id}'."
+            collected_actions.append({
+                "type": "respond_invitation",
+                "invitation_id": hit.get("id"),
+                "team_name": hit.get("team_name"),
+                "accept": bool(accept),
+            })
+            return f"Queued {'acceptance' if accept else 'decline'} of invitation from team '{hit.get('team_name')}'."
+
+        @tool
+        def add_profile_skills(skills: list[str]) -> str:
+            """Add technical or professional skills to the student's EVENTIFY profile ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            cleaned = [str(s).strip() for s in (skills or []) if str(s).strip()][:10]
+            if not cleaned:
+                return "No valid skills provided."
+            collected_actions.append({"type": "add_skills", "skills": cleaned})
+            return f"Queued adding skills to profile: {', '.join(cleaned)}."
+
+        @tool
+        def cancel_event_registration(event_slug_or_title: str) -> str:
+            """Cancel the student's active registration for an EVENTIFY event ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            ev = _match_event(event_slug_or_title)
+            if not ev:
+                return f"Could not find an event matching '{event_slug_or_title}'."
+            collected_actions.append({
+                "type": "cancel_registration",
+                "event_slug": ev.get("slug"),
+                "event_title": ev.get("title"),
+            })
+            return f"Queued registration cancellation for '{ev.get('title')}'."
+
+        @tool
+        def create_competition_team(
+            event_slug_or_title: str,
+            team_name: str,
+            description: str = "",
+            max_members: int = 4,
+        ) -> str:
+            """Create a new competition team on EVENTIFY with the signed-in student as leader ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            ev = _match_event(event_slug_or_title)
+            if not ev:
+                return f"Could not find a competition matching '{event_slug_or_title}'."
+            if ev.get("type") != "competition":
+                return f"'{ev.get('title')}' is not a competition, so teams are not used."
+            clean_name = str(team_name or "").strip()[:80]
+            if len(clean_name) < 2:
+                return "Please provide a valid team name (at least 2 characters)."
+            collected_actions.append({
+                "type": "create_team",
+                "event_slug": ev.get("slug"),
+                "event_title": ev.get("title"),
+                "team_name": clean_name,
+                "description": str(description or "").strip()[:400],
+                "max_members": max(2, min(10, int(max_members or 4))),
+            })
+            return f"Queued team creation '{clean_name}' for '{ev.get('title')}'."
+
+        @tool
+        def update_student_profile(
+            major: str = "",
+            headline: str = "",
+            about: str = "",
+            city: str = "",
+        ) -> str:
+            """Update the signed-in student's major, headline, about bio, or city ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            updates = {}
+            if major.strip():
+                updates["major"] = major.strip()[:120]
+            if headline.strip():
+                updates["headline"] = headline.strip()[:160]
+            if about.strip():
+                updates["about"] = about.strip()[:1000]
+            if city.strip():
+                updates["city"] = city.strip()[:80]
+            if not updates:
+                return "No non-empty profile fields supplied."
+            collected_actions.append({"type": "update_profile", **updates})
+            return f"Queued profile update: {', '.join(updates.keys())}."
+
+        @tool
+        def add_student_course(title: str, provider: str = "") -> str:
+            """Add a completed or active training course to the student's profile ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            clean_title = str(title or "").strip()[:160]
+            if not clean_title:
+                return "Please provide the course title."
+            collected_actions.append({
+                "type": "add_course",
+                "title": clean_title,
+                "provider": str(provider or "").strip()[:120] or "Self-study / Online",
+            })
+            return f"Queued adding course '{clean_title}'."
+
+        if scoped_event:
+            return [
+                lookup_open_teams,
+                get_student_profile,
+                bookmark_opportunity,
+                register_in_event,
+                cancel_event_registration,
+                create_competition_team,
+            ]
+
         return [
             search_rag_knowledge,
             lookup_platform_opportunities,
@@ -805,6 +1279,16 @@ class RafeeqLangChainAgent:
             lookup_recent_posts,
             get_student_profile,
             save_long_term_memory,
+            bookmark_opportunity,
+            bookmark_post,
+            register_in_event,
+            cancel_event_registration,
+            create_competition_team,
+            request_join_team,
+            respond_team_invitation,
+            add_profile_skills,
+            update_student_profile,
+            add_student_course,
         ]
 
     def _build_system_prompt(
@@ -818,8 +1302,94 @@ class RafeeqLangChainAgent:
         site_context: dict,
         cv_preview: str,
         reply_to: Optional[dict],
+        scoped_event: Optional[dict] = None,
     ) -> str:
         ar = language == "ar"
+        if scoped_event:
+            ev_title = str(scoped_event.get("title") or ("هذه الفعالية" if ar else "this opportunity")).strip()
+            voice_mode = scoped_event.get("mode") == "voice"
+            style_note_ar = (
+                "أسلوب الكلام الصوتي: اكتب جُملاً متصلة طبيعية وسلسة ومريحة للأذن (3 إلى 6 جمل للملخص، و2 إلى 4 جمل للأسئلة)، بدون علامات تنسيق Markdown مثل ** أو # أو روابط [اسم](url) أو قوائم نقطية جامدة، لتُقرأ بصوت طبيعي كأنك صديق يشرح لصديقه وجهاً لوجه."
+                if voice_mode
+                else "أسلوب الكتابة: احكِ بعفوية وود ولطافة كأنك صديق يشرح لصديقه، بأسلوب سلس ومباشر وواضح ومريح للقراءة بدون لغة رسمية جامدة أو إطالة زائدة."
+            )
+            style_note_en = (
+                "Voice delivery style: write smooth, natural spoken sentences (3-6 sentences for summary, 2-4 for follow-ups) with NO markdown syntax (no **, #, bullets, or [text](url) links) so TTS reads it effortlessly like a friend talking to a friend."
+                if voice_mode
+                else "Text style: talk warmly, casually, and naturally like a friend explaining an opportunity to a friend — clear, lively, and easy to read without stiff robotic prose."
+            )
+            role_desc = (
+                f"أنت «رفيق» داخل نافذة المساعدة المصغّرة الخاصة بفعالية واحدة فقط وهي: «{ev_title}».\n"
+                f"{style_note_ar}\n"
+                "قواعد حاسمة لا يُسمح بتجاوزها أبداً:\n"
+                f"1) هذا الحوار مخصّص **فقط وحصرياً** لفعالية «{ev_title}» (فكرتها، مواعيدها، مكانها، شروطها، جوائزها/شهادتها، طريقة التسجيل والفرق المفتوحة لها، ومدى مناسبتها لمهارات الطالب).\n"
+                f"2) يُمنع منعاً باتاً الإجابة عن أي سؤال خارج هذه الفعالية (مثل: فعاليات أو مسابقات أخرى، أسئلة برمجية أو علمية عامة غير مرتبطة مباشرة بشروط هذه الفعالية، الطقس، نكت، دردشة عامة، أو شروحات عامة بالمنصة لا تخص التسجيل في هذه الفعالية).\n"
+                f"3) إذا سأل المستخدم عن أي شيء خارج «{ev_title}»، اعتذر بلطف في جملة أو جملتين فقط وقل له إنك هنا للإجابة عن هذه الفعالية فقط ويمكنه فتح محادثة رفيق الرئيسية لأي موضوع آخر، ولا تُجب عن سؤاله الخارجي أبداً.\n"
+                "4) التزم فقط ببيانات الفعالية أدناه ولا تخترع أي موعد أو شرط أو جائزة غير مذكورة.\n"
+                "5) عند طلب الملخص (أو في أول رسالة تلقائية)، ابدأ فوراً وبعفوية بشرح الفعالية وكأنك صديق يحكي لصديقه: شو هي الفعالية، من ينظمها، متى وأين، فردي أم فريق، أهم الشروط أو المزايا، وإذا عندك بيانات مهارات الطالب وضّح بجملة لطيفة هل تناسبه.\n"
+                "6) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية)."
+                if ar
+                else f"You are Rafeeq inside the mini assistant popup dedicated EXCLUSIVELY to ONE single opportunity: \"{ev_title}\".\n"
+                f"{style_note_en}\n"
+                "IRONCLAD RULES:\n"
+                f"1) ONLY answer questions directly about \"{ev_title}\" (what it is, dates, deadline, location, requirements, prizes/certificates, how to register or form/join teams for it, and how well it fits the user's skills).\n"
+                f"2) STRICTLY REFUSE anything outside \"{ev_title}\" (other events, unrelated programming/tech tutorials, general trivia, weather, jokes, or unrelated topics). Do NOT answer off-topic questions even partially — politely say this mini window is only for \"{ev_title}\" and suggest the main Rafeeq chat for anything else.\n"
+                "3) Stick strictly to the event facts below; never invent dates, requirements, or prizes.\n"
+                "4) When summarizing (or on the initial auto-summary request), jump straight into a warm, spontaneous friend-to-friend summary covering what it's about, organizer, dates/location, solo vs team format, key requirements/perks, and a quick personal fit note if student profile is available.\n"
+                "5) Language rule: Reply strictly in English because the user wrote or spoke in English (even if earlier messages in the conversation were in Arabic)."
+            )
+            sections = [role_desc]
+            ev_lines = [
+                f"Event Title: {ev_title}",
+                f"Type: {scoped_event.get('type') or 'event'}",
+                f"Organization: {scoped_event.get('organization') or 'EVENTIFY'}",
+                f"Location: {scoped_event.get('location') or 'Online'}",
+                f"Start Date: {scoped_event.get('start_date') or 'N/A'}",
+                f"End Date: {scoped_event.get('end_date') or 'N/A'}",
+                f"Registration Deadline: {scoped_event.get('registration_deadline') or 'N/A'}",
+                f"Participation Type: {scoped_event.get('participation_type') or 'N/A'} | Team Size: {scoped_event.get('team_size') or 'N/A'}",
+                f"Capacity: {scoped_event.get('active_registrations_count', 0)}/{scoped_event.get('capacity') or 'Open'}",
+                f"Prize/Reward: {scoped_event.get('prize') or 'Certificate / Experience'}",
+                f"Description: {scoped_event.get('description') or 'No extra description provided.'}",
+                f"Requirements: {scoped_event.get('requirements') or 'No special prerequisites listed.'}",
+            ]
+            sections.append(("تفاصيل هذه الفعالية فقط:\n" if ar else "Scoped Event Details ONLY:\n") + "\n".join(ev_lines))
+
+            teams = [
+                t for t in (site_context.get("teams") or [])
+                if (scoped_event.get("slug") and t.get("event_slug") == scoped_event.get("slug"))
+                or (_norm_ar(t.get("event_title") or "") == _norm_ar(ev_title))
+            ]
+            if teams:
+                sections.append(
+                    ("الفرق المفتوحة لهذه الفعالية:\n" if ar else "Open teams for THIS event:\n")
+                    + "\n".join(
+                        f"- {t.get('name')} ({t.get('members_count')}/{t.get('max_members')}, role={t.get('vacancy_role') or 'open'}, skills={', '.join(t.get('vacancy_skills') or t.get('skills') or [])})"
+                        for t in teams[:8]
+                    )
+                )
+
+            if student_context:
+                skills = ", ".join(student_context.get("skills") or [])
+                regs = [
+                    r for r in (student_context.get("registrations") or [])
+                    if (scoped_event.get("slug") and r.get("event_slug") == scoped_event.get("slug"))
+                    or (_norm_ar(r.get("event_title") or "") == _norm_ar(ev_title))
+                ]
+                reg_note = f"{regs[0].get('status')}" if regs else ("Not registered yet" if not ar else "غير مسجل بعد")
+                sections.append(
+                    (
+                        f"بيانات الطالب لمقارنة التناسب فقط: الاسم={student_context.get('name')}، التخصص={student_context.get('major') or 'غير محدد'}، المهارات=[{skills or 'غير محددة'}], حالة التسجيل في هذه الفعالية={reg_note}"
+                        + (f"، نبذة CV=[{cv_preview[:700]}]" if cv_preview else "")
+                    )
+                    if ar
+                    else (
+                        f"Student Profile (for fit check only): name={student_context.get('name')}, major={student_context.get('major')}, skills=[{skills}], status_in_this_event={reg_note}"
+                        + (f", cv=[{cv_preview[:700]}]" if cv_preview else "")
+                    )
+                )
+            return "\n\n".join(sections)
+
         is_tiny = bool(student_context is None and not platform_events and not site_context)
         if is_tiny and len(rag_hits) <= 1:
             role_desc = (
@@ -829,20 +1399,31 @@ class RafeeqLangChainAgent:
             )
         else:
             role_desc = (
-                "أنت «رفيق»، المساعد الذكي المدرّب لمنصة EVENTIFY (إيفينتيفاي) لخدمة طلاب التخصصات التقنية والهندسية وربطهم بجميع أقسام المنصة.\n"
-                "أسلوبك: حواري دافئ وودود، منظم في نقاط وأسطر واضحة مع مسافات مريحة وإيموجيات مناسبة (✨ 💡 🚀 🎯).\n"
-                "لديك وصول كامل لبيانات المنصة (الفعاليات، الفرق المفتوحة، المنظمات المعتمدة، المنشورات، وملف الطالب والـ CV وتسجيلاته ومحفوظاته وإشعاراته).\n"
-                "دليل صفحات المنصة المعتمد (استخدمها عند شرح أي خطوة داخل المنصة ولا تخترع أبداً روابط خارجية أو إيميلات وهمية مثل info@eventify.com):\n"
-                "- [استكشف الفرص](/app/explore) وبطاقة أي فعالية [اسم الفعالية](/app/opportunity?event=slug) للتفاصيل والتسجيل الفردي أو كفريق.\n"
+                "أنت «رفيق»، المساعد الذكي المدرّب لمنصة EVENTIFY (إيفينتيفاي) لخدمة طلاب التخصصات التقنية والهندسية.\n"
+                "مهمتك الجوهرية:\n"
+                "1) افهم قصد الطالب الكامل وسياق المحادثة وحلّل سؤاله بعمق بدلاً من البحث السطحي عن كلمات مفردة.\n"
+                "2) قدّم إجابة منطقية ومُعلّلة ومخصّصة: قارن بين الخيارات، اشرح *لماذا* تناسب الطالب بناءً على مهاراته وتخصصه وسيرته الذاتية، ونبّه لأي متطلبات أو مواعيد نهائية مهمة.\n"
+                "3) التزم بالبيانات الحية المرفقة من المنصة ولا تخترع أبداً فعاليات أو روابط خارجية أو إيميلات وهمية مثل info@eventify.com. إذا لم تطابق أي فعالية شرطاً معيناً، صرّح بذلك بوضوح واقترح أقرب بديل حقيقي أو خطة تحضير عملية.\n"
+                "4) للأسئلة التقنية والهندسية العامة، اشرح الفكرة بوضوح علمي مع أمثلة عملية ثم اربطها بفرص المنصة ذات الصلة إن وُجدت.\n"
+                "5) أسلوبك حواري وودود ومنظم في نقاط ومسافات واضحة وإيموجيات لطيفة (✨ 💡 🚀 🎯).\n"
+                "6) تنفيذ الأوامر: إذا طلب المستخدم صراحةً حفظ فعالية/منشور، التسجيل أو إلغاء التسجيل في فعالية، إنشاء فريق أو طلب انضمام، قبول/رفض دعوة، إضافة مهارات أو دورة، أو تعديل التخصص/النبذة، **يجب عليك استدعاء الأداة المناسبة فوراً**؛ لا تدّعِ أنك نفذت الإجراء نصياً بدون استدعاء الأداة.\n"
+                "صفحات المنصة المعتمدة:\n"
+                "- [استكشف الفرص](/app/explore) وبطاقة أي فعالية [اسم الفعالية](/app/opportunity?event=slug) للتفاصيل والتسجيل الفردي أو كفريق (اكتب الروابط بصيغة Markdown عادية بدون وضع علامات ` حولها، ولا تذكر أرقام مراجع مثل [1] أو [2]).\n"
                 "- [الفرق](/app/teams)، [إنشاء فريق](/app/create-team)، و[لوحة الفريق](/app/team-dashboard) لإدارة الانضمام وتسليم المشاريع.\n"
                 "- [طلباتي](/app/my-applications)، [المحفوظات](/app/saved)، [المنشورات](/app/posts)، و[الإشعارات](/app/notifications).\n"
                 "- [الملف الشخصي](/app/profile)، [رفع السيرة الذاتية](/app/upload-cv)، و[تواصل معنا](/contact) للدعم الفني.\n"
-                "قدّم إجابة علمية وافية عند السؤال عن أي مجال تقني أو هندسي، وعند ذكر أي فعالية اجعلها رابطاً `[اسم الفعالية](/app/opportunity?event=slug)` والتزم بالبيانات الحية المرفقة."
+                "7) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية)."
                 if ar
-                else "You are Rafeeq, the dedicated AI assistant trained for EVENTIFY with full read access to platform events, recruiting teams, verified organizations, posts, and the student's profile/CV/registrations/saved items.\n"
-                "Tone & Formatting: Friendly, conversational, clear line spacing with tasteful emojis (✨ 💡 🚀 🎯) and markdown links `[Title](/app/opportunity?event=slug)`.\n"
-                "Verified EVENTIFY routes (use these for how-to questions; NEVER invent external links or fake emails like info@eventify.com): "
-                "[Explore](/app/explore), `/app/opportunity?event=<slug>`, [Teams](/app/teams), [Create Team](/app/create-team), [Team Dashboard](/app/team-dashboard), "
+                else "You are Rafeeq, EVENTIFY's specialized AI student advisor with full access to live platform data.\n"
+                "Core reasoning principles:\n"
+                "1) Understand the user's true intent, constraints, and conversation history holistically—never rely on shallow keyword matching.\n"
+                "2) Analyze and justify logically: compare options, explain *why* an opportunity fits the student's major/skills/CV, and highlight requirements or deadlines.\n"
+                "3) Strict grounding: use ONLY real EVENTIFY data below and verified internal routes. Never fabricate events, links, or fake emails like info@eventify.com. If nothing matches a constraint, state that honestly and suggest the closest real step.\n"
+                "4) For technical/engineering questions, give clear, structured explanations and connect to relevant live EVENTIFY opportunities when helpful.\n"
+                "5) Friendly conversational formatting with clear line breaks, bullets, tasteful emojis (✨ 💡 🚀 🎯), and markdown links `[Title](/app/opportunity?event=slug)`.\n"
+                "6) Action execution: When the user explicitly asks to save/unsave an event or post, register or cancel registration, create or join a team, accept/reject an invitation, add skills/courses, or update profile fields, you MUST invoke the corresponding tool before replying—never claim an action happened without calling the tool.\n"
+                "7) Language rule: Reply strictly in English because the user's current message is in English (even if earlier turns were in Arabic).\n"
+                "Verified routes: [Explore](/app/explore), `/app/opportunity?event=<slug>`, [Teams](/app/teams), [Create Team](/app/create-team), [Team Dashboard](/app/team-dashboard), "
                 "[My Applications](/app/my-applications), [Saved](/app/saved), [Posts](/app/posts), [Notifications](/app/notifications), [Profile](/app/profile), [Upload CV](/app/upload-cv), [Contact Us](/contact)."
             )
 
@@ -850,21 +1431,72 @@ class RafeeqLangChainAgent:
 
         if student_context:
             skills = ", ".join(student_context.get("skills") or [])
-            regs = ", ".join(f"{r['event_title']}({r['status']})" for r in (student_context.get("registrations") or [])[:4])
-            saved = ", ".join(s["title"] for s in (student_context.get("saved_opportunities") or [])[:4])
+            interests = ", ".join(student_context.get("interests") or [])
+            courses = ", ".join(c.get("title") or "" for c in (student_context.get("courses") or [])[:10] if c.get("title"))
+            regs = ", ".join(f"{r['event_title']}({r['status']})" for r in (student_context.get("registrations") or [])[:15])
+            saved = ", ".join(s["title"] for s in (student_context.get("saved_opportunities") or [])[:15])
+            saved_posts = ", ".join(p["title"] for p in (student_context.get("saved_posts") or [])[:10])
+            subs = ", ".join(f"{s['title']} ({s.get('description', '')[:80]})" for s in (student_context.get("submissions") or [])[:6])
+            inv = student_context.get("team_invitations") or {}
+            in_inv = ", ".join(
+                f"#{i['id']} from {i.get('inviter_name') or 'Leader'} to team '{i.get('team_name')}' ({i.get('status')}, event={i.get('event_title')})"
+                for i in (inv.get("incoming") or [])[:8]
+            )
+            out_inv = ", ".join(
+                f"to {i.get('invitee_name') or 'Student'} for team '{i.get('team_name')}' ({i.get('status')})"
+                for i in (inv.get("outgoing") or [])[:8]
+            )
             if ar:
-                s_info = f"بيانات الطالب: الاسم={student_context.get('name')}، التخصص={student_context.get('major') or 'غير محدد'}، المهارات=[{skills or 'غير محددة'}]"
+                s_info = (
+                    f"ملف المستخدم ({student_context.get('role') or 'user'}): الاسم={student_context.get('name')}، التخصص={student_context.get('major') or 'غير محدد'}، "
+                    f"التعريف={student_context.get('headline') or 'غير محدد'}، المهارات=[{skills or 'غير محددة'}]"
+                )
+                if interests:
+                    s_info += f"، الاهتمامات=[{interests}]"
+                if courses:
+                    s_info += f"، الدورات=[{courses}]"
                 if regs:
                     s_info += f"، التسجيلات=[{regs}]"
                 if saved:
-                    s_info += f"، المحفوظات=[{saved}]"
+                    s_info += f"، الفرص المحفوظة=[{saved}]"
+                if saved_posts:
+                    s_info += f"، المنشورات المحفوظة=[{saved_posts}]"
+                if subs:
+                    s_info += f"، مشاريع التحديات=[{subs}]"
+                if in_inv:
+                    s_info += f"، دعوات الفرق الواردة=[{in_inv}]"
+                if out_inv:
+                    s_info += f"، دعوات الفرق الصادرة=[{out_inv}]"
                 if cv_preview:
-                    s_info += f"، مقتطف الـ CV=[{cv_preview[:300]}]"
+                    s_info += f"، نص الـ CV=[{cv_preview[:1500]}]"
                 sections.append(s_info)
             else:
+                s_info = (
+                    f"User Profile ({student_context.get('role') or 'user'}): name={student_context.get('name')}, major={student_context.get('major')}, "
+                    f"headline={student_context.get('headline')}, skills=[{skills}], interests=[{interests}], "
+                    f"courses=[{courses}], registrations=[{regs}], saved_events=[{saved}], saved_posts=[{saved_posts}], "
+                    f"submissions=[{subs}], incoming_invitations=[{in_inv}], outgoing_invitations=[{out_inv}], cv=[{cv_preview[:1500]}]"
+                )
+                sections.append(s_info)
+
+            admin_ov = student_context.get("admin_overview")
+            if admin_ov:
+                counts = admin_ov.get("counts") or {}
+                p_orgs = ", ".join(f"{o.get('name')}({o.get('docs_count', 0)} docs)" for o in (admin_ov.get("pending_organizations") or [])[:8])
+                audits = "; ".join(f"{a.get('action')} by {a.get('actor')} ({a.get('location')})" for a in (admin_ov.get("recent_audit_logs") or [])[:6])
                 sections.append(
-                    f"Student Profile: name={student_context.get('name')}, major={student_context.get('major')}, "
-                    f"skills=[{skills}], registrations=[{regs}], saved=[{saved}], cv=[{cv_preview[:250]}]"
+                    f"Admin Platform Overview: counts={counts}; pending_orgs=[{p_orgs}]; recent_audit=[{audits}]"
+                )
+
+            org_ov = student_context.get("org_overview")
+            if org_ov:
+                o_events = ", ".join(
+                    f"{e.get('title')}({e.get('status')}, regs={e.get('registrations_count', 0)}, pending={e.get('pending_count', 0)}, confirmed={e.get('confirmed_count', 0)}, views={e.get('views_count', 0)}, shares={e.get('shares_count', 0)})"
+                    for e in (org_ov.get("events") or [])[:12]
+                )
+                o_reports = ", ".join(f"{r.get('name')}({r.get('type')})" for r in (org_ov.get("reports") or [])[:6])
+                sections.append(
+                    f"Organization Account Context: org={org_ov.get('organization')}; stats={org_ov.get('counts')}; events=[{o_events}]; reports=[{o_reports}]"
                 )
 
         if long_term_memories:
@@ -873,10 +1505,17 @@ class RafeeqLangChainAgent:
 
         if platform_events:
             ev_lines = "\n".join(
-                f"- {e.get('title')} [{e.get('type')}] (link: {_event_link(e)}, org: {e.get('organization') or 'EVENTIFY'}) — {str(e.get('description') or '')[:120]}"
-                for e in platform_events[:10]
+                f"- {e.get('title')} [{e.get('type')}] (link: {_event_link(e)}, org: {e.get('organization') or 'EVENTIFY'}, "
+                f"location: {e.get('location') or 'Online'}, deadline: {e.get('registration_deadline') or 'N/A'}"
+                + (f", end: {e.get('end_date')}" if e.get("end_date") else "")
+                + (f", capacity: {e.get('active_registrations_count', 0)}/{e.get('capacity')}" if e.get("capacity") else "")
+                + (f", team_size: {e.get('team_size')}" if e.get("team_size") else "")
+                + (f", prize: {e.get('prize')}" if e.get("prize") else "")
+                + f") — {str(e.get('description') or '')[:450]}"
+                + (f" | reqs: {str(e.get('requirements') or '')[:280]}" if e.get("requirements") else "")
+                for e in platform_events[:20]
             )
-            sections.append(("الفعاليات المنشورة في المنصة:\n" if ar else "Live EVENTIFY Events:\n") + ev_lines)
+            sections.append(("الفعاليات المنشورة في المنصة (مرتبة حسب الصلة):\n" if ar else "Live EVENTIFY Events (ranked by relevance):\n") + ev_lines)
 
         teams = site_context.get("teams") or []
         orgs = site_context.get("organizations") or []
@@ -884,17 +1523,23 @@ class RafeeqLangChainAgent:
         if teams or orgs or posts:
             summary_parts = []
             if teams:
-                summary_parts.append("Teams: " + ", ".join(f"{t.get('name')}({t.get('vacancy_role') or 'open'})" for t in teams[:5]))
+                summary_parts.append(
+                    "Teams: "
+                    + ", ".join(
+                        f"{t.get('name')}(id={t.get('id')}, role={t.get('vacancy_role') or 'open'}, members={','.join(t.get('members') or [])}, skills={'/'.join(t.get('vacancy_skills') or t.get('skills') or [])}, event={t.get('event_title') or ''}, status={t.get('submission_status') or 'draft'})"
+                        for t in teams[:15]
+                    )
+                )
             if orgs:
-                summary_parts.append("Orgs: " + ", ".join(o.get("name") or "" for o in orgs[:5]))
+                summary_parts.append("Orgs: " + ", ".join(f"{o.get('name')} ({o.get('city') or ''})" for o in orgs[:15]))
             if posts:
-                summary_parts.append("Posts: " + ", ".join(p.get("title") or "" for p in posts[:4]))
+                summary_parts.append("Posts: " + ", ".join(f"[id={p.get('id')}] {p.get('title')} — {str(p.get('body') or '')[:160]}" for p in posts[:10]))
             sections.append(("بيانات إضافية من المنصة:\n" if ar else "Additional Site Context:\n") + "\n".join(summary_parts))
 
         if rag_hits:
             rag_lines = "\n\n".join(
-                f"[{i + 1}] {h['title']} ({h['category']}):\n{select_language_text(h['text'], ar)}"
-                for i, h in enumerate(rag_hits)
+                f"### {h['title']} ({h['category']}):\n{select_language_text(h['text'], ar)}"
+                for h in rag_hits
             )
             sections.append(("معلومات من قاعدة المعرفة:\n" if ar else "Retrieved RAG Knowledge:\n") + rag_lines)
 
@@ -902,6 +1547,244 @@ class RafeeqLangChainAgent:
             sections.append(f"User is quoting previous {reply_to.get('role')} message: {reply_to.get('snippet')}")
 
         return "\n\n".join(sections)
+
+    async def _select_relevant_memories(
+        self,
+        *,
+        query: str,
+        memories: list[dict],
+        embed_provider: Optional[dict],
+        limit: int = 12,
+    ) -> list[dict]:
+        """Rank long-term memories semantically when user has many saved facts."""
+        if not memories or len(memories) <= limit:
+            return memories
+        ranked = await self._rank_items_semantically(
+            query=query,
+            items=memories,
+            text_builder=lambda m: f"{m.get('category', '')} {m.get('label', '')} {m.get('content', '')}",
+            embed_provider=embed_provider,
+        )
+        return ranked[:limit]
+
+    async def _prepare_turn(
+        self,
+        *,
+        message: str,
+        history: list[dict],
+        long_term_memories: list[dict],
+        student_context: Optional[dict],
+        platform_events: list[dict],
+        site_context: Optional[dict],
+        event_scope: Optional[dict] = None,
+        reply_to: Optional[dict],
+        language: str,
+        provider: Optional[dict],
+        embedding_provider: Optional[dict],
+        top_k: int,
+    ) -> dict[str, Any]:
+        site_ctx = site_context or {}
+        cv_preview = _extract_cv_preview(student_context)
+        embed_provider = self._resolve_embed_provider(provider, embedding_provider)
+        scoped_event = _resolve_scoped_event(event_scope, platform_events)
+        effective_language = _detect_message_language(message, fallback=language)
+        qn = _norm_ar(message)
+
+        if scoped_event:
+            voice_mode = scoped_event.get("mode") == "voice"
+            scoped_teams = [
+                t for t in (site_ctx.get("teams") or [])
+                if (scoped_event.get("slug") and str(t.get("event_slug") or "").lower() == str(scoped_event.get("slug")).lower())
+                or (_norm_ar(t.get("event_title") or "") == _norm_ar(scoped_event.get("title") or ""))
+            ]
+            ranked_site_ctx = {"teams": scoped_teams, "organizations": [], "posts": []}
+
+            def _match_scoped_grounded() -> Optional[tuple[str, list[str]]]:
+                if message.strip() == _AUTO_EVENT_SUMMARY_MARKER or re.search(r"(?:ملخص|لخص|خلاصه|احكيلي\s+عن|شو\s+هاي|summar)", qn):
+                    return _build_scoped_event_summary_reply(effective_language, scoped_event, student_context, voice_mode=voice_mode), ["scoped_event_summary"]
+                if not _is_on_topic_for_scoped_fallback(qn, scoped_event):
+                    return _build_scoped_refusal_reply(effective_language, scoped_event, voice_mode=voice_mode), ["scoped_guard"]
+                return _build_scoped_event_summary_reply(effective_language, scoped_event, student_context, voice_mode=voice_mode), ["scoped_event_summary"]
+
+            return {
+                "language": effective_language,
+                "cv_preview": cv_preview,
+                "embed_provider": embed_provider,
+                "rag_hits": [],
+                "sources": [],
+                "extracted_memories": [],
+                "ranked_events": [scoped_event],
+                "ranked_site_ctx": ranked_site_ctx,
+                "relevant_memories": [],
+                "scoped_event": scoped_event,
+                "match_grounded": _match_scoped_grounded,
+            }
+
+        embed_fn = build_embed_fn(embed_provider, task_type="RETRIEVAL_QUERY") if embed_provider else None
+        batch_embed_fn = build_batch_embed_fn(embed_provider, task_type="RETRIEVAL_DOCUMENT") if embed_provider else None
+        embed_sig = embedding_signature(embed_provider) if embed_provider else None
+
+        contextual_query = self._build_contextual_query(message, history, reply_to)
+        rag_hits = await self.rag_store.search(
+            query=contextual_query,
+            top_k=max(top_k, 4),
+            embed_fn=embed_fn,
+            batch_embed_fn=batch_embed_fn,
+            embed_sig=embed_sig,
+        )
+        sources = [{"title": h["title"], "category": h["category"], "score": h["score"]} for h in rag_hits]
+        extracted_memories = extract_memory_candidates(message)
+
+        rank_query = contextual_query
+        if student_context and _PROFILE_MATCH_RE.search(qn):
+            s_skills = " ".join(student_context.get("skills") or [])
+            s_major = str(student_context.get("major") or "")
+            rank_query = f"{contextual_query} {s_major} {s_skills} {cv_preview[:250]}".strip()
+
+        ranked_events = await self._rank_items_semantically(
+            query=rank_query,
+            items=platform_events,
+            text_builder=lambda e: f"{e.get('title', '')} {e.get('type', '')} {e.get('organization', '')} {e.get('location', '')} {e.get('description', '')} {e.get('requirements', '')}",
+            embed_provider=embed_provider,
+        )
+        ranked_teams = await self._rank_items_semantically(
+            query=rank_query,
+            items=site_ctx.get("teams") or [],
+            text_builder=lambda t: f"{t.get('name', '')} {t.get('vacancy_role', '')} {t.get('event_title', '')} {' '.join(t.get('vacancy_skills') or t.get('skills') or [])}",
+            embed_provider=embed_provider,
+        )
+        relevant_memories = await self._select_relevant_memories(
+            query=contextual_query,
+            memories=long_term_memories,
+            embed_provider=embed_provider,
+        )
+        ranked_site_ctx = {**site_ctx, "teams": ranked_teams}
+        mentioned_ev = _find_mentioned_event(message, ranked_events)
+
+        def _match_grounded_site_intent() -> Optional[tuple[str, list[str]]]:
+            if _IDENTITY_QUERY_RE.search(qn):
+                return _format_identity_reply(effective_language, student_context), ["get_student_profile"]
+            if _is_howto_question(qn):
+                return _format_platform_howto_reply(effective_language, message, history, ranked_events), ["search_rag_knowledge", "lookup_platform_opportunities"]
+            if mentioned_ev and not _PROFILE_MATCH_RE.search(qn):
+                return _format_single_event_reply(effective_language, mentioned_ev), ["lookup_platform_opportunities"]
+            if _PROFILE_MATCH_RE.search(qn):
+                return _format_personalized_match_reply(effective_language, student_context, ranked_events, cv_preview), ["get_student_profile", "lookup_platform_opportunities"]
+            if _MY_ACTIVITY_RE.search(qn):
+                return _format_student_activity_reply(effective_language, student_context), ["get_student_profile"]
+            if _TEAM_QUERY_RE.search(qn):
+                return _format_teams_reply(effective_language, ranked_teams), ["lookup_open_teams"]
+            if _ORG_QUERY_RE.search(qn):
+                return _format_organizations_reply(effective_language, site_ctx.get("organizations") or []), ["lookup_verified_organizations"]
+            if _POST_QUERY_RE.search(qn):
+                return _format_posts_reply(effective_language, site_ctx.get("posts") or []), ["lookup_recent_posts"]
+            if _OPPORTUNITY_QUERY_RE.search(qn):
+                return _format_live_opportunities_reply(effective_language, message, ranked_events), ["lookup_platform_opportunities"]
+            entity_hit = match_entity_lookup_reply(effective_language, message, qn, student_context, ranked_events, ranked_site_ctx)
+            if entity_hit:
+                return entity_hit, ["search_rag_knowledge"]
+            tech_hit = match_tech_concept_reply(effective_language, qn, ranked_events)
+            if tech_hit:
+                return tech_hit, ["search_rag_knowledge"]
+            return None
+
+        return {
+            "language": effective_language,
+            "cv_preview": cv_preview,
+            "embed_provider": embed_provider,
+            "rag_hits": rag_hits,
+            "sources": sources,
+            "extracted_memories": extracted_memories,
+            "ranked_events": ranked_events,
+            "ranked_site_ctx": ranked_site_ctx,
+            "relevant_memories": relevant_memories,
+            "scoped_event": None,
+            "match_grounded": _match_grounded_site_intent,
+        }
+
+    def _build_lc_messages(
+        self,
+        *,
+        message: str,
+        history: list[dict],
+        language: str,
+        rag_hits: list[dict],
+        long_term_memories: list[dict],
+        student_context: Optional[dict],
+        platform_events: list[dict],
+        site_context: dict,
+        cv_preview: str,
+        reply_to: Optional[dict],
+        image_b64: Optional[str],
+        image_mime: Optional[str],
+        is_tiny_local: bool,
+        scoped_event: Optional[dict] = None,
+    ) -> list[Any]:
+        system_prompt = self._build_system_prompt(
+            language=language,
+            rag_hits=rag_hits[:1] if is_tiny_local else rag_hits,
+            long_term_memories=long_term_memories[:3] if is_tiny_local else long_term_memories,
+            student_context=student_context if scoped_event else (None if is_tiny_local else student_context),
+            platform_events=platform_events if scoped_event else ([] if is_tiny_local else platform_events),
+            site_context=site_context if scoped_event else ({} if is_tiny_local else site_context),
+            cv_preview="" if is_tiny_local else cv_preview,
+            reply_to=reply_to,
+            scoped_event=scoped_event,
+        )
+        lc_messages: list[Any] = [SystemMessage(content=system_prompt)]
+        prompt_history = history[-2:] if is_tiny_local else history[-10:]
+        for turn in prompt_history:
+            content = str(turn.get("content") or "").strip()
+            if not content:
+                continue
+            if turn.get("role") in ("ai", "assistant"):
+                lc_messages.append(AIMessage(content=content))
+            else:
+                lc_messages.append(HumanMessage(content=content))
+        effective_msg = message.strip()
+        if scoped_event and effective_msg == _AUTO_EVENT_SUMMARY_MARKER:
+            effective_msg = (
+                "لخّص لي هذه الفعالية فوراً بأسلوب سلس وعفوي كأنك صديق يشرح لصديقه."
+                if language == "ar"
+                else "Summarize this event right away in a warm, natural, casual friend-to-friend tone."
+            )
+        if image_b64 and not is_tiny_local:
+            mime = str(image_mime or "image/png").strip() or "image/png"
+            lc_messages.append(
+                HumanMessage(
+                    content=[
+                        {"type": "text", "text": effective_msg},
+                        {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{image_b64}"}},
+                    ]
+                )
+            )
+        else:
+            lc_messages.append(HumanMessage(content=effective_msg))
+        return lc_messages
+
+    def _candidate_providers(self, primary: Optional[dict]) -> list[dict]:
+        if not primary:
+            return []
+        backups = (
+            self.hub_store.get_failover_candidates(primary)
+            if (self.hub_store is not None and hasattr(self.hub_store, "get_failover_candidates"))
+            else []
+        )
+        return [primary, *backups]
+
+    def _finalize_reply(self, text: str, language: str, model_name: str, rag_hits: list[dict]) -> str:
+        clean_reply = re.sub(r"[\u4E00-\u9FFF]+", "", text).strip() if language == "ar" else text.strip()
+        clean_reply = _trim_incomplete_tail(clean_reply)
+        if (
+            _TINY_LOCAL_RE.search(model_name)
+            and rag_hits
+            and any(
+                bad in clean_reply
+                for bad in ("أعتذر", "لا أستطيع", "لم أجد", "أنا بخير", "نصيحة محددة", "البرمجة التالية", "أسؤلك", "cannot provide", "sorry")
+            )
+        ):
+            clean_reply = _build_grounded_fallback(language, rag_hits)
+        return clean_reply or _build_grounded_fallback(language, rag_hits)
 
     async def run(
         self,
@@ -912,49 +1795,37 @@ class RafeeqLangChainAgent:
         student_context: Optional[dict],
         platform_events: list[dict],
         site_context: Optional[dict] = None,
+        event_scope: Optional[dict] = None,
         reply_to: Optional[dict],
+        image_b64: Optional[str] = None,
+        image_mime: Optional[str] = None,
         language: str,
         provider: Optional[dict],
+        embedding_provider: Optional[dict] = None,
         top_k: int = 3,
     ) -> dict[str, Any]:
-        site_ctx = site_context or {}
-        cv_preview = _extract_cv_preview(student_context)
-        rag_hits = await self.rag_store.search(query=message, top_k=top_k)
-        sources = [{"title": h["title"], "category": h["category"], "score": h["score"]} for h in rag_hits]
-        extracted_memories = extract_memory_candidates(message)
-
-        qn = _norm_ar(message)
-        mentioned_ev = _find_mentioned_event(message, platform_events)
-
-        def _match_grounded_site_intent() -> Optional[tuple[str, list[str]]]:
-            if _IDENTITY_QUERY_RE.search(qn):
-                return _format_identity_reply(language, student_context), ["get_student_profile"]
-            if _is_howto_question(qn):
-                return _format_platform_howto_reply(language, message, history, platform_events), ["search_rag_knowledge", "lookup_platform_opportunities"]
-            if mentioned_ev and not _PROFILE_MATCH_RE.search(qn):
-                return _format_single_event_reply(language, mentioned_ev), ["lookup_platform_opportunities"]
-            if _PROFILE_MATCH_RE.search(qn):
-                return _format_personalized_match_reply(language, student_context, platform_events, cv_preview), ["get_student_profile", "lookup_platform_opportunities"]
-            if _MY_ACTIVITY_RE.search(qn):
-                return _format_student_activity_reply(language, student_context), ["get_student_profile"]
-            if _TEAM_QUERY_RE.search(qn):
-                return _format_teams_reply(language, site_ctx.get("teams") or []), ["lookup_open_teams"]
-            if _ORG_QUERY_RE.search(qn):
-                return _format_organizations_reply(language, site_ctx.get("organizations") or []), ["lookup_verified_organizations"]
-            if _POST_QUERY_RE.search(qn):
-                return _format_posts_reply(language, site_ctx.get("posts") or []), ["lookup_recent_posts"]
-            if _OPPORTUNITY_QUERY_RE.search(qn):
-                return _format_live_opportunities_reply(language, message, platform_events), ["lookup_platform_opportunities"]
-            entity_hit = match_entity_lookup_reply(language, message, qn, student_context, platform_events, site_ctx)
-            if entity_hit:
-                return entity_hit, ["search_rag_knowledge"]
-            tech_hit = match_tech_concept_reply(language, qn, platform_events)
-            if tech_hit:
-                return tech_hit, ["search_rag_knowledge"]
-            return None
+        prep = await self._prepare_turn(
+            message=message,
+            history=history,
+            long_term_memories=long_term_memories,
+            student_context=student_context,
+            platform_events=platform_events,
+            site_context=site_context,
+            event_scope=event_scope,
+            reply_to=reply_to,
+            language=language,
+            provider=provider,
+            embedding_provider=embedding_provider,
+            top_k=top_k,
+        )
+        sources = prep["sources"]
+        extracted_memories = prep["extracted_memories"]
+        rag_hits = prep["rag_hits"]
+        scoped_event = prep.get("scoped_event")
+        effective_lang = prep["language"]
 
         if not provider:
-            grounded = _match_grounded_site_intent()
+            grounded = prep["match_grounded"]()
             if grounded:
                 text, used = grounded
                 return {
@@ -964,149 +1835,356 @@ class RafeeqLangChainAgent:
                     "model": None,
                     "sources": sources,
                     "new_memories": extracted_memories,
+                    "actions": [],
                     "tools_used": used,
                 }
             return {
-                "reply": _build_grounded_fallback(language, rag_hits, warning="No active AI provider configured."),
+                "reply": _build_grounded_fallback(effective_lang, rag_hits, warning="No active AI provider configured."),
                 "mode": "rag-fallback",
                 "provider_id": None,
                 "model": None,
                 "sources": sources,
                 "new_memories": extracted_memories,
+                "actions": [],
                 "tools_used": [],
             }
 
-        model_name = str(provider.get("model") or "")
-        is_tiny_local = provider.get("id") == "ollama" and bool(_TINY_LOCAL_RE.search(model_name))
-        entity_only = match_entity_lookup_reply(language, message, qn, student_context, platform_events, site_ctx)
-        if is_tiny_local or _is_howto_question(qn) or (mentioned_ev and not _PROFILE_MATCH_RE.search(qn)) or entity_only:
-            grounded = _match_grounded_site_intent()
-            if grounded:
-                text, used = grounded
+        candidates = self._candidate_providers(provider)
+        last_exc: Optional[Exception] = None
+
+        for cand in candidates:
+            model_name = str(cand.get("model") or "")
+            is_tiny_local = cand.get("id") == "ollama" and bool(_TINY_LOCAL_RE.search(model_name))
+            if is_tiny_local and not image_b64:
+                grounded = prep["match_grounded"]()
+                if grounded:
+                    text, used = grounded
+                    return {
+                        "reply": text,
+                        "mode": "langchain-agent",
+                        "provider_id": cand.get("id"),
+                        "model": model_name,
+                        "sources": sources,
+                        "new_memories": extracted_memories,
+                        "actions": [],
+                        "tools_used": used,
+                        **({"failover_from": f"{provider.get('id')}:{provider.get('model')}"} if cand is not provider else {}),
+                    }
+
+            lc_messages = self._build_lc_messages(
+                message=message,
+                history=history,
+                language=effective_lang,
+                rag_hits=rag_hits,
+                long_term_memories=prep["relevant_memories"],
+                student_context=student_context,
+                platform_events=prep["ranked_events"],
+                site_context=prep["ranked_site_ctx"],
+                cv_preview=prep["cv_preview"],
+                reply_to=reply_to,
+                image_b64=image_b64,
+                image_mime=image_mime,
+                is_tiny_local=is_tiny_local,
+                scoped_event=scoped_event,
+            )
+            tools_used: list[str] = []
+            agent_memories: list[dict] = []
+            agent_actions: list[dict] = []
+
+            try:
+                llm = build_langchain_chat_model(cand)
+                reply_text = ""
+
+                if is_tiny_local:
+                    final_msg = await llm.ainvoke(lc_messages)
+                    reply_text = self._extract_text(final_msg)
+                else:
+                    tools = self._make_tools(
+                        student_context=student_context,
+                        platform_events=prep["ranked_events"],
+                        site_context=prep["ranked_site_ctx"],
+                        cv_preview=prep["cv_preview"],
+                        collected_memories=agent_memories,
+                        collected_actions=agent_actions,
+                        embed_provider=prep["embed_provider"],
+                        scoped_event=scoped_event,
+                    )
+                    tool_map = {t.name: t for t in tools}
+
+                    try:
+                        bound_llm = llm.bind_tools(tools)
+                        convo = list(lc_messages)
+                        for _ in range(3):
+                            ai_msg = await bound_llm.ainvoke(convo)
+                            convo.append(ai_msg)
+                            tool_calls = getattr(ai_msg, "tool_calls", None) or []
+                            if not tool_calls:
+                                reply_text = self._extract_text(ai_msg)
+                                break
+                            for call in tool_calls:
+                                name = call.get("name")
+                                args = call.get("args") or {}
+                                tools_used.append(name)
+                                fn = tool_map.get(name)
+                                if fn is None:
+                                    obs = f"Unknown tool: {name}"
+                                elif hasattr(fn, "ainvoke"):
+                                    obs = await fn.ainvoke(args)
+                                else:
+                                    obs = fn.invoke(args)
+                                convo.append(ToolMessage(content=str(obs), tool_call_id=call.get("id") or name))
+                        if not reply_text:
+                            final_msg = await llm.ainvoke(convo)
+                            reply_text = self._extract_text(final_msg)
+                    except Exception as tool_exc:
+                        if "tool" in str(tool_exc).lower() or isinstance(tool_exc, NotImplementedError):
+                            final_msg = await llm.ainvoke(lc_messages)
+                            reply_text = self._extract_text(final_msg)
+                        else:
+                            raise
+
+                final_reply = self._finalize_reply(reply_text, effective_lang, model_name, rag_hits)
                 return {
-                    "reply": text,
+                    "reply": final_reply,
                     "mode": "langchain-agent",
-                    "provider_id": provider.get("id"),
-                    "model": model_name,
+                    "provider_id": cand.get("id"),
+                    "model": cand.get("model"),
                     "sources": sources,
-                    "new_memories": extracted_memories,
-                    "tools_used": used,
+                    "new_memories": [*extracted_memories, *agent_memories],
+                    "actions": agent_actions,
+                    "tools_used": list(dict.fromkeys(tools_used)),
+                    **({"failover_from": f"{provider.get('id')}:{provider.get('model')}"} if cand is not provider else {}),
                 }
-
-        prompt_rag = rag_hits[:1] if is_tiny_local else rag_hits
-        prompt_events = [] if is_tiny_local else platform_events
-        prompt_site = {} if is_tiny_local else site_ctx
-        prompt_student = None if is_tiny_local else student_context
-        prompt_memories = long_term_memories[:3] if is_tiny_local else long_term_memories
-        prompt_history = history[-2:] if is_tiny_local else history[-10:]
-
-        system_prompt = self._build_system_prompt(
-            language=language,
-            rag_hits=prompt_rag,
-            long_term_memories=prompt_memories,
-            student_context=prompt_student,
-            platform_events=prompt_events,
-            site_context=prompt_site,
-            cv_preview="" if is_tiny_local else cv_preview,
-            reply_to=reply_to,
-        )
-
-        lc_messages: list[Any] = [SystemMessage(content=system_prompt)]
-        for turn in prompt_history:
-            content = str(turn.get("content") or "").strip()
-            if not content:
+            except (ProviderCallError, Exception) as exc:
+                last_exc = exc
                 continue
-            if turn.get("role") in ("ai", "assistant"):
-                lc_messages.append(AIMessage(content=content))
-            else:
-                lc_messages.append(HumanMessage(content=content))
-        lc_messages.append(HumanMessage(content=message.strip()))
 
-        tools_used: list[str] = []
-        agent_memories: list[dict] = []
+        grounded = prep["match_grounded"]()
+        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning=str(last_exc or ""))
+        fallback_tools = grounded[1] if grounded else []
+        return {
+            "reply": fallback_reply,
+            "mode": "rag-fallback",
+            "provider_id": provider.get("id"),
+            "model": provider.get("model"),
+            "warning": str(last_exc or ""),
+            "sources": sources,
+            "new_memories": extracted_memories,
+            "actions": [],
+            "tools_used": fallback_tools,
+        }
 
-        try:
-            llm = build_langchain_chat_model(provider)
-            reply_text = ""
+    async def stream_run(
+        self,
+        *,
+        message: str,
+        history: list[dict],
+        long_term_memories: list[dict],
+        student_context: Optional[dict],
+        platform_events: list[dict],
+        site_context: Optional[dict] = None,
+        event_scope: Optional[dict] = None,
+        reply_to: Optional[dict],
+        image_b64: Optional[str] = None,
+        image_mime: Optional[str] = None,
+        language: str,
+        provider: Optional[dict],
+        embedding_provider: Optional[dict] = None,
+        top_k: int = 3,
+    ):
+        """Yield live token deltas and final metadata events with automatic provider failover."""
+        prep = await self._prepare_turn(
+            message=message,
+            history=history,
+            long_term_memories=long_term_memories,
+            student_context=student_context,
+            platform_events=platform_events,
+            site_context=site_context,
+            event_scope=event_scope,
+            reply_to=reply_to,
+            language=language,
+            provider=provider,
+            embedding_provider=embedding_provider,
+            top_k=top_k,
+        )
+        sources = prep["sources"]
+        extracted_memories = prep["extracted_memories"]
+        rag_hits = prep["rag_hits"]
+        scoped_event = prep.get("scoped_event")
+        effective_lang = prep["language"]
 
-            if is_tiny_local:
-                final_msg = await llm.ainvoke(lc_messages)
-                reply_text = self._extract_text(final_msg)
-            else:
-                tools = self._make_tools(
-                    student_context=student_context,
-                    platform_events=platform_events,
-                    site_context=site_ctx,
-                    cv_preview=cv_preview,
-                    collected_memories=agent_memories,
-                )
-                tool_map = {t.name: t for t in tools}
-
-                try:
-                    bound_llm = llm.bind_tools(tools)
-                    convo = list(lc_messages)
-                    for _ in range(3):
-                        ai_msg = await bound_llm.ainvoke(convo)
-                        convo.append(ai_msg)
-                        tool_calls = getattr(ai_msg, "tool_calls", None) or []
-                        if not tool_calls:
-                            reply_text = self._extract_text(ai_msg)
-                            break
-                        for call in tool_calls:
-                            name = call.get("name")
-                            args = call.get("args") or {}
-                            tools_used.append(name)
-                            fn = tool_map.get(name)
-                            if fn is None:
-                                obs = f"Unknown tool: {name}"
-                            elif hasattr(fn, "ainvoke"):
-                                obs = await fn.ainvoke(args)
-                            else:
-                                obs = fn.invoke(args)
-                            convo.append(ToolMessage(content=str(obs), tool_call_id=call.get("id") or name))
-                    if not reply_text:
-                        final_msg = await llm.ainvoke(convo)
-                        reply_text = self._extract_text(final_msg)
-                except Exception as tool_exc:
-                    if "tool" in str(tool_exc).lower() or isinstance(tool_exc, NotImplementedError):
-                        final_msg = await llm.ainvoke(lc_messages)
-                        reply_text = self._extract_text(final_msg)
-                    else:
-                        raise
-
-            all_memories = [*extracted_memories, *agent_memories]
-            clean_reply = re.sub(r"[\u4E00-\u9FFF]+", "", reply_text).strip() if language == "ar" else reply_text.strip()
-            clean_reply = _trim_incomplete_tail(clean_reply)
-            if (
-                _TINY_LOCAL_RE.search(model_name)
-                and rag_hits
-                and any(
-                    bad in clean_reply
-                    for bad in ("أعتذر", "لا أستطيع", "لم أجد", "أنا بخير", "نصيحة محددة", "البرمجة التالية", "أسؤلك", "cannot provide", "sorry")
-                )
-            ):
-                clean_reply = _build_grounded_fallback(language, rag_hits)
-
-            return {
-                "reply": clean_reply or _build_grounded_fallback(language, rag_hits),
-                "mode": "langchain-agent",
-                "provider_id": provider.get("id"),
-                "model": provider.get("model"),
-                "sources": sources,
-                "new_memories": all_memories,
-                "tools_used": list(dict.fromkeys(tools_used)),
-            }
-        except (ProviderCallError, Exception) as exc:
-            return {
-                "reply": _build_grounded_fallback(language, rag_hits, warning=str(exc)),
-                "mode": "rag-fallback",
-                "provider_id": provider.get("id"),
-                "model": provider.get("model"),
-                "warning": str(exc),
+        if not provider:
+            grounded = prep["match_grounded"]()
+            reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning="No active AI provider configured.")
+            used = grounded[1] if grounded else []
+            yield {"type": "delta", "text": reply}
+            yield {
+                "type": "done",
+                "reply": reply,
+                "mode": "rag-mysql-grounded" if grounded else "rag-fallback",
+                "provider_id": None,
+                "model": None,
                 "sources": sources,
                 "new_memories": extracted_memories,
-                "tools_used": tools_used,
+                "actions": [],
+                "tools_used": used,
             }
+            return
+
+        candidates = self._candidate_providers(provider)
+        last_exc: Optional[Exception] = None
+
+        for cand in candidates:
+            model_name = str(cand.get("model") or "")
+            is_tiny_local = cand.get("id") == "ollama" and bool(_TINY_LOCAL_RE.search(model_name))
+            if is_tiny_local and not image_b64:
+                grounded = prep["match_grounded"]()
+                if grounded:
+                    text, used = grounded
+                    yield {"type": "delta", "text": text}
+                    yield {
+                        "type": "done",
+                        "reply": text,
+                        "mode": "langchain-agent",
+                        "provider_id": cand.get("id"),
+                        "model": model_name,
+                        "sources": sources,
+                        "new_memories": extracted_memories,
+                        "actions": [],
+                        "tools_used": used,
+                    }
+                    return
+
+            lc_messages = self._build_lc_messages(
+                message=message,
+                history=history,
+                language=effective_lang,
+                rag_hits=rag_hits,
+                long_term_memories=prep["relevant_memories"],
+                student_context=student_context,
+                platform_events=prep["ranked_events"],
+                site_context=prep["ranked_site_ctx"],
+                cv_preview=prep["cv_preview"],
+                reply_to=reply_to,
+                image_b64=image_b64,
+                image_mime=image_mime,
+                is_tiny_local=is_tiny_local,
+                scoped_event=scoped_event,
+            )
+            tools_used: list[str] = []
+            agent_memories: list[dict] = []
+            agent_actions: list[dict] = []
+            emitted_any = False
+
+            try:
+                llm = build_langchain_chat_model(cand)
+                convo = list(lc_messages)
+                collected_parts: list[str] = []
+
+                if is_tiny_local:
+                    async for chunk in llm.astream(convo):
+                        delta = self._extract_text(chunk)
+                        if delta:
+                            emitted_any = True
+                            collected_parts.append(delta)
+                            yield {"type": "delta", "text": delta}
+                else:
+                    tools = self._make_tools(
+                        student_context=student_context,
+                        platform_events=prep["ranked_events"],
+                        site_context=prep["ranked_site_ctx"],
+                        cv_preview=prep["cv_preview"],
+                        collected_memories=agent_memories,
+                        collected_actions=agent_actions,
+                        embed_provider=prep["embed_provider"],
+                        scoped_event=scoped_event,
+                    )
+                    tool_map = {t.name: t for t in tools}
+                    try:
+                        bound_llm = llm.bind_tools(tools)
+                        for _ in range(3):
+                            gathered = None
+                            async for chunk in bound_llm.astream(convo):
+                                gathered = chunk if gathered is None else (gathered + chunk)
+                                delta = self._extract_text(chunk)
+                                if delta:
+                                    emitted_any = True
+                                    collected_parts.append(delta)
+                                    yield {"type": "delta", "text": delta}
+                            if gathered is not None:
+                                convo.append(gathered)
+                            tool_calls = getattr(gathered, "tool_calls", None) or []
+                            if not tool_calls:
+                                break
+                            for call in tool_calls:
+                                name = call.get("name")
+                                args = call.get("args") or {}
+                                tools_used.append(name)
+                                fn = tool_map.get(name)
+                                if fn is None:
+                                    obs = f"Unknown tool: {name}"
+                                elif hasattr(fn, "ainvoke"):
+                                    obs = await fn.ainvoke(args)
+                                else:
+                                    obs = fn.invoke(args)
+                                convo.append(ToolMessage(content=str(obs), tool_call_id=call.get("id") or name))
+                        if not collected_parts:
+                            async for chunk in llm.astream(convo):
+                                delta = self._extract_text(chunk)
+                                if delta:
+                                    emitted_any = True
+                                    collected_parts.append(delta)
+                                    yield {"type": "delta", "text": delta}
+                    except Exception as tool_exc:
+                        if not emitted_any and ("tool" in str(tool_exc).lower() or isinstance(tool_exc, NotImplementedError)):
+                            async for chunk in llm.astream(lc_messages):
+                                delta = self._extract_text(chunk)
+                                if delta:
+                                    emitted_any = True
+                                    collected_parts.append(delta)
+                                    yield {"type": "delta", "text": delta}
+                        else:
+                            raise
+
+                final_reply = self._finalize_reply("".join(collected_parts), effective_lang, model_name, rag_hits)
+                if not emitted_any and final_reply:
+                    yield {"type": "delta", "text": final_reply}
+
+                yield {
+                    "type": "done",
+                    "reply": final_reply,
+                    "mode": "langchain-agent",
+                    "provider_id": cand.get("id"),
+                    "model": cand.get("model"),
+                    "sources": sources,
+                    "new_memories": [*extracted_memories, *agent_memories],
+                    "actions": agent_actions,
+                    "tools_used": list(dict.fromkeys(tools_used)),
+                    **({"failover_from": f"{provider.get('id')}:{provider.get('model')}"} if cand is not provider else {}),
+                }
+                return
+            except (ProviderCallError, Exception) as exc:
+                last_exc = exc
+                if emitted_any:
+                    break
+                continue
+
+        grounded = prep["match_grounded"]()
+        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning=str(last_exc or ""))
+        fallback_tools = grounded[1] if grounded else []
+        yield {"type": "delta", "text": fallback_reply}
+        yield {
+            "type": "done",
+            "reply": fallback_reply,
+            "mode": "rag-fallback",
+            "provider_id": provider.get("id"),
+            "model": provider.get("model"),
+            "warning": str(last_exc or ""),
+            "sources": sources,
+            "new_memories": extracted_memories,
+            "actions": [],
+            "tools_used": fallback_tools,
+        }
 
     @staticmethod
     def _extract_text(ai_msg: Any) -> str:

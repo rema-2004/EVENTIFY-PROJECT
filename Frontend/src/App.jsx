@@ -253,6 +253,7 @@ export default function App() {
                     <Route path="report-center" element={<OrgReportCenter />} />
                     <Route path="settings" element={<OrgSettings />} />
                     <Route path="notifications" element={<OrgNotifications />} />
+                    <Route path="rafeeq" element={<Rafeeq />} />
                     <Route path="*" element={<ComingSoon title={t('comingSoon.org')} home="/org" />} />
                 </Route>
 
