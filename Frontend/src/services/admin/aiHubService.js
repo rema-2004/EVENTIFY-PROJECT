@@ -81,14 +81,20 @@ export const aiHubService = {
         persistLocalState(state)
         const payload = {
             activeId: state.activeId,
-            providers: state.providers.map((p) => ({
-                id: p.id,
-                on: Boolean(p.on),
-                key: p.key,
-                url: p.url,
-                model: p.model,
-                models: p.models,
-            })),
+            providers: state.providers.map((p) => {
+                const entry = {
+                    id: p.id,
+                    on: Boolean(p.on),
+                    url: p.url,
+                    model: p.model,
+                    models: p.models,
+                }
+                const rawKey = String(p.key || '').trim()
+                if (rawKey && !rawKey.includes('•')) {
+                    entry.key = rawKey
+                }
+                return entry
+            }),
         }
 
         try {
@@ -96,7 +102,10 @@ export const aiHubService = {
             const merged = mergeWithBase(json?.data?.providers, json?.data?.activeId)
             persistLocalState(merged)
             return merged
-        } catch {
+        } catch (err) {
+            if (err?.status && err.status < 500) {
+                throw err
+            }
             try {
                 const res = await fetch(`${AI_DIRECT_URL}/api/ai-hub/providers`, {
                     method: 'PUT',
@@ -110,9 +119,9 @@ export const aiHubService = {
                     return merged
                 }
             } catch {
-                // keep localStorage state
+                // fallback handled below
             }
-            return state
+            throw err
         }
     },
 

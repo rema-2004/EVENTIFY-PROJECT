@@ -26,6 +26,7 @@ export default function AdminAiHub() {
     const [busyTest, setBusyTest] = useState({})
     const [customModels, setCustomModels] = useState({})
     const [flashingId, setFlashingId] = useState(null)
+    const [loaded, setLoaded] = useState(false)
 
     const triggerFlash = (id) => {
         setFlashingId(id)
@@ -36,45 +37,60 @@ export default function AdminAiHub() {
 
     useEffect(() => {
         let mounted = true
-        aiHubService.loadState().then((state) => {
-            if (!mounted || !state) return
-            setProviders(state.providers)
-            setActiveId(state.activeId)
-        })
+        aiHubService.loadState()
+            .then((state) => {
+                if (!mounted || !state) return
+                setProviders(state.providers)
+                setActiveId(state.activeId)
+            })
+            .finally(() => {
+                if (mounted) setLoaded(true)
+            })
         return () => { mounted = false }
     }, [])
 
-    const persistNext = (nextProviders, nextActiveId = activeId) => {
-        aiHubService.saveState({ providers: nextProviders, activeId: nextActiveId })
+    const persistNext = async (nextProviders, nextActiveId = activeId) => {
+        try {
+            await aiHubService.saveState({ providers: nextProviders, activeId: nextActiveId })
+            return true
+        } catch (err) {
+            const msg = err?.message || 'Failed to save provider settings'
+            toast(msg, 'error')
+            return false
+        }
     }
 
     const patch = (id, updates) => {
-        setProviders((prev) => {
-            const next = prev.map((p) => (p.id === id ? { ...p, ...updates } : p))
-            persistNext(next)
-            return next
-        })
+        setProviders((prev) => prev.map((p) => (p.id === id ? { ...p, ...updates } : p)))
         setErrors((prev) => (prev[id] ? { ...prev, [id]: null } : prev))
     }
 
     const enabled = providers.filter((p) => p.on)
     const current = enabled.find((p) => p.id === activeId) ? activeId : enabled[0]?.id || ''
 
-    const handleChangeDefault = (nextId) => {
+    const handleChangeDefault = async (nextId) => {
         setActiveId(nextId)
-        persistNext(providers, nextId)
+        await persistNext(providers, nextId)
     }
 
-    const handleToggle = (provider) => {
+    const handleToggle = async (provider) => {
+        if (!loaded) return
         const nextOn = !provider.on
+        if (nextOn && !provider.local && !String(provider.key || '').trim() && !provider.hasKey && !provider.saved) {
+            const msg = t('adminAiHub.errKeyRequired')
+            setErrors((prev) => ({ ...prev, [provider.id]: msg }))
+            toast(msg, 'error')
+            return
+        }
         const nextProviders = providers.map((p) => (p.id === provider.id ? { ...p, on: nextOn } : p))
         const nextActive = nextOn
-            ? (activeId || provider.id)
+            ? (!provider.local ? provider.id : (activeId || provider.id))
             : (activeId === provider.id ? (nextProviders.find((p) => p.on)?.id || '') : activeId)
 
         setProviders(nextProviders)
         setActiveId(nextActive)
-        persistNext(nextProviders, nextActive)
+        const ok = await persistNext(nextProviders, nextActive)
+        if (!ok) return
         triggerFlash(provider.id)
         toast(
             nextOn
@@ -84,7 +100,19 @@ export default function AdminAiHub() {
         )
     }
 
-    const handleSave = (event, provider) => {
+    const enableAndSave = async (providerId, updates) => {
+        const target = providers.find((p) => p.id === providerId)
+        const nextProviders = providers.map((p) =>
+            p.id === providerId ? { ...p, ...updates, on: true, saved: true, hasKey: !p.local || p.hasKey } : p,
+        )
+        const nextActive = target && !target.local ? providerId : (activeId || providerId)
+        setProviders(nextProviders)
+        setActiveId(nextActive)
+        setErrors((prev) => (prev[providerId] ? { ...prev, [providerId]: null } : prev))
+        return await persistNext(nextProviders, nextActive)
+    }
+
+    const handleSave = async (event, provider) => {
         event.preventDefault()
         const errorCode = aiHubService.validateProvider(provider)
         if (errorCode) {
@@ -96,7 +124,8 @@ export default function AdminAiHub() {
             return
         }
 
-        patch(provider.id, { saved: true })
+        const ok = await enableAndSave(provider.id, {})
+        if (!ok) return
         triggerFlash(provider.id)
         toast(t('adminAiHub.msgSaved', { name: provider.name }), 'success')
     }
@@ -108,7 +137,11 @@ export default function AdminAiHub() {
             const res = await aiHubService.syncModels(provider)
             const fetched = Array.isArray(res?.models) && res.models.length ? res.models : provider.models
             const nextModel = fetched.includes(provider.model) ? provider.model : fetched[0]
-            patch(provider.id, { models: fetched, model: nextModel })
+            const nextProviders = providers.map((p) =>
+                p.id === provider.id ? { ...p, models: fetched, model: nextModel } : p,
+            )
+            setProviders(nextProviders)
+            await persistNext(nextProviders)
             setStatusInfo((prev) => ({ ...prev, [provider.id]: res?.detail || t('adminAiHub.msgSynced', { name: provider.name, count: fetched.length }) }))
             toast(t('adminAiHub.msgSynced', { name: provider.name, count: fetched.length }), 'success')
         } catch (err) {
@@ -125,10 +158,14 @@ export default function AdminAiHub() {
         setErrors((prev) => ({ ...prev, [provider.id]: null }))
         try {
             const res = await aiHubService.testProvider(provider)
-            if (Array.isArray(res?.models) && res.models.length) {
-                const nextModel = res.models.includes(provider.model) ? provider.model : res.models[0]
-                patch(provider.id, { models: res.models, model: nextModel, saved: true })
-            }
+            const nextModels = Array.isArray(res?.models) && res.models.length ? res.models : provider.models
+            const nextModel = nextModels.includes(provider.model) ? provider.model : nextModels[0]
+            const nextProviders = providers.map((p) =>
+                p.id === provider.id ? { ...p, models: nextModels, model: nextModel, on: true, saved: true, hasKey: !p.local || p.hasKey } : p,
+            )
+            const nextActive = !provider.local ? provider.id : (activeId || provider.id)
+            setProviders(nextProviders)
+            setActiveId(nextActive)
             const msg = res?.detail || t('adminAiHub.msgTested', { name: provider.name })
             setStatusInfo((prev) => ({ ...prev, [provider.id]: msg }))
             triggerFlash(provider.id)
@@ -337,20 +374,6 @@ export default function AdminAiHub() {
                                                         <option key={m} value={m}>{m}</option>
                                                     ))}
                                                 </select>
-
-                                                <div className="aih-llm-chips" role="listbox" aria-label={p.name}>
-                                                    {p.models.map((m) => (
-                                                        <button
-                                                            key={m}
-                                                            type="button"
-                                                            translate="no"
-                                                            onClick={() => patch(p.id, { model: m })}
-                                                            className={`aih-llm-chip ${p.model === m ? 'active' : ''}`}
-                                                        >
-                                                            {m}
-                                                        </button>
-                                                    ))}
-                                                </div>
 
                                                 <div className="aih-custom-model">
                                                     <input

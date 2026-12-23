@@ -29,8 +29,8 @@ class AiSeedSeeder extends Seeder
                 'is_default' => false,
                 'api_key' => env('GEMINI_API_KEY', ''),
                 'base_url' => null,
-                'selected_model' => 'gemini-2.5-flash',
-                'available_models' => ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash'],
+                'selected_model' => 'gemini-flash-lite-latest',
+                'available_models' => ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-pro-latest', 'gemini-3.8-flash', 'gemini-3.7-flash'],
                 'is_local' => false,
             ],
             [
@@ -47,7 +47,7 @@ class AiSeedSeeder extends Seeder
         ];
 
         foreach ($providers as $row) {
-            AiProviderConfig::updateOrCreate(
+            AiProviderConfig::firstOrCreate(
                 ['provider_id' => $row['provider_id']],
                 $row
             );

@@ -58,6 +58,7 @@ class AiHubController extends Controller
             'providers.*.id' => ['required', 'string', 'max:32'],
             'providers.*.on' => ['nullable', 'boolean'],
             'providers.*.key' => ['nullable', 'string', 'max:500'],
+            'providers.*.clearKey' => ['nullable', 'boolean'],
             'providers.*.url' => ['nullable', 'string', 'max:255'],
             'providers.*.model' => ['nullable', 'string', 'max:120'],
             'providers.*.models' => ['nullable', 'array'],
@@ -84,11 +85,11 @@ class AiHubController extends Controller
                 if (array_key_exists('url', $incoming)) {
                     $row->base_url = trim((string) ($incoming['url'] ?? 'http://localhost:11434'));
                 }
+            } elseif (!empty($incoming['clearKey'])) {
+                $row->api_key = '';
             } elseif (array_key_exists('key', $incoming)) {
                 $rawKey = trim((string) ($incoming['key'] ?? ''));
-                if ($rawKey === '') {
-                    $row->api_key = '';
-                } elseif (!str_contains($rawKey, '•')) {
+                if ($rawKey !== '' && !str_contains($rawKey, '•')) {
                     $row->api_key = $rawKey;
                 }
             }
@@ -173,9 +174,35 @@ class AiHubController extends Controller
 
         try {
             $res = $this->ai->testProvider($data['id'], $effectiveKey, $effectiveUrl);
+            if ($row->is_local) {
+                $row->base_url = $effectiveUrl;
+            } elseif ($effectiveKey !== '' && !str_contains($effectiveKey, '•')) {
+                $row->api_key = $effectiveKey;
+            }
             if (!empty($res['models'])) {
                 $row->available_models = $res['models'];
-                $row->save();
+                if (!in_array($row->selected_model, $res['models'], true)) {
+                    $row->selected_model = $res['models'][0];
+                }
+            }
+            $row->enabled = true;
+            if (!$row->is_local) {
+                AiProviderConfig::query()->where('id', '!=', $row->id)->update(['is_default' => false]);
+                $row->is_default = true;
+            }
+            $row->save();
+            try {
+                $syncRows = AiProviderConfig::query()->get()->map(fn (AiProviderConfig $p) => [
+                    'id' => $p->provider_id,
+                    'on' => (bool) $p->enabled,
+                    'key' => $p->api_key,
+                    'url' => $p->base_url,
+                    'model' => $p->selected_model,
+                    'models' => $p->available_models,
+                ])->all();
+                $this->ai->pushProviders($syncRows, $row->is_default ? $row->provider_id : null);
+            } catch (Throwable) {
+                // ignore background sync error
             }
             return $this->success($res, 'Provider connection verified');
         } catch (Throwable $e) {
