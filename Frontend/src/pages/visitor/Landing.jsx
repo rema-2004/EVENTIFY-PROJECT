@@ -1,8 +1,23 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../hooks/useLanguage'
+import { eventService } from '../../services/user/eventService'
 import '../../styles/visitor/Landing.css'
+
+const FALLBACK_COVERS = {
+  competition: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80',
+  course: 'https://images.unsplash.com/photo-1555255707-c07966088b7b?auto=format&fit=crop&w=800&q=80',
+  workshop: 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?auto=format&fit=crop&w=800&q=80',
+  event: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=800&q=80',
+}
+
+const TYPE_ICONS = {
+  competition: 'fa-code',
+  course: 'fa-graduation-cap',
+  workshop: 'fa-pen-ruler',
+  event: 'fa-calendar-days',
+}
 
 export default function Landing() {
   const navigate = useNavigate()
@@ -10,6 +25,17 @@ export default function Landing() {
   const { language } = useLanguage()
   const rootRef = useRef(null)
   const hashHandledRef = useRef(false) // the effect re-runs on language change; jump to /#section only on arrival
+  const [liveEvents, setLiveEvents] = useState([])
+
+  useEffect(() => {
+    let active = true
+    eventService.list({ per_page: 6 })
+      .then((res) => {
+        if (active && Array.isArray(res?.data)) setLiveEvents(res.data)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   useEffect(() => {
     const root = rootRef.current
@@ -395,7 +421,7 @@ export default function Landing() {
     })
 
     return () => cleanups.forEach((fn) => fn())
-  }, [navigate, t])
+  }, [navigate, t, liveEvents])
 
   return (
     <div ref={rootRef}>
@@ -1121,7 +1147,7 @@ export default function Landing() {
               <button className="filter-chip active" data-filter="all" type="button">
                 {t('landing.s118')}
               </button>
-              <button className="filter-chip" data-filter="hackathon" type="button">
+              <button className="filter-chip" data-filter="event" type="button">
                 {t('landing.s119')}
               </button>
               <button className="filter-chip" data-filter="competition" type="button">
@@ -1133,371 +1159,94 @@ export default function Landing() {
               <button className="filter-chip" data-filter="course" type="button">
                 {t('landing.s122')}
               </button>
-              <button className="filter-chip" data-filter="internship" type="button">
-                {t('landing.s123')}
-              </button>
             </div>
             <div className="opp-grid" id="oppGrid">
-              <article className="opp-card spotlight" data-type="hackathon" data-id="1" data-desc-ar="انضم لأكثر من 90 فريقاً طلابياً لبناء حلول بالذكاء الاصطناعي التوليدي والتعلم العميق تعالج تحديات الصحة والمناخ. أفضل 3 فرق تحصل على جوائز نقدية ورصيد سحابي وفرصة عرض أمام مستثمرين." data-title="Global AI Innovation Challenge" data-org="TechGenius Labs" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 3 days" data-perk="$5,000 Prize Pool" data-desc="Join over 90+ student teams to build generative AI and deep learning solutions tackling healthcare and climate challenges. Top 3 teams receive cash prizes, cloud credits, and direct investor pitches." data-skills="Python, PyTorch, Generative AI, Cloud">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-code"></i>
-                  <span className="tag">
-                    {t('landing.s124')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    96%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-trophy"></i>
-                    {' '}
-                    {t('landing.s125')}
-                  </span>
-                  <h2>
-                    {t('landing.s126')}
-                  </h2>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s127')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s128')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s129')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        98
-                      </strong>
-                      {' '}
-                      {t('landing.s130')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="1">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s131')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s132')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
-              <article className="opp-card spotlight" data-type="course" data-id="2" data-desc-ar="معسكر مكثف لمدة 8 أسابيع يغطي البنى الحديثة للشبكات العصبية العميقة وآليات الانتباه ومحوّلات الرؤية ونشر النماذج عملياً (MLOps)." data-title="Deep Learning Mastery" data-org="University of Technology" data-tag="COURSE" data-loc="Hybrid" data-deadline="Starts Nov 12" data-perk="University Certificate" data-desc="An 8-week intensive bootcamp covering modern deep neural architectures, attention mechanisms, vision transformers, and production MLOps deployment." data-skills="Machine Learning, TensorFlow, Math for ML, Docker">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1555255707-c07966088b7b?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-graduation-cap"></i>
-                  <span className="tag">
-                    {t('landing.s133')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    91%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-award"></i>
-                    {' '}
-                    {t('landing.s134')}
-                  </span>
-                  <h3>
-                    {t('landing.s135')}
-                  </h3>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s136')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s137')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s138')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        240
-                      </strong>
-                      {' '}
-                      {t('landing.s139')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="2">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s140')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s141')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
-              <article className="opp-card spotlight" data-type="competition" data-id="3" data-desc-ar="اعرض مهاراتك في هندسة الواجهات ببناء واجهات ويب حديثة سريعة جداً وسهلة الوصول، مع تفاعلات دقيقة وحركات غنية." data-title="Frontend Wizards 2026" data-org="DevCommunity Hub" data-tag="COMPETITION" data-loc="London, UK & Remote" data-deadline="Closes Dec 05" data-perk="Mentorship & Tech Swag" data-desc="Showcase your UI engineering prowess by crafting lightning-fast, ultra-accessible modern web interfaces with micro-interactions and rich animations." data-skills="JavaScript, CSS3, React, Accessibility">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1461749280684-dccba630e2f6?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-trophy"></i>
-                  <span className="tag">
-                    {t('landing.s142')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    88%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-laptop-code"></i>
-                    {' '}
-                    {t('landing.s143')}
-                  </span>
-                  <h3>
-                    {t('landing.s144')}
-                  </h3>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s145')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s146')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s147')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        312
-                      </strong>
-                      {' '}
-                      {t('landing.s148')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="3">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s149')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s150')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
-              <article className="opp-card spotlight" data-type="internship" data-id="4" data-desc-ar="اعمل مع علماء بيانات كبار على نماذج تنبؤية حقيقية ومعالجة بيانات القياس. مقابلة توظيف بدوام كامل مضمونة عند إتمام التدريب بنجاح." data-title="Machine Learning Intern — Summer 2026" data-org="Nabta Analytics" data-tag="INTERNSHIP" data-loc="Amman, Jordan" data-deadline="Closes Apr 20" data-perk="Paid · Fast-Track Full Time Hire" data-desc="Work alongside senior data scientists on real-world predictive models and telemetry processing. Guaranteed full-time employment interview upon successful completion." data-skills="Data Analysis, Pandas, Python, SQL">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-briefcase"></i>
-                  <span className="tag">
-                    {t('landing.s151')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    84%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-briefcase"></i>
-                    {' '}
-                    {t('landing.s152')}
-                  </span>
-                  <h3>
-                    {t('landing.s153')}
-                  </h3>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s154')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s155')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s156')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        64
-                      </strong>
-                      {' '}
-                      {t('landing.s157')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="4">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s158')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s159')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
-              <article className="opp-card spotlight" data-type="workshop" data-id="5" data-desc-ar="سباق تصميم منتجات مكثف لمدة 48 ساعة، من بحث المستخدمين والمخططات الأولية إلى النماذج التفاعلية واختبار قابلية الاستخدام مع مرشدين من القطاع." data-title="Product Design Sprint Weekend" data-org="DesignHub Amman" data-tag="WORKSHOP" data-loc="Amman, Jordan" data-deadline="Mar 28 — Mar 29" data-perk="Verified Portfolio Project" data-desc="An intensive 48-hour hands-on product design sprint from user research and wireframing to interactive prototyping and usability testing with industry mentors." data-skills="Figma, UI/UX Design, Wireframing, User Testing">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-chalkboard-user"></i>
-                  <span className="tag">
-                    {t('landing.s160')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    79%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-medal"></i>
-                    {' '}
-                    {t('landing.s161')}
-                  </span>
-                  <h3>
-                    {t('landing.s162')}
-                  </h3>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s163')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s164')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s165')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        45
-                      </strong>
-                      {' '}
-                      {t('landing.s166')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="5">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s167')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s168')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
-              <article className="opp-card spotlight" data-type="hackathon" data-id="6" data-desc-ar="بطولة وطنية لالتقاط العلم (CTF) لمدة 24 ساعة، فيها تحديات في استغلال الثنائيات والهندسة العكسية والتشفير والدفاع عن الشبكات السحابية." data-title="Cyber Sentinel CTF" data-org="SecureNet Foundation" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 9 days" data-perk="$3,000 + Security Interviews" data-desc="24-hour national capture-the-flag tournament featuring challenges in binary exploitation, reverse engineering, cryptography, and cloud network defense." data-skills="Network Security, Reverse Engineering, Cryptography, Linux">
-                <div className="opp-thumb">
-                  <img src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80" alt="" />
-                  <i className="fa-solid fa-shield-halved"></i>
-                  <span className="tag">
-                    {t('landing.s169')}
-                  </span>
-                  <span className="match-badge">
-                    <i className="fa-solid fa-bolt"></i>
-                    {' '}
-                    76%
-                  </span>
-                </div>
-                <div className="opp-body">
-                  <span className="opp-perk">
-                    <i className="fa-solid fa-shield-virus"></i>
-                    {' '}
-                    {t('landing.s170')}
-                  </span>
-                  <h3>
-                    {t('landing.s171')}
-                  </h3>
-                  <div className="opp-meta">
-                    <span>
-                      <i className="fa-solid fa-building"></i>
-                      {' '}
-                      {t('landing.s172')}
-                    </span>
-                    <span>
-                      <i className="fa-solid fa-location-dot"></i>
-                      {' '}
-                      {t('landing.s173')}
-                    </span>
-                    <span>
-                      <i className="fa-regular fa-calendar"></i>
-                      {' '}
-                      {t('landing.s174')}
-                    </span>
-                  </div>
-                  <div className="opp-footer">
-                    <span className="applicants">
-                      <strong>
-                        187
-                      </strong>
-                      {' '}
-                      {t('landing.s175')}
-                    </span>
-                  </div>
-                  <div className="opp-actions">
-                    <button className="btn-quick-preview" type="button" data-id="6">
-                      <i className="fa-regular fa-eye"></i>
-                      {' '}
-                      {t('landing.s176')}
-                    </button>
-                    <Link className="btn btn-primary btn-sm" to="/auth/login">
-                      {t('landing.s177')}
-                    </Link>
-                  </div>
-                </div>
-              </article>
+              {liveEvents.map((ev) => {
+                const typeLabels = {
+                  event: t('landing.s119'),
+                  competition: t('landing.s120'),
+                  workshop: t('landing.s121'),
+                  course: t('landing.s122'),
+                }
+                const tagLabel = typeLabels[ev.type] || ev.type
+                const orgName = ev.organization?.name || 'EVENTIFY'
+                const locLabel = ev.location || (language === 'ar' ? 'عن بُعد' : 'Online')
+                const dateRaw = ev.registration_deadline || ev.start_date
+                const dateLabel = dateRaw
+                  ? new Date(dateRaw).toLocaleDateString(language === 'ar' ? 'ar-JO' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                  : (language === 'ar' ? 'مفتوح الآن' : 'Open now')
+                const perkLabel = ev.prize
+                  || (ev.is_registration_open
+                    ? (language === 'ar' ? 'التسجيل متاح' : 'Registration Open')
+                    : (language === 'ar' ? 'مغلق / مكتمل' : 'Closed / Full'))
+                const coverSrc = ev.cover_image || FALLBACK_COVERS[ev.type] || FALLBACK_COVERS.event
+                const iconCls = TYPE_ICONS[ev.type] || 'fa-calendar-days'
+
+                return (
+                  <article
+                    key={ev.id}
+                    className="opp-card spotlight"
+                    data-type={ev.type}
+                    data-id={ev.id}
+                    data-title={ev.title}
+                    data-org={orgName}
+                    data-tag={tagLabel}
+                    data-loc={locLabel}
+                    data-deadline={dateLabel}
+                    data-perk={perkLabel}
+                    data-desc={ev.description || ''}
+                    data-desc-ar={ev.description || ''}
+                  >
+                    <div className="opp-thumb">
+                      <img src={coverSrc} alt={ev.title} />
+                      <i className={`fa-solid ${iconCls}`}></i>
+                      <span className="tag">{tagLabel}</span>
+                    </div>
+                    <div className="opp-body">
+                      <span className="opp-perk">
+                        <i className="fa-solid fa-star"></i>
+                        {' '}
+                        {perkLabel}
+                      </span>
+                      <h2>{ev.title}</h2>
+                      <div className="opp-meta">
+                        <span>
+                          <i className="fa-solid fa-building"></i>
+                          {' '}
+                          {orgName}
+                        </span>
+                        <span>
+                          <i className="fa-solid fa-location-dot"></i>
+                          {' '}
+                          {locLabel}
+                        </span>
+                        <span>
+                          <i className="fa-regular fa-calendar"></i>
+                          {' '}
+                          {dateLabel}
+                        </span>
+                      </div>
+                      <div className="opp-footer">
+                        <span className="applicants">
+                          <strong>{ev.approved_count ?? 0}</strong>
+                          {' '}
+                          {t('landing.s130')}
+                        </span>
+                      </div>
+                      <div className="opp-actions">
+                        <button className="btn-quick-preview" type="button" data-id={ev.id}>
+                          <i className="fa-regular fa-eye"></i>
+                          {' '}
+                          {t('landing.s131')}
+                        </button>
+                        <Link className="btn btn-primary btn-sm" to="/auth/login">
+                          {t('landing.s132')}
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                )
+              })}
             </div>
             <div className="trending-row">
               <span>
@@ -2168,13 +1917,6 @@ export default function Landing() {
                 <p className="desc">
                   {t('landing.s294')}
                 </p>
-                <ul className="footer-contact" style={{"marginTop": "24px"}}>
-                  <li>
-                    <i className="fa-solid fa-envelope"></i>
-                    {' '}
-                    {t('landing.s295')}
-                  </li>
-                </ul>
               </div>
               <div>
                 <h4>
@@ -2222,6 +1964,26 @@ export default function Landing() {
                     <Link to="/auth/login">
                       {t('landing.s306')}
                     </Link>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h4>
+                  {t('footer.getInTouch')}
+                </h4>
+                <ul>
+                  <li>
+                    <a
+                      href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '18px', color: '#FF4D2E' }}>
+                        mail
+                      </span>
+                      <span dir="ltr">{t('landing.s295')}</span>
+                    </a>
                   </li>
                 </ul>
               </div>

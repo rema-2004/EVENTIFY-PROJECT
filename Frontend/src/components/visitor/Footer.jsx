@@ -37,7 +37,12 @@ export default function Footer() {
                         <h4>{t('footer.getInTouch')}</h4>
                         <ul>
                             <li>
-                                <a href="mailto:eventify.jo@gmail.com" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                                <a
+                                    href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                                >
                                     <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '18px', color: '#FF4D2E' }}>
                                         mail
                                     </span>

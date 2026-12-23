@@ -54,6 +54,7 @@ Route::prefix('v1')->group(function () {
         // User Auth
         Route::post('/register', [AuthController::class, 'register']);
         Route::post('/login', [AuthController::class, 'login']);
+        Route::post('/auth/google', [AuthController::class, 'google']);
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
         Route::post('/reset-password', [AuthController::class, 'resetPassword']);
         Route::post('/email/confirm', [ProfileController::class, 'confirmEmail']);

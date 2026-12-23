@@ -97,6 +97,13 @@ export function AuthProvider({ children }) {
         return role
     }, [startSession])
 
+    const loginWithGoogle = useCallback(async (credential, { onDeletionCancelled } = {}) => {
+        const res = await authService.googleLogin(credential)
+        const role = startSession(res.data.token, res.data.user, 'user', true)
+        if (res.data.deletion_cancelled) onDeletionCancelled?.()
+        return { role, user: res.data.user }
+    }, [startSession])
+
     /** Organization login. Returns 'organization'. */
     const loginOrganization = useCallback(async ({ email, password, remember = true }) => {
         const res = await orgAuthService.login({ email, password })
@@ -139,12 +146,13 @@ export function AuthProvider({ children }) {
         isAuthenticated: state.status === 'authenticated',
         isLoading: state.status === 'loading',
         loginUser,
+        loginWithGoogle,
         loginOrganization,
         registerUser,
         registerOrganization,
         logout,
         refresh,
-    }), [state, loginUser, loginOrganization, registerUser, registerOrganization, logout, refresh])
+    }), [state, loginUser, loginWithGoogle, loginOrganization, registerUser, registerOrganization, logout, refresh])
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

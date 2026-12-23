@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\GoogleLoginRequest;
 use App\Http\Requests\Auth\UserForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
@@ -14,6 +15,7 @@ use App\Traits\ApiResponse;
 use App\Traits\HandlesPasswordReset;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Http\JsonResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -26,7 +28,6 @@ class AuthController extends Controller
      */
     public function register(RegisterRequest $request): JsonResponse
     {
-        // استخدام validated لجلب البيانات الآمنة فقط
         $validated = $request->validated();
 
         $user = User::create([
@@ -34,14 +35,10 @@ class AuthController extends Controller
             'email' => $validated['email'],
             'phone' => $validated['phone'] ?? null,
             'password' => Hash::make($validated['password']),
-            // role/status are NEVER accepted from client input — they are set
-            // here explicitly so the response carries them right after create().
             'role' => User::ROLE_USER,
             'status' => User::STATUS_ACTIVE,
         ]);
 
-        // Reload from the database so the DB defaults (role, status)
-        // appear in the response instead of null.
         $user->refresh();
 
         AuditLog::record(
@@ -68,12 +65,9 @@ class AuthController extends Controller
     {
         $validated = $request->validated();
 
-        // The identifier can be an email OR a phone number.
         $user = User::findByLogin($request->identifier());
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
-            // $user is null when no account matches. The identifier the
-            // person typed is deliberately NOT stored.
             AuditLog::record(
                 type: AuditLog::TYPE_LOGIN,
                 action: 'Login',
@@ -102,8 +96,6 @@ class AuthController extends Controller
             );
         }
 
-        // Logging in during the 14 days after asking to delete the account
-        // cancels the deletion.
         $deletionCancelled = $user->deletion_scheduled_at !== null;
 
         if ($deletionCancelled) {
@@ -138,6 +130,168 @@ class AuthController extends Controller
     }
 
     /**
+     * POST /api/v1/auth/google
+     *
+     * Sign in with Google. The frontend (using @react-oauth/google or
+     * Google Identity Services) sends the ID token ("credential") here,
+     * and we verify it with Google's tokeninfo endpoint.
+     *
+     * Rules:
+     * - The token must be issued for our Client ID (aud check).
+     * - The Google email must be verified.
+     * - First sign-in: find by google_id; if not found, try email.
+     *   * email exists  -> link Google to that account (provider=google).
+     *   * email free    -> create a new student account.
+     * - Suspended / banned accounts: refused with 403 (same as /login).
+     * - A scheduled deletion (14 days) is cancelled (same as /login).
+     */
+    public function google(GoogleLoginRequest $request): JsonResponse
+    {
+        $credential = $request->validated('credential');
+        /** @var \Illuminate\Http\Client\Response $response */
+        $response = Http::timeout(10)->get(
+            'https://oauth2.googleapis.com/tokeninfo',
+            ['id_token' => $credential]
+        );
+
+        if (! $response->successful()) {
+            return $this->error('Invalid Google credential.', 401);
+        }
+
+        $data = $response->json();
+
+        $clientId = config('services.google.client_id');
+
+        if (! $clientId || ($data['aud'] ?? null) !== $clientId) {
+            return $this->error(
+                'This Google account is not authorized for this application.',
+                401
+            );
+        }
+
+        if (! filter_var($data['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            return $this->error('Your Google email is not verified.', 403);
+        }
+
+        $googleId = $data['sub'] ?? null;
+        $email = $data['email'] ?? null;
+        $name = $data['name'] ?? null;
+
+        if (! $googleId || ! $email) {
+            return $this->error('Incomplete Google profile.', 401);
+        }
+
+        $user = User::where('google_id', $googleId)->first();
+        $created = false;
+        $linked = false;
+
+        if (! $user) {
+            $existing = User::withTrashed()->where('email', $email)->first();
+
+            if ($existing && $existing->trashed()) {
+                return $this->error('This email is linked to a deactivated account.', 403);
+            }
+
+            if ($existing && $existing->google_id && $existing->google_id !== $googleId) {
+                return $this->error('This email is already linked to another Google account.', 409);
+            }
+
+            if ($existing) {
+                $existing->forceFill([
+                    'google_id' => $googleId,
+                    'provider' => User::PROVIDER_GOOGLE,
+                ])->save();
+
+                $user = $existing;
+                $linked = true;
+            } else {
+                $user = User::create([
+                    'name' => $name ?: $email,
+                    'email' => $email,
+                    'password' => null,
+                    'role' => User::ROLE_USER,
+                    'status' => User::STATUS_ACTIVE,
+                    'google_id' => $googleId,
+                    'provider' => User::PROVIDER_GOOGLE,
+                ]);
+                $user->refresh();
+                $created = true;
+            }
+        }
+
+        if (! $user->isActive()) {
+            AuditLog::record(
+                type: AuditLog::TYPE_LOGIN,
+                action: 'Login',
+                location: AuditLog::LOCATION_DASHBOARD,
+                actor: $user,
+                status: AuditLog::STATUS_FAILED,
+                details: 'Google login was blocked because the account is ' . $user->status . '.',
+            );
+
+            return $this->error(
+                'Your account is ' . $user->status . '. Please contact support.',
+                403
+            );
+        }
+
+        $deletionCancelled = $user->deletion_scheduled_at !== null;
+
+        if ($deletionCancelled) {
+            $user->forceFill(['deletion_scheduled_at' => null])->save();
+
+            AuditLog::record(
+                type: AuditLog::TYPE_UPDATE,
+                action: 'Cancelled Account Deletion',
+                location: AuditLog::LOCATION_SETTINGS,
+                actor: $user,
+                target: $user,
+                sensitive: true,
+                details: 'Participant logged in with Google and cancelled the scheduled account deletion.',
+            );
+        }
+
+        if ($created) {
+            AuditLog::record(
+                type: AuditLog::TYPE_CREATE,
+                action: 'Registered Account',
+                location: AuditLog::LOCATION_USERS,
+                actor: $user,
+                target: $user,
+                details: 'A new student account was registered through Google.',
+            );
+        } elseif ($linked) {
+            AuditLog::record(
+                type: AuditLog::TYPE_UPDATE,
+                action: 'Linked Google Account',
+                location: AuditLog::LOCATION_SECURITY,
+                actor: $user,
+                target: $user,
+                sensitive: true,
+                details: 'Google sign-in was linked to an existing account.',
+            );
+        }
+
+        $token = $user->createToken('eventify-token')->plainTextToken;
+
+        if (! $created) {
+            AuditLog::record(
+                type: AuditLog::TYPE_LOGIN,
+                action: 'Login',
+                location: AuditLog::LOCATION_DASHBOARD,
+                actor: $user,
+                details: 'User successfully logged into the platform via Google.',
+            );
+        }
+
+        return $this->success([
+            'user' => new UserResource($user->loadProfile()),
+            'token' => $token,
+            'deletion_cancelled' => $deletionCancelled,
+        ], 'Logged in successfully');
+    }
+
+    /**
      * POST /api/v1/logout
      */
     public function logout(): JsonResponse
@@ -146,7 +300,6 @@ class AuthController extends Controller
         $user = Auth::user();
         $token = $user->currentAccessToken();
 
-        // TransientToken (session-based) has no delete() — only real API tokens do.
         if ($token instanceof PersonalAccessToken) {
             $token->delete();
         }
@@ -164,13 +317,6 @@ class AuthController extends Controller
 
     /**
      * POST /api/v1/forgot-password
-     *
-     * Accepts an email OR a phone number ("login"); the reset link is
-     * always delivered to the account's own email.
-     *
-     * Always returns a generic success message, whether or not the
-     * account exists — prevents attackers from using this endpoint to
-     * discover which emails are registered (account enumeration).
      */
     public function forgotPassword(UserForgotPasswordRequest $request): JsonResponse
     {
@@ -210,10 +356,8 @@ class AuthController extends Controller
         $user = User::where('email', $validated['email'])->first();
         $user->update(['password' => Hash::make($validated['password'])]);
 
-        // One-time use — remove the token so it can't be replayed.
         $this->deleteResetToken('password_reset_tokens', $validated['email']);
 
-        // Revoke all existing sessions for security, since the password changed.
         $user->tokens()->delete();
 
         AuditLog::record(
@@ -235,7 +379,6 @@ class AuthController extends Controller
     {
         $user = Auth::user();
 
-        // The profile page reads its skills and card numbers from /me.
         return $this->success(new UserResource($user instanceof User ? $user->loadProfile() : $user));
     }
 }
