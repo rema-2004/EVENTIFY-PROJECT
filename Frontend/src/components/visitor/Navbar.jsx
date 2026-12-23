@@ -24,6 +24,13 @@ export default function Navbar() {
                     <Link to="/#rafeeq">{t('nav.rafeeq')}</Link>
                     <Link to="/#faq">{t('nav.faq')}</Link>
                     <Link to="/about">{t('nav.about')}</Link>
+                    <a
+                        href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        {t('nav.contact')}
+                    </a>
                 </div>
                 <div className="nav-buttons">
                     <button

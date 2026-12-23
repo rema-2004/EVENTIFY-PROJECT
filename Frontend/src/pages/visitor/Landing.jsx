@@ -434,6 +434,13 @@ export default function Landing() {
             <Link to="/about">
               {t('landing.s9')}
             </Link>
+            <a
+              href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t('nav.contact')}
+            </a>
           </div>
           <div className="nav-buttons">
             <button className="lang-toggle" type="button" aria-label={t('nav.toggleLanguage')}>
@@ -1121,7 +1128,7 @@ export default function Landing() {
               <button className="filter-chip active" data-filter="all" type="button">
                 {t('landing.s118')}
               </button>
-              <button className="filter-chip" data-filter="hackathon" type="button">
+              <button className="filter-chip" data-filter="event" type="button">
                 {t('landing.s119')}
               </button>
               <button className="filter-chip" data-filter="competition" type="button">
@@ -1133,12 +1140,9 @@ export default function Landing() {
               <button className="filter-chip" data-filter="course" type="button">
                 {t('landing.s122')}
               </button>
-              <button className="filter-chip" data-filter="internship" type="button">
-                {t('landing.s123')}
-              </button>
             </div>
             <div className="opp-grid" id="oppGrid">
-              <article className="opp-card spotlight" data-type="hackathon" data-id="1" data-desc-ar="انضم لأكثر من 90 فريقاً طلابياً لبناء حلول بالذكاء الاصطناعي التوليدي والتعلم العميق تعالج تحديات الصحة والمناخ. أفضل 3 فرق تحصل على جوائز نقدية ورصيد سحابي وفرصة عرض أمام مستثمرين." data-title="Global AI Innovation Challenge" data-org="TechGenius Labs" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 3 days" data-perk="$5,000 Prize Pool" data-desc="Join over 90+ student teams to build generative AI and deep learning solutions tackling healthcare and climate challenges. Top 3 teams receive cash prizes, cloud credits, and direct investor pitches." data-skills="Python, PyTorch, Generative AI, Cloud">
+              <article className="opp-card spotlight" data-type="event" data-id="1" data-desc-ar="انضم لأكثر من 90 فريقاً طلابياً لبناء حلول بالذكاء الاصطناعي التوليدي والتعلم العميق تعالج تحديات الصحة والمناخ. أفضل 3 فرق تحصل على جوائز نقدية ورصيد سحابي وفرصة عرض أمام مستثمرين." data-title="Global AI Innovation Challenge" data-org="TechGenius Labs" data-tag="EVENT" data-loc="Remote" data-deadline="Closes in 3 days" data-perk="$5,000 Prize Pool" data-desc="Join over 90+ student teams to build generative AI and deep learning solutions tackling healthcare and climate challenges. Top 3 teams receive cash prizes, cloud credits, and direct investor pitches." data-skills="Python, PyTorch, Generative AI, Cloud">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-code"></i>
@@ -1318,7 +1322,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="internship" data-id="4" data-desc-ar="اعمل مع علماء بيانات كبار على نماذج تنبؤية حقيقية ومعالجة بيانات القياس. مقابلة توظيف بدوام كامل مضمونة عند إتمام التدريب بنجاح." data-title="Machine Learning Intern — Summer 2026" data-org="Nabta Analytics" data-tag="INTERNSHIP" data-loc="Amman, Jordan" data-deadline="Closes Apr 20" data-perk="Paid · Fast-Track Full Time Hire" data-desc="Work alongside senior data scientists on real-world predictive models and telemetry processing. Guaranteed full-time employment interview upon successful completion." data-skills="Data Analysis, Pandas, Python, SQL">
+              <article className="opp-card spotlight" data-type="event" data-id="4" data-desc-ar="اعمل مع علماء بيانات كبار على نماذج تنبؤية حقيقية ومعالجة بيانات القياس. مقابلة توظيف بدوام كامل مضمونة عند إتمام التدريب بنجاح." data-title="Machine Learning Intern — Summer 2026" data-org="Nabta Analytics" data-tag="EVENT" data-loc="Amman, Jordan" data-deadline="Closes Apr 20" data-perk="Paid · Fast-Track Full Time Hire" data-desc="Work alongside senior data scientists on real-world predictive models and telemetry processing. Guaranteed full-time employment interview upon successful completion." data-skills="Data Analysis, Pandas, Python, SQL">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-briefcase"></i>
@@ -1438,7 +1442,7 @@ export default function Landing() {
                   </div>
                 </div>
               </article>
-              <article className="opp-card spotlight" data-type="hackathon" data-id="6" data-desc-ar="بطولة وطنية لالتقاط العلم (CTF) لمدة 24 ساعة، فيها تحديات في استغلال الثنائيات والهندسة العكسية والتشفير والدفاع عن الشبكات السحابية." data-title="Cyber Sentinel CTF" data-org="SecureNet Foundation" data-tag="HACKATHON" data-loc="Remote" data-deadline="Closes in 9 days" data-perk="$3,000 + Security Interviews" data-desc="24-hour national capture-the-flag tournament featuring challenges in binary exploitation, reverse engineering, cryptography, and cloud network defense." data-skills="Network Security, Reverse Engineering, Cryptography, Linux">
+              <article className="opp-card spotlight" data-type="event" data-id="6" data-desc-ar="بطولة وطنية لالتقاط العلم (CTF) لمدة 24 ساعة، فيها تحديات في استغلال الثنائيات والهندسة العكسية والتشفير والدفاع عن الشبكات السحابية." data-title="Cyber Sentinel CTF" data-org="SecureNet Foundation" data-tag="EVENT" data-loc="Remote" data-deadline="Closes in 9 days" data-perk="$3,000 + Security Interviews" data-desc="24-hour national capture-the-flag tournament featuring challenges in binary exploitation, reverse engineering, cryptography, and cloud network defense." data-skills="Network Security, Reverse Engineering, Cryptography, Linux">
                 <div className="opp-thumb">
                   <img src="https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80" alt="" />
                   <i className="fa-solid fa-shield-halved"></i>
@@ -2168,13 +2172,6 @@ export default function Landing() {
                 <p className="desc">
                   {t('landing.s294')}
                 </p>
-                <ul className="footer-contact" style={{"marginTop": "24px"}}>
-                  <li>
-                    <i className="fa-solid fa-envelope"></i>
-                    {' '}
-                    {t('landing.s295')}
-                  </li>
-                </ul>
               </div>
               <div>
                 <h4>
@@ -2222,6 +2219,26 @@ export default function Landing() {
                     <Link to="/auth/login">
                       {t('landing.s306')}
                     </Link>
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h4>
+                  {t('footer.getInTouch')}
+                </h4>
+                <ul>
+                  <li>
+                    <a
+                      href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '18px', color: '#FF4D2E' }}>
+                        mail
+                      </span>
+                      <span dir="ltr">{t('landing.s295')}</span>
+                    </a>
                   </li>
                 </ul>
               </div>
