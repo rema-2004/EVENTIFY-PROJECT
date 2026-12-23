@@ -5,8 +5,7 @@
 //   VITE_API_URL=https://api.eventify.example/api/v1
 import { getCookie, setCookie, removeCookie } from '../utils/cookies.js'
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://127.0.0.1:8000/api/v1'
-
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://eventify.local/api/v1'
 // Cookie names. The token is a Sanctum personal access token.
 const TOKEN_COOKIE = 'eventify_token'
 const ACCOUNT_COOKIE = 'eventify_account'
