@@ -460,13 +460,6 @@ export default function Landing() {
             <Link to="/about">
               {t('landing.s9')}
             </Link>
-            <a
-              href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {t('nav.contact')}
-            </a>
           </div>
           <div className="nav-buttons">
             <button className="lang-toggle" type="button" aria-label={t('nav.toggleLanguage')}>
