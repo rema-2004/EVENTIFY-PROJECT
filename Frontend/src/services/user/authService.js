@@ -7,6 +7,7 @@ export const authService = {
     // ── Sign up / sign in ─────────────────────────────────────
     register: (data) => http.post('/register', data),           // POST /register
     login: (data) => http.post('/login', data),                 // POST /login
+    googleLogin: (credential) => http.post('/auth/google', { credential }), // POST /auth/google
     logout: () => http.post('/logout'),                         // POST /logout (api.js clearSession calls it directly)
     me: () => http.get('/me'),                                  // GET  /me
 
