@@ -148,7 +148,7 @@ class AuthController extends Controller
     public function google(GoogleLoginRequest $request): JsonResponse
     {
         $credential = $request->validated('credential');
-
+        /** @var \Illuminate\Http\Client\Response $response */
         $response = Http::timeout(10)->get(
             'https://oauth2.googleapis.com/tokeninfo',
             ['id_token' => $credential]
