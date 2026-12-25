@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { motion } from 'framer-motion'
 import { useLanguage } from '../../hooks/useLanguage'
 import { eventService } from '../../services/user/eventService'
 import { resolveFallbackCover } from '../../utils/eventCovers.js'
+import { MOTION_CONFIG } from '../../motion/motionConfig'
+import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import '../../styles/visitor/Landing.css'
 
 const TYPE_ICONS = {
@@ -485,7 +488,12 @@ export default function Landing() {
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
-                <div className="hero-left">
+                <motion.div
+                  className="hero-left"
+                  initial={MOTION_CONFIG.enabled && MOTION_CONFIG.effects.visitorHeroRich ? { opacity: 0, y: 20 } : false}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
+                >
                   <span className="badge">
                     <i className="fa-solid fa-sparkles"></i>
                     {' '}
@@ -552,8 +560,13 @@ export default function Landing() {
                       {t('landing.s25')}
                     </button>
                   </div>
-                </div>
-                <div className="hero-right">
+                </motion.div>
+                <motion.div
+                  className="hero-right"
+                  initial={MOTION_CONFIG.enabled && MOTION_CONFIG.effects.visitorHeroRich ? { opacity: 0, y: 24, scale: 0.95 } : false}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ duration: 0.72, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+                >
                   <div className="floating-card card-match">
                     <span className="match-label">
                       <i className="fa-solid fa-wand-magic-sparkles"></i>
@@ -589,14 +602,14 @@ export default function Landing() {
                     </span>
                     <div>
                       <h4>
-                        12,400+
+                        <AnimatedCounter value={12400} suffix="+" duration={1100} />
                       </h4>
                       <p>
                         {t('landing.s31')}
                       </p>
                     </div>
                   </div>
-                </div>
+                </motion.div>
               </div>
             </div>
             <div className="slide slide-2">

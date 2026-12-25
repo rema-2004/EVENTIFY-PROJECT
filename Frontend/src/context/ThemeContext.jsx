@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ThemeContext } from './theme-context'
+import { MOTION_CONFIG } from '../motion/motionConfig'
 
 // Both keys have historically been used across the static pages; keep them
 // in sync so a preference saved by either code path still applies.
@@ -51,15 +53,58 @@ export function ThemeProvider({ children }) {
     }, [theme])
 
     const setTheme = useCallback((next) => setThemeState(next), [])
-    const toggleTheme = useCallback(() => {
-        setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'))
+    const toggleTheme = useCallback((origin) => {
+        const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const canCircularReveal = (
+            typeof document !== 'undefined'
+            && typeof document.startViewTransition === 'function'
+            && MOTION_CONFIG.enabled
+            && MOTION_CONFIG.effects.themeCircularReveal
+            && !reduced
+        )
+
+        const switchState = () => {
+            setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'))
+        }
+
+        if (!canCircularReveal) {
+            if (typeof document !== 'undefined') {
+                document.documentElement.classList.add('ev-theme-fade-fallback')
+                window.setTimeout(() => document.documentElement.classList.remove('ev-theme-fade-fallback'), 360)
+            }
+            switchState()
+            return
+        }
+
+        const x = typeof origin?.clientX === 'number' ? origin.clientX : window.innerWidth * 0.5
+        const y = typeof origin?.clientY === 'number' ? origin.clientY : 40
+        const maxRadius = Math.hypot(
+            Math.max(x, window.innerWidth - x),
+            Math.max(y, window.innerHeight - y),
+        )
+
+        const root = document.documentElement
+        root.style.setProperty('--vt-x', `${x}px`)
+        root.style.setProperty('--vt-y', `${y}px`)
+        root.style.setProperty('--vt-r', `${maxRadius}px`)
+
+        const transition = document.startViewTransition(() => {
+            flushSync(switchState)
+        })
+        transition.finished.finally(() => {
+            root.style.removeProperty('--vt-x')
+            root.style.removeProperty('--vt-y')
+            root.style.removeProperty('--vt-r')
+        }).catch(() => {})
     }, [])
 
     // Delegated listener so any element with the ".theme-toggle" class works without
     // per-instance wiring — mirrors the original theme.js click-delegation pattern.
     useEffect(() => {
         const handler = (e) => {
-            if (e.target?.closest('.theme-toggle')) toggleTheme()
+            if (e.target?.closest('.theme-toggle')) {
+                toggleTheme({ clientX: e.clientX, clientY: e.clientY })
+            }
         }
         document.body.addEventListener('click', handler)
         return () => document.body.removeEventListener('click', handler)

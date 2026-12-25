@@ -16,6 +16,7 @@ import '../../styles/admin/admin.css'
 import { ammanDateIso } from '../../utils/dateTime'
 import '../../styles/org/org-dashboard.css'
 import '../../styles/org/org-create-event.css'
+import { triggerOrgPublishRipple } from '../../motion/motionConfig'
 
 // نفس حدود التحقق بالسيرفر، حتى تظهر الرسالة قبل الإرسال
 const MAX_CAPACITY = 100000
@@ -808,6 +809,8 @@ function OrgEventForm({ editId, activeEditEvent }) {
             setTimeout(() => navigate('/org/opportunities'), 1200)
             return
         }
+
+        triggerOrgPublishRipple()
 
         if (isRejected) {
             toast(

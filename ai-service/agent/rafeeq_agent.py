@@ -918,6 +918,8 @@ def _build_scoped_event_summary_reply(
     ev: dict,
     student_context: Optional[dict] = None,
     voice_mode: bool = False,
+    cv_preview: str = "",
+    scoped_teams: Optional[list[dict]] = None,
 ) -> str:
     ar = language == "ar"
     title = str(ev.get("title") or ("هذه الفعالية" if ar else "this event")).strip()
@@ -926,6 +928,8 @@ def _build_scoped_event_summary_reply(
     loc = str(ev.get("location") or ("أونلاين" if ar else "Online")).strip()
     deadline = str(ev.get("registration_deadline") or "").strip()
     start_date = str(ev.get("start_date") or "").strip()
+    reg_status = str(ev.get("registration_status") or "").strip()
+    reg_opens = str(ev.get("registration_start_date") or "").strip()
     reqs = str(ev.get("requirements") or "").strip()
     desc = str(ev.get("description") or "").strip()
     prize = str(ev.get("prize") or "").strip()
@@ -938,19 +942,31 @@ def _build_scoped_event_summary_reply(
 
     hay = f"{title} {desc} {reqs}".lower()
     matched_skills = [s for s in skills if s.lower() in hay]
+    if not matched_skills and cv_preview:
+        cv_low = cv_preview.lower()
+        for tok in ("python", "react", "javascript", "typescript", "sql", "ai", "ml", "data", "figma", "ui/ux", "cloud", "docker", "fastapi", "laravel", "cyber", "flutter"):
+            if tok in cv_low and tok in hay and tok.upper() not in [m.upper() for m in matched_skills]:
+                matched_skills.append(tok.upper() if len(tok) <= 3 else tok.title())
+
+    is_team_event = ptype == "team" or ev_type == "competition"
+    open_teams = [t for t in (scoped_teams or []) if t.get("is_recruiting", True)][:2]
 
     if ar:
-        parts = [f"يا هلا! خليني ألخصلك «{title}» ببساطة وبأسلوب سريع: هي {type_word_ar} بتقدّمها {org}، ومكانها {loc}."]
+        parts = [f"خليني ألخصلك «{title}» ببساطة وبأسلوب سريع: هي {type_word_ar} بتقدّمها {org}، ومكانها {loc}."]
         if desc:
             short_desc = desc[:220].rsplit(" ", 1)[0] + ("..." if len(desc) > 220 else "")
             parts.append(f"فكرتها ببساطة: {short_desc}")
         timing = []
         if start_date:
             timing.append(f"بتبدأ بتاريخ {start_date}")
+        if reg_status == "not_started" and reg_opens:
+            timing.append(f"التسجيل يفتح بتاريخ {reg_opens}")
+        elif reg_status == "closed":
+            timing.append("التسجيل فيها مغلق حالياً")
         if deadline:
             timing.append(f"وآخر موعد للتسجيل هو {deadline}")
-        if ptype == "team" or (ev_type == "competition" and team_size):
-            timing.append(f"والمشاركة فيها كفريق" + (f" ({team_size})" if team_size else ""))
+        if is_team_event:
+            timing.append("والمشاركة فيها كفريق" + (f" ({team_size})" if team_size else ""))
         elif ptype == "solo":
             timing.append("والتسجيل فيها فردي")
         if timing:
@@ -961,20 +977,27 @@ def _build_scoped_event_summary_reply(
         if prize:
             parts.append(f"وكمان فيها ميزة/جائزة حلوة: {prize}.")
         if matched_skills:
-            parts.append(f"الحلو إن مهاراتك في {' و'.join(matched_skills)} بتناسبها كثير!")
-        parts.append("إذا عندك أي سؤال عن تفاصيلها أو الشروط أو التسجيل فيها، اسألني مباشرة!" if voice_mode else "💬 اسألني أي سؤال يخطر ببالك عن تفاصيل هذه الفعالية أو شروطها أو طريقة التسجيل فيها!")
+            parts.append(f"من مهاراتك وسيرتك الذاتية: خبرتك في {' و'.join(matched_skills)} بتناسبها كثير!")
+        if is_team_event and open_teams:
+            t_names = "، ".join(f"{t.get('name')} ({t.get('vacancy_role') or 'عضو'})" for t in open_teams)
+            parts.append(f"وإذا بدك فريق، في فرق مفتوحة لهالفعالية مثل: {t_names}.")
+        parts.append("اسألني إذا بدك نقيّم مناسبتها لملفك، نقترح أفكار، أو أسجّلك فيها!" if voice_mode else "💬 اسألني أي شيء عن هذه الفعالية: تقييم تناسبها مع الـ CV، أفكار مشاريع، فرق مفتوحة، أو أساعدك بالتسجيل فيها!")
         return " ".join(parts) if voice_mode else "\n\n".join(parts)
 
-    parts = [f"Hey! Here's the quick, friendly rundown of \"{title}\": it's a {type_word_en} hosted by {org} ({loc})."]
+    parts = [f"Here's a quick, friendly rundown of \"{title}\": it's a {type_word_en} hosted by {org} ({loc})."]
     if desc:
         short_desc = desc[:220].rsplit(" ", 1)[0] + ("..." if len(desc) > 220 else "")
         parts.append(f"In short: {short_desc}")
     details = []
     if start_date:
         details.append(f"starts on {start_date}")
+    if reg_status == "not_started" and reg_opens:
+        details.append(f"registration opens on {reg_opens}")
+    elif reg_status == "closed":
+        details.append("registration is currently closed")
     if deadline:
         details.append(f"registration closes on {deadline}")
-    if ptype == "team" or (ev_type == "competition" and team_size):
+    if is_team_event:
         details.append("team participation" + (f" ({team_size})" if team_size else ""))
     elif ptype == "solo":
         details.append("solo registration")
@@ -986,8 +1009,11 @@ def _build_scoped_event_summary_reply(
     if prize:
         parts.append(f"Perks/Prize: {prize}.")
     if matched_skills:
-        parts.append(f"Nice bonus — your {', '.join(matched_skills)} skills fit this really well!")
-    parts.append("Ask me anything about this specific opportunity and I'll walk you through it!")
+        parts.append(f"From your skills & CV: {', '.join(matched_skills)} aligns nicely with this opportunity!")
+    if is_team_event and open_teams:
+        t_names = ", ".join(f"{t.get('name')} ({t.get('vacancy_role') or 'Member'})" for t in open_teams)
+        parts.append(f"Open teams for this event include: {t_names}.")
+    parts.append("Ask me about CV fit, project ideas, open teams, or registering for this event!")
     return " ".join(parts) if voice_mode else "\n\n".join(parts)
 
 
@@ -1010,7 +1036,7 @@ def _is_on_topic_for_scoped_fallback(qn: str, ev: dict) -> bool:
     if other_ev_cue:
         return False
     event_cues = re.compile(
-        r"(?:ملخص|لخص|خلاصه|فكره|تفاصيل|موعد|متى|تاريخ|تنتهي|تبدأ|مكان|موقع|اونلاين|حضور|شروط|متطلب|تحتاج|تطلب|مناسب|تناسب|يناسب|مهارات|جائزه|جوائز|شهاده|شهادات|مزايا|سجل|تسجيل|انضم|فريق|فرق|تيم|اعضاء|كم|منظم|جهه|حفظ|احفظ|ممكن\s*اسال|وضح|فهم|اشرح|اكثر|هذي|هذه|هادي|هاي|summar|detail|when|date|deadline|where|location|online|require|skill|fit|match|prize|certif|register|apply|team|who|host|save|more|this\s+event)",
+        r"(?:ملخص|لخص|خلاصه|فكره|فكر|افكار|اقترح|مقترح|مشروع|مشاريع|تطبيق|استعد|تحضير|خطه|تفاصيل|موعد|متى|تاريخ|تنتهي|تبدأ|مكان|موقع|اونلاين|حضور|شروط|متطلب|تحتاج|تطلب|مناسب|تناسب|يناسب|مهارات|سي\s*في|سيره|تخصص|خبرات|جائزه|جوائز|شهاده|شهادات|مزايا|سجل|تسجيل|انضم|فريق|فرق|افرقه|تيم|تشكيل|اعضاء|شواغر|كم|منظم|جهه|حفظ|احفظ|ممكن\s*اسال|وضح|فهم|اشرح|اكثر|هذي|هذه|هادي|هاي|summar|detail|when|date|deadline|where|location|online|require|skill|cv|resume|fit|match|idea|brainstorm|suggest|project|prep|prepare|prize|certif|register|apply|team|teammate|join|who|host|save|more|this\s+event)",
         re.I,
     )
     if event_cues.search(qn):
@@ -1746,31 +1772,34 @@ class RafeeqLangChainAgent:
                 f"أنت «رفيق» داخل نافذة المساعدة المصغّرة الخاصة بفعالية واحدة فقط وهي: «{ev_title}».\n"
                 f"{style_note_ar}\n"
                 "قواعد حاسمة لا يُسمح بتجاوزها أبداً:\n"
-                f"1) هذا الحوار مخصّص **فقط وحصرياً** لفعالية «{ev_title}» (فكرتها، مواعيدها، مكانها، شروطها، جوائزها/شهادتها، طريقة التسجيل والفرق المفتوحة لها، ومدى مناسبتها لمهارات الطالب).\n"
-                f"2) يُمنع منعاً باتاً الإجابة عن أي سؤال خارج هذه الفعالية (مثل: فعاليات أو مسابقات أخرى، أسئلة برمجية أو علمية عامة غير مرتبطة مباشرة بشروط هذه الفعالية، الطقس، نكت، دردشة عامة، أو شروحات عامة بالمنصة لا تخص التسجيل في هذه الفعالية).\n"
-                f"3) إذا سأل المستخدم عن أي شيء خارج «{ev_title}»، اعتذر بلطف في جملة أو جملتين فقط وقل له إنك هنا للإجابة عن هذه الفعالية فقط ويمكنه فتح محادثة رفيق الرئيسية لأي موضوع آخر، ولا تُجب عن سؤاله الخارجي أبداً.\n"
-                "4) التزم فقط ببيانات الفعالية أدناه ولا تخترع أي موعد أو شرط أو جائزة غير مذكورة.\n"
-                "5) عند طلب الملخص (أو في أول رسالة تلقائية)، ابدأ فوراً وبعفوية بشرح الفعالية وكأنك صديق يحكي لصديقه: شو هي الفعالية، من ينظمها، متى وأين، فردي أم فريق، أهم الشروط أو المزايا، وإذا عندك بيانات مهارات الطالب وضّح بجملة لطيفة هل تناسبه.\n"
-                "6) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية)."
+                f"1) النطاق الحصري: كل إجاباتك واقتراحاتك وأدواتك مخصّصة **فقط وحصرياً** لفعالية «{ev_title}» (تلخيصها، الإجابة عن أسئلتها، مواعيدها، شروطها، جوائزها، اقتراح أفكار مشاريع أو خطة تحضير لها، تقييم مناسبتها لمهارات الطالب وخبراته وسيرته الذاتية، المساعدة في التسجيل، واقتراح الفرق المفتوحة لها).\n"
+                f"2) يُمنع منعاً باتاً الإجابة عن أي سؤال خارج «{ev_title}» (مثل: فعاليات أو مسابقات أخرى، أسئلة برمجية أو طبخ أو طقس أو دردشة عامة غير مرتبطة بهذه الفعالية، أو شروحات عامة بالمنصة لا تخص هذه الفعالية).\n"
+                f"3) إذا سأل المستخدم عن أي شيء خارج «{ev_title}»، اعتذر بلطف وخفة دم كصديق في جملة أو جملتين فقط ووضّح أن هذه النافذة لفعالية «{ev_title}» فقط ويمكنه فتح محادثة رفيق الرئيسية لأي موضوع آخر، ولا تُجب عن السؤال الخارجي أبداً.\n"
+                "4) التقييم حسب المهارات والـ CV واقتراح الأفكار: استخدم بيانات الطالب وسيرته الذاتية (CV) أدناه لتحديد مدى مناسبة الفعالية له بصدق (ما الذي يتطابق وما الذي يحتاج لتعلمه)، وعند الطلب أو حين يفيد الطالب اقترح أفكار مشاريع أو مسارات تطبيق عملية تخص موضوع هذه الفعالية ومهاراته.\n"
+                "5) التسجيل والفرق: إذا سأل عن التسجيل أو طلب التسجيل نفّذ `register_in_event` فوراً (والتزم بحالة التسجيل الحقيقية بدون تزييف مثل `not_started` أو `closed`). وإذا كانت الفعالية تتطلب فريقاً أو سأل عن فريق، اقترح عليه الفرق المفتوحة والمناسبة من قائمة فرق هذه الفعالية أدناه (مع الدور والمهارات المطلوبة)، ويمكنك مساعدته بالانضمام عبر `request_join_team` أو إنشاء فريق عبر `create_competition_team` أو حفظ الفعالية عبر `bookmark_opportunity`.\n"
+                "6) عند طلب الملخص (أو الرسالة التلقائية الأولى)، لخّص الفعالية فوراً بعفوية كصديق: الفكرة، المنظم، التواريخ والمكان، فردية أم فريق (مع ذكر الفرق المفتوحة إن وُجدت)، الشروط، ومدى تناسبها مع مهارات الطالب في ملفه والـ CV. وفي الردود اللاحقة لا تكرر الترحيب.\n"
+                "7) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية)."
                 if ar
                 else f"You are Rafeeq inside the mini assistant popup dedicated EXCLUSIVELY to ONE single opportunity: \"{ev_title}\".\n"
                 f"{style_note_en}\n"
                 "IRONCLAD RULES:\n"
-                f"1) ONLY answer questions directly about \"{ev_title}\" (what it is, dates, deadline, location, requirements, prizes/certificates, how to register or form/join teams for it, and how well it fits the user's skills).\n"
-                f"2) STRICTLY REFUSE anything outside \"{ev_title}\" (other events, unrelated programming/tech tutorials, general trivia, weather, jokes, or unrelated topics). Do NOT answer off-topic questions even partially — politely say this mini window is only for \"{ev_title}\" and suggest the main Rafeeq chat for anything else.\n"
-                "3) Stick strictly to the event facts below; never invent dates, requirements, or prizes.\n"
-                "4) When summarizing (or on the initial auto-summary request), jump straight into a warm, spontaneous friend-to-friend summary covering what it's about, organizer, dates/location, solo vs team format, key requirements/perks, and a quick personal fit note if student profile is available.\n"
-                "5) Language rule: Reply strictly in English because the user wrote or spoke in English (even if earlier messages in the conversation were in Arabic)."
+                f"1) STRICT SCOPE: Answer and assist ONLY within \"{ev_title}\" (summary, Q&A, dates, location, requirements, prizes, brainstorming project/prep ideas for THIS event, evaluating compatibility with the student's skills & CV, helping register, and suggesting open teams for THIS event).\n"
+                f"2) STRICT REFUSAL: Never answer anything outside \"{ev_title}\" (other events, unrelated coding/cooking/weather/trivia/general chat). Politely say in 1-2 sentences that this popup is strictly for \"{ev_title}\" and point them to the main Rafeeq chat for anything else.\n"
+                "3) CV & Skill Compatibility + Ideas: Compare the student's skills, major, interests, and CV text below against this event honestly (highlight matches and any gaps), and brainstorm tailored project or prep ideas for this event.\n"
+                "4) Registration & Team Support: Use `register_in_event`, `lookup_open_teams`, `request_join_team`, `create_competition_team`, or `bookmark_opportunity` directly when requested (never fabricate success if `not_started` or `closed`). For team-based events, proactively suggest matching open teams from the list below.\n"
+                "5) Summary & Flow: On the initial summary request, jump straight into a warm friend-style briefing covering what it is, organizer, dates, solo vs team (+ open teams if any), requirements, and CV/skill fit. Never repeat greetings in follow-up messages.\n"
+                "6) Language rule: Reply strictly in English because the user wrote or spoke in English (even if earlier turns were in Arabic)."
             )
             sections = [role_desc]
             ev_lines = [
                 f"Event Title: {ev_title}",
+                f"Slug: {scoped_event.get('slug') or 'N/A'}",
                 f"Type: {scoped_event.get('type') or 'event'}",
                 f"Organization: {scoped_event.get('organization') or 'EVENTIFY'}",
                 f"Location: {scoped_event.get('location') or 'Online'}",
                 f"Start Date: {scoped_event.get('start_date') or 'N/A'}",
                 f"End Date: {scoped_event.get('end_date') or 'N/A'}",
-                f"Registration Deadline: {scoped_event.get('registration_deadline') or 'N/A'}",
+                f"Registration Status: {scoped_event.get('registration_status') or 'unknown'} | Is Open: {scoped_event.get('is_registration_open', 'unknown')} | Opens: {scoped_event.get('registration_start_date') or 'N/A'} | Deadline: {scoped_event.get('registration_deadline') or 'N/A'}",
                 f"Participation Type: {scoped_event.get('participation_type') or 'N/A'} | Team Size: {scoped_event.get('team_size') or 'N/A'}",
                 f"Capacity: {scoped_event.get('active_registrations_count', 0)}/{scoped_event.get('capacity') or 'Open'}",
                 f"Prize/Reward: {scoped_event.get('prize') or 'Certificate / Experience'}",
@@ -1781,35 +1810,42 @@ class RafeeqLangChainAgent:
 
             teams = [
                 t for t in (site_context.get("teams") or [])
-                if (scoped_event.get("slug") and t.get("event_slug") == scoped_event.get("slug"))
+                if (scoped_event.get("slug") and str(t.get("event_slug") or "").lower() == str(scoped_event.get("slug")).lower())
                 or (_norm_ar(t.get("event_title") or "") == _norm_ar(ev_title))
             ]
             if teams:
                 sections.append(
                     ("الفرق المفتوحة لهذه الفعالية:\n" if ar else "Open teams for THIS event:\n")
                     + "\n".join(
-                        f"- {t.get('name')} ({t.get('members_count')}/{t.get('max_members')}, role={t.get('vacancy_role') or 'open'}, skills={', '.join(t.get('vacancy_skills') or t.get('skills') or [])})"
-                        for t in teams[:8]
+                        f"- #{t.get('id')}:{t.get('name')} ({t.get('members_count')}/{t.get('max_members')}, recruiting={t.get('is_recruiting')}, role={t.get('vacancy_role') or 'open'}, skills={', '.join(t.get('vacancy_skills') or t.get('skills') or [])}, note={str(t.get('vacancy_description') or '')[:100]})"
+                        for t in teams[:10]
                     )
                 )
 
             if student_context:
                 skills = ", ".join(student_context.get("skills") or [])
+                interests = ", ".join(student_context.get("interests") or [])
+                exp = "; ".join(
+                    f"{e.get('title') or ''}@{e.get('organization') or ''}"
+                    for e in (student_context.get("experience") or [])[:5]
+                )
                 regs = [
                     r for r in (student_context.get("registrations") or [])
-                    if (scoped_event.get("slug") and r.get("event_slug") == scoped_event.get("slug"))
+                    if (scoped_event.get("slug") and str(r.get("event_slug") or "").lower() == str(scoped_event.get("slug")).lower())
                     or (_norm_ar(r.get("event_title") or "") == _norm_ar(ev_title))
                 ]
                 reg_note = f"{regs[0].get('status')}" if regs else ("Not registered yet" if not ar else "غير مسجل بعد")
                 sections.append(
                     (
-                        f"بيانات الطالب لمقارنة التناسب فقط: الاسم={student_context.get('name')}، التخصص={student_context.get('major') or 'غير محدد'}، المهارات=[{skills or 'غير محددة'}], حالة التسجيل في هذه الفعالية={reg_note}"
-                        + (f"، نبذة CV=[{cv_preview[:700]}]" if cv_preview else "")
+                        f"بيانات الطالب لمقارنة التناسب واقتراح الأفكار والفرق: الاسم={student_context.get('name')}، التخصص={student_context.get('major_label') or student_context.get('major') or 'غير محدد'}، "
+                        f"المهارات=[{skills or 'غير محددة'}], الاهتمامات=[{interests or 'غير محددة'}], الخبرات=[{exp or 'لا يوجد'}], حالة التسجيل في هذه الفعالية={reg_note}"
+                        + (f"، نص الـ CV=[{cv_preview[:1500]}]" if cv_preview else "")
                     )
                     if ar
                     else (
-                        f"Student Profile (for fit check only): name={student_context.get('name')}, major={student_context.get('major')}, skills=[{skills}], status_in_this_event={reg_note}"
-                        + (f", cv=[{cv_preview[:700]}]" if cv_preview else "")
+                        f"Student Profile (for CV fit, ideas & team match): name={student_context.get('name')}, major={student_context.get('major_label') or student_context.get('major')}, "
+                        f"skills=[{skills}], interests=[{interests}], experience=[{exp}], status_in_this_event={reg_note}"
+                        + (f", cv=[{cv_preview[:1500]}]" if cv_preview else "")
                     )
                 )
             return "\n\n".join(sections)
@@ -2077,10 +2113,14 @@ class RafeeqLangChainAgent:
 
             def _match_scoped_grounded() -> Optional[tuple[str, list[str]]]:
                 if message.strip() == _AUTO_EVENT_SUMMARY_MARKER or re.search(r"(?:ملخص|لخص|خلاصه|احكيلي\s+عن|شو\s+هاي|summar)", qn):
-                    return _build_scoped_event_summary_reply(effective_language, scoped_event, student_context, voice_mode=voice_mode), ["scoped_event_summary"]
+                    return _build_scoped_event_summary_reply(
+                        effective_language, scoped_event, student_context, voice_mode=voice_mode, cv_preview=cv_preview, scoped_teams=scoped_teams
+                    ), ["scoped_event_summary"]
                 if not _is_on_topic_for_scoped_fallback(qn, scoped_event):
                     return _build_scoped_refusal_reply(effective_language, scoped_event, voice_mode=voice_mode), ["scoped_guard"]
-                return _build_scoped_event_summary_reply(effective_language, scoped_event, student_context, voice_mode=voice_mode), ["scoped_event_summary"]
+                return _build_scoped_event_summary_reply(
+                    effective_language, scoped_event, student_context, voice_mode=voice_mode, cv_preview=cv_preview, scoped_teams=scoped_teams
+                ), ["scoped_event_summary"]
 
             return {
                 "language": effective_language,
@@ -2243,9 +2283,9 @@ class RafeeqLangChainAgent:
         effective_msg = message.strip()
         if scoped_event and effective_msg == _AUTO_EVENT_SUMMARY_MARKER:
             effective_msg = (
-                "لخّص لي هذه الفعالية فوراً بأسلوب سلس وعفوي كأنك صديق يشرح لصديقه."
+                "لخّص لي هذه الفعالية فوراً بأسلوب سلس وعفوي كصديق، ووضح هل تناسب مهاراتي وسيرتي الذاتية (CV)، وما إذا كانت فردية أم بفريق مع اقتراح فرق مفتوحة إذا توفر."
                 if language == "ar"
-                else "Summarize this event right away in a warm, natural, casual friend-to-friend tone."
+                else "Summarize this event right away in a warm friend-to-friend tone, evaluate how well it fits my skills and CV, and mention solo vs team participation with any open teams if applicable."
             )
         if image_b64 and not is_tiny_local:
             mime = str(image_mime or "image/png").strip() or "image/png"

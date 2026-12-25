@@ -239,6 +239,7 @@ export default function CreateTeam() {
                         {/* Progress Bar */}
                         <div className="w-full h-2 bg-surface-container-highest rounded-full overflow-hidden p-0.5 shadow-inner">
                             <div
+                                data-motion-progress="true"
                                 className="h-full rounded-full bg-gradient-to-r from-[color:var(--accent)] via-[#FF6F4C] to-[color:var(--accent)] shadow-[0_0_12px_rgb(var(--accent-rgb)/0.6)] transition-all duration-500"
                                 style={{ width: '66%' }}
                             />

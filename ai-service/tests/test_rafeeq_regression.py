@@ -12,6 +12,7 @@ from agent.rafeeq_agent import (  # noqa: E402
     RafeeqLangChainAgent,
     _AUTO_EVENT_SUMMARY_MARKER,
     _build_grounded_fallback,
+    _build_scoped_event_summary_reply,
     _extract_cv_preview,
     _is_off_topic_query,
     _is_on_topic_for_scoped_fallback,
@@ -132,7 +133,19 @@ class RafeeqRegressionTests(unittest.TestCase):
         }
         self.assertTrue(_is_on_topic_for_scoped_fallback(_AUTO_EVENT_SUMMARY_MARKER.lower(), ev))
         self.assertTrue(_is_on_topic_for_scoped_fallback("شو شروط هذه الفعالية", ev))
+        self.assertTrue(_is_on_topic_for_scoped_fallback("اقترح لي افكار مشاريع لها", ev))
+        self.assertTrue(_is_on_topic_for_scoped_fallback("اقترح لي افرقه مناسبه", ev))
         self.assertFalse(_is_on_topic_for_scoped_fallback("أعطني فعاليات ثانية غير هذه", ev))
+
+        summary = _build_scoped_event_summary_reply(
+            "ar",
+            {**ev, "type": "competition", "participation_type": "team"},
+            student_context={"id": 1, "name": "لجين", "skills": []},
+            cv_preview="Built Python RAG chatbots.",
+            scoped_teams=[{"name": "Team Alpha", "vacancy_role": "Backend", "is_recruiting": True}],
+        )
+        self.assertIn("Python", summary)
+        self.assertIn("Team Alpha", summary)
 
     def test_full_participant_profile_visibility_and_action_tools(self) -> None:
         import json

@@ -14,6 +14,7 @@ import { challengeService } from '../../services/user/challengeService.js'
 import { eventService } from '../../services/user/eventService.js'
 import { fetchAllPages, formatDate, initialsAvatar, apiErrorMessage } from './studentApi.js'
 import { toast as showGlobalToast } from '../../utils/toast.js'
+import { triggerParticipantConfetti } from '../../motion/motionConfig'
 
 const DEFAULT_COVER = 'https://lh3.googleusercontent.com/aida-public/AB6AXuBeHOaLhImSXpSf94lw-SYxPYBwlc5gBXk7btOOFAhqx_oZFBSKtgn_P2pIGvFfCBhoMLxLxt6nkAaVv6TstLXm2DSDLS1AOT6QH_IRGTfXo2OtjjsArXHvWKur1GZZ2eDK6qHuSbQcfxMGo0fzNj2QnZzFWPIyhuDuCUdRosBAChWJFtM6RTcO8__ey71pVTFe5E9QEaseLBt6QNApMCSG2FDAAUMEE4xtjtfwbTwTctscv_cpXmi6Kt9_szB4pNw3Yn5KbAGVUlRw'
 // Shared look for the edit dialog: every button gets a hover lift and a visible press.
@@ -484,6 +485,7 @@ export default function Profile() {
             else await courseService.create(body)
             setCourseForm(null)
             loadLists()
+            if (!courseForm.id) triggerParticipantConfetti()
             showToast(courseForm.id ? (ar ? 'تم تعديل الشهادة' : 'Certificate updated') : (ar ? 'تمت إضافة الشهادة' : 'Certificate added'))
         } catch (err) {
             if (err?.errors) {

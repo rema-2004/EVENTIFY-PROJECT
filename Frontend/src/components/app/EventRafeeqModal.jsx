@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth'
 import { rafeeqService } from '../../services/rafeeqService'
 import {
     detectTextLanguage,
@@ -10,7 +12,35 @@ import {
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
 const AUTO_SUMMARY_TRIGGER = '__AUTO_EVENT_SUMMARY__'
 
+function renderScopedContent(text, onClose) {
+    const parts = String(text || '').split(/(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/g)
+    return parts.map((part, idx) => {
+        const linkMatch = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part)
+        if (linkMatch) {
+            const [, label, href] = linkMatch
+            if (href.startsWith('/')) {
+                return (
+                    <Link
+                        key={`lnk-${idx}`}
+                        to={href}
+                        onClick={() => onClose?.()}
+                        className="underline font-semibold text-[color:var(--accent)] hover:opacity-80"
+                    >
+                        {label}
+                    </Link>
+                )
+            }
+        }
+        const boldMatch = /^\*\*([^*]+)\*\*$/.exec(part)
+        if (boldMatch) {
+            return <strong key={`b-${idx}`} className="font-bold">{boldMatch[1]}</strong>
+        }
+        return <span key={`t-${idx}`}>{part}</span>
+    })
+}
+
 function EventRafeeqInner({ onClose, eventScope, ar }) {
+    const { refresh: refreshAuth } = useAuth()
     const [mode, setMode] = useState(null) // null | 'voice' | 'text'
     const [messages, setMessages] = useState([])
     const [streamText, setStreamText] = useState('')
@@ -19,6 +49,7 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
     const [isListening, setIsListening] = useState(false)
     const [isSpeaking, setIsSpeaking] = useState(false)
     const [voiceStatus, setVoiceStatus] = useState('')
+    const [lastSpokenText, setLastSpokenText] = useState('')
 
     const listRef = useRef(null)
     const voiceCaptureRef = useRef(null)
@@ -111,18 +142,28 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
         setLoading(false)
         setMessages((prev) => [...prev, { id: nextMsgId('ai'), role: 'ai', content: reply }])
 
+        if (res?.fromServer && Array.isArray(res?.actions) && res.actions.some((a) => a.ok)) {
+            refreshAuth().catch(() => {})
+        }
+
         if (isVoice) {
-            speakText(res?.voice?.tts_text || reply)
+            const ttsBody = res?.voice?.tts_text || reply
+            setLastSpokenText(ttsBody)
+            speakText(ttsBody)
         }
     }
 
     const handlePickMode = (pickedMode) => {
         stopSpeech()
         stopListening()
+        if (pickedMode === 'voice' && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+            try { window.speechSynthesis.getVoices() } catch { /* warm up voices inside click */ }
+        }
         setMode(pickedMode)
         setMessages([])
         setStreamText('')
         setVoiceStatus('')
+        setLastSpokenText('')
         runTurn({
             rawMessage: AUTO_SUMMARY_TRIGGER,
             displayUserText: null,
@@ -164,9 +205,22 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
         })
     }
 
+    const isTeamEvent = eventScope?.type === 'competition' || eventScope?.participation_type === 'team'
     const quickPrompts = ar
-        ? ['هل تناسب مهاراتي؟', 'شو الشروط المطلوبة؟', 'كيف أسجل فيها؟']
-        : ['Does this fit my skills?', 'What are the requirements?', 'How do I register?']
+        ? [
+              'هل تناسب الـ CV ومهاراتي؟',
+              'اقترح لي أفكار مشاريع لها',
+              ...(isTeamEvent ? ['اقترح لي أفرقة مناسبة'] : []),
+              'سجّلني فيها',
+              'شو الشروط المطلوبة؟',
+          ]
+        : [
+              'Does this fit my CV & skills?',
+              'Suggest project/prep ideas',
+              ...(isTeamEvent ? ['Suggest open teams'] : []),
+              'Register me for this',
+              'What are the requirements?',
+          ]
 
     return (
         <div
@@ -296,6 +350,107 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
                             </button>
                         </div>
                     </div>
+                ) : mode === 'voice' ? (
+                    <div className="p-6 flex flex-col items-center justify-center text-center min-h-[300px] space-y-5">
+                        {/* Voice Orb */}
+                        <div className="relative flex items-center justify-center">
+                            {(isSpeaking || isListening || loading) && (
+                                <span
+                                    className={`absolute w-28 h-28 rounded-full animate-ping opacity-20 ${
+                                        isListening ? 'bg-red-500' : 'bg-[color:var(--accent)]'
+                                    }`}
+                                />
+                            )}
+                            <button
+                                type="button"
+                                onClick={isSpeaking ? stopSpeech : toggleMic}
+                                disabled={loading}
+                                className={`relative w-22 h-22 rounded-full text-white shadow-xl flex items-center justify-center transition-transform active:scale-95 disabled:opacity-60 ${
+                                    isListening ? 'bg-red-500 scale-105' : ''
+                                }`}
+                                style={!isListening ? { background: RAFEEQ_GRADIENT } : undefined}
+                                aria-label={
+                                    isSpeaking
+                                        ? (ar ? 'إيقاف الصوت' : 'Stop audio')
+                                        : isListening
+                                            ? (ar ? 'إيقاف وإرسال' : 'Stop & send')
+                                            : (ar ? 'تحدث بالمايك' : 'Speak via mic')
+                                }
+                            >
+                                <span className="material-symbols-outlined text-[36px]">
+                                    {loading
+                                        ? 'graphic_eq'
+                                        : isSpeaking
+                                            ? 'volume_up'
+                                            : isListening
+                                                ? 'mic_off'
+                                                : 'mic'}
+                                </span>
+                            </button>
+                        </div>
+
+                        {/* Minimal Voice State Label (Voice-Only, no written transcript) */}
+                        <div className="space-y-1.5 max-w-xs">
+                            <p className="text-sm font-bold text-on-surface">
+                                {loading
+                                    ? (ar ? 'رفيق يجهّزلك الرد الصوتي...' : 'Preparing voice response...')
+                                    : isListening
+                                        ? (ar ? 'أسمعك الآن — تكلّم عن الفعالية' : 'Listening... speak about this event')
+                                        : isSpeaking
+                                            ? (ar ? 'رفيق يتحدث معك الآن...' : 'Rafeeq is speaking...')
+                                            : (ar ? 'المحادثة الصوتية جاهزة' : 'Voice conversation ready')}
+                            </p>
+                            <p className="text-xs text-on-surface-variant">
+                                {voiceStatus
+                                    ? voiceStatus
+                                    : isListening
+                                        ? (ar ? 'اضغط على الزر عند الانتهاء للإرسال فوراً' : 'Tap the button when done to send')
+                                        : (ar ? 'اضغط على المايك واسأل بصوتك بالعربي أو الإنجليزي' : 'Tap the mic and ask aloud in Arabic or English')}
+                            </p>
+                        </div>
+
+                        {/* Voice Controls */}
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                            <button
+                                type="button"
+                                onClick={toggleMic}
+                                disabled={loading}
+                                className={`px-4 py-2 rounded-xl text-xs font-bold text-white flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 ${
+                                    isListening ? 'bg-red-500' : ''
+                                }`}
+                                style={!isListening ? { background: RAFEEQ_GRADIENT } : undefined}
+                            >
+                                <span className="material-symbols-outlined text-[16px]">
+                                    {isListening ? 'stop_circle' : 'mic'}
+                                </span>
+                                {isListening
+                                    ? (ar ? 'إيقاف وإرسال' : 'Stop & send')
+                                    : (ar ? 'اسأل بصوتك' : 'Ask aloud')}
+                            </button>
+
+                            {isSpeaking && (
+                                <button
+                                    type="button"
+                                    onClick={stopSpeech}
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-red-500/30 bg-red-500/10 text-red-600 hover:bg-red-500/20 flex items-center gap-1.5 transition-colors"
+                                >
+                                    <span className="material-symbols-outlined text-[16px]">stop</span>
+                                    {ar ? 'إيقاف الصوت' : 'Mute'}
+                                </button>
+                            )}
+
+                            {!loading && !isListening && !isSpeaking && lastSpokenText && (
+                                <button
+                                    type="button"
+                                    onClick={() => speakText(lastSpokenText)}
+                                    className="px-3.5 py-2 rounded-xl text-xs font-semibold border border-outline-variant/50 bg-surface-container text-on-surface hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] flex items-center gap-1.5 transition-colors"
+                                >
+                                    <span className="material-symbols-outlined text-[16px]">replay</span>
+                                    {ar ? 'إعادة السماع' : 'Replay'}
+                                </button>
+                            )}
+                        </div>
+                    </div>
                 ) : (
                     <>
                         <div ref={listRef} className="p-4 space-y-3 overflow-y-auto min-h-[220px] max-h-[48vh]">
@@ -315,7 +470,7 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
                                             }`}
                                             style={m.role === 'user' ? { background: RAFEEQ_GRADIENT } : undefined}
                                         >
-                                            {m.content}
+                                            {m.role === 'ai' ? renderScopedContent(m.content, onClose) : m.content}
                                             {m.role === 'ai' && (
                                                 <div className="mt-1.5 flex items-center justify-end">
                                                     <button
