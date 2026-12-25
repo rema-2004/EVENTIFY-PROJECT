@@ -316,7 +316,7 @@ def build_langchain_chat_model(provider: dict):
             google_api_key=key,
             model=model or "gemini-flash-lite-latest",
             temperature=0.35,
-            timeout=25,
+            timeout=45,
             max_retries=2,
         )
 

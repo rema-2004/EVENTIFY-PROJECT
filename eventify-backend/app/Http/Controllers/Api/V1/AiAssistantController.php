@@ -3,6 +3,10 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Team\InviteMemberRequest;
+use App\Http\Requests\Team\RespondToJoinRequest;
+use App\Http\Requests\Team\SetRecruitingRequest;
+use App\Http\Requests\Team\VacancyRequest;
 use App\Http\Resources\PostResource;
 use App\Http\Resources\UserResource;
 use App\Models\AiConversation;
@@ -395,8 +399,16 @@ class AiAssistantController extends Controller
         $finalReply = (string) ($aiRes['reply'] ?? '');
         if (!empty($executedActions)) {
             $statusLines = collect($executedActions)->map(fn (array $a) => $a['summary'])->filter()->implode("\n");
+            $hasFailure = collect($executedActions)->contains(fn (array $a) => empty($a['ok']));
+            $hasSuccess = collect($executedActions)->contains(fn (array $a) => !empty($a['ok']));
             if ($statusLines !== '') {
-                $finalReply = trim($finalReply) . "\n\n" . $statusLines;
+                if ($hasFailure && !$hasSuccess) {
+                    $finalReply = $statusLines;
+                } elseif ($hasFailure) {
+                    $finalReply = $statusLines . "\n\n" . trim($finalReply);
+                } else {
+                    $finalReply = trim($finalReply) . "\n\n" . $statusLines;
+                }
             }
         }
 
@@ -506,6 +518,85 @@ class AiAssistantController extends Controller
         ], 'AI reply generated');
     }
 
+    private function translateActionError(string $message, bool $ar, ?Event $event = null): string
+    {
+        if (!$ar) {
+            return $message;
+        }
+        $opensAt = $event?->registration_start_date?->toDateString();
+        return match (trim($message)) {
+            'Registration has not started yet.' => $opensAt
+                ? "لم يبدأ التسجيل في هذه الفعالية بعد (يفتح بتاريخ {$opensAt}). يمكنك حفظها للرجوع إليها لاحقاً."
+                : 'لم يبدأ التسجيل في هذه الفعالية بعد. يمكنك حفظها في محفوظاتك للرجوع إليها لاحقاً.',
+            'Registration is closed for this event.' => 'التسجيل مغلق حالياً لهذه الفعالية.',
+            'This event is full.' => 'اكتملت المقاعد في هذه الفعالية.',
+            'You are already registered for this event.' => 'أنت مسجل مسبقاً في هذه الفعالية.',
+            'This competition requires a team.' => 'هذه المسابقة تتطلب التسجيل ضمن فريق.',
+            'Your registration was rejected and you can no longer apply to this event.' => 'تم رفض تسجيلك السابق في هذه الفعالية ولا يمكن التقديم مجدداً.',
+            default => $message,
+        };
+    }
+
+    /**
+     * Build and validate a FormRequest instance for domain controller reuse.
+     */
+    private function makeValidatedFormRequest(string $requestClass, array $data): Request
+    {
+        $formRequest = $requestClass::create('/api/v1/ai/action', 'POST', $data);
+        $formRequest->setUserResolver(fn () => request()->user());
+        $formRequest->setContainer(app());
+        $formRequest->setRedirector(app('redirect'));
+        $formRequest->validateResolved();
+
+        return $formRequest;
+    }
+
+    /**
+     * Resolve a user-provided key or Arabic/English label against ProfileOptions keys.
+     */
+    private function resolveProfileOptionKey(string $input, array $options, array $aliases = []): ?string
+    {
+        $clean = trim($input);
+        if ($clean === '') {
+            return null;
+        }
+        if (array_key_exists($clean, $options)) {
+            return $clean;
+        }
+        $lower = mb_strtolower($clean);
+        foreach ($options as $key => $label) {
+            if (mb_strtolower((string) $key) === $lower || mb_strtolower((string) $label) === $lower) {
+                return (string) $key;
+            }
+        }
+        foreach ($aliases as $alias => $canonicalKey) {
+            if (str_contains($lower, mb_strtolower((string) $alias))) {
+                return (string) $canonicalKey;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Locate a team strictly led by the authenticated student by numeric ID or team name.
+     */
+    private function findLedTeam(User $user, string $target): ?Team
+    {
+        $clean = trim($target);
+        if ($clean === '') {
+            return null;
+        }
+        $cleanId = ltrim($clean, '#');
+        $query = Team::where('created_by', $user->id);
+        if (ctype_digit($cleanId)) {
+            return $query->whereKey((int) $cleanId)->first();
+        }
+
+        return (clone $query)->whereRaw('LOWER(name) = ?', [mb_strtolower($clean)])->first()
+            ?? $query->where('name', 'like', '%' . $clean . '%')->first();
+    }
+
     /**
      * Execute validated platform actions requested by Rafeeq tools using existing domain logic.
      */
@@ -514,7 +605,7 @@ class AiAssistantController extends Controller
         $ar = $language === 'ar';
         $results = [];
 
-        foreach (array_slice($actions, 0, 5) as $act) {
+        foreach (array_slice($actions, 0, 10) as $act) {
             if (!is_array($act) || empty($act['type'])) {
                 continue;
             }
@@ -565,7 +656,7 @@ class AiAssistantController extends Controller
                         'ok' => $ok,
                         'summary' => $ok
                             ? ($ar ? "✅ تم إرسال تسجيلك الفعلي في **{$event->title}** — يمكنك متابعته في [طلباتي](/app/my-applications)." : "✅ Registered you for **{$event->title}** — check [My Applications](/app/my-applications).")
-                            : "⚠️ " . ($body['message'] ?? 'Registration could not be completed.'),
+                            : "⚠️ **{$event->title}:** " . $this->translateActionError((string) ($body['message'] ?? 'Registration could not be completed.'), $ar, $event),
                     ];
                 } elseif ($type === 'cancel_registration') {
                     $event = Event::where('slug', (string) ($act['event_slug'] ?? ''))->first();
@@ -687,11 +778,109 @@ class AiAssistantController extends Controller
                             ? "✅ تمت إضافة المهارات إلى ملفك الشخصي: **{$joined}** ([الملف الشخصي](/app/profile))."
                             : "✅ Added skills to your profile: **{$joined}** ([Profile](/app/profile)).",
                     ];
+                } elseif ($type === 'remove_skills') {
+                    $names = array_values(array_filter(array_map(fn ($v) => mb_strtolower(trim((string) $v)), (array) ($act['skills'] ?? []))));
+                    if (empty($names)) {
+                        continue;
+                    }
+                    $matchedSkills = $user->skills()
+                        ->get()
+                        ->filter(fn (Skill $sk) => in_array(mb_strtolower((string) $sk->name), $names, true));
+                    if ($matchedSkills->isEmpty()) {
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => false,
+                            'summary' => $ar ? "⚠️ لم يتم العثور على هذه المهارات في ملفك الشخصي." : "⚠️ None of those skills were found on your profile.",
+                        ];
+                        continue;
+                    }
+                    $user->skills()->detach($matchedSkills->pluck('id')->all());
+                    $joined = $matchedSkills->pluck('name')->implode('، ');
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => true,
+                        'summary' => $ar
+                            ? "✅ تمت إزالة المهارات من ملفك الشخصي: **{$joined}** ([الملف الشخصي](/app/profile))."
+                            : "✅ Removed skills from your profile: **{$joined}** ([Profile](/app/profile)).",
+                    ];
                 } elseif ($type === 'update_profile') {
-                    $allowed = array_intersect_key($act, array_flip(['major', 'headline', 'about', 'city']));
-                    $clean = array_filter(array_map(fn ($v) => trim((string) $v), $allowed), fn ($v) => $v !== '');
-                    if (!empty($clean)) {
-                        $user->update($clean);
+                    $updates = [];
+                    foreach (['name' => 150, 'headline' => 150, 'location' => 150, 'about' => 600] as $field => $limit) {
+                        if (array_key_exists($field, $act) && trim((string) $act[$field]) !== '') {
+                            $updates[$field] = Str::limit(trim((string) $act[$field]), $limit, '');
+                        }
+                    }
+                    if (!empty($act['phone'])) {
+                        $phone = trim((string) $act['phone']);
+                        if (!preg_match('/^\+?[0-9]{8,15}$/', $phone)) {
+                            $results[] = [
+                                'type' => $type,
+                                'ok' => false,
+                                'summary' => $ar
+                                    ? "⚠️ صيغة رقم الهاتف غير صالحة (يجب أن يكون 8 إلى 15 رقماً)."
+                                    : "⚠️ Invalid phone format (must be 8-15 digits, optional leading +).",
+                            ];
+                            continue;
+                        }
+                        $updates['phone'] = $phone;
+                    }
+                    if (!empty($act['major'])) {
+                        $majorKey = $this->resolveProfileOptionKey((string) $act['major'], ProfileOptions::MAJORS, [
+                            'data' => 'data_ai', 'ai' => 'data_ai', 'ذكاء' => 'data_ai', 'بيانات' => 'data_ai',
+                            'computer' => 'it', 'software' => 'it', 'cs' => 'it', 'برمج' => 'it', 'حاسوب' => 'it', 'تقنية المعلومات' => 'it',
+                            'engineer' => 'engineering', 'هندس' => 'engineering',
+                            'business' => 'business', 'management' => 'business', 'أعمال' => 'business', 'رياد' => 'business',
+                            'design' => 'design', 'ui' => 'design', 'ux' => 'design', 'تصميم' => 'design',
+                        ]);
+                        $updates['major'] = $majorKey ?? 'other';
+                    }
+                    if (!empty($act['city'])) {
+                        $cityKey = $this->resolveProfileOptionKey((string) $act['city'], ProfileOptions::CITIES, [
+                            'amman' => 'amman', 'irbid' => 'irbid', 'zarqa' => 'zarqa', 'balqa' => 'balqa', 'salt' => 'balqa',
+                            'madaba' => 'madaba', 'karak' => 'karak', 'tafilah' => 'tafilah', 'maan' => 'maan', "ma'an" => 'maan',
+                            'aqaba' => 'aqaba', 'jerash' => 'jerash', 'ajloun' => 'ajloun', 'mafraq' => 'mafraq',
+                        ]);
+                        if ($cityKey === null) {
+                            $results[] = [
+                                'type' => $type,
+                                'ok' => false,
+                                'summary' => $ar
+                                    ? "⚠️ المدينة غير معروفة ضمن المحافظات المعتمدة في المنصة."
+                                    : "⚠️ City not recognized in platform options.",
+                            ];
+                            continue;
+                        }
+                        $updates['city'] = $cityKey;
+                    }
+                    if (array_key_exists('open_to_opportunities', $act) && $act['open_to_opportunities'] !== null) {
+                        $updates['open_to_opportunities'] = (bool) $act['open_to_opportunities'];
+                    }
+                    if (array_key_exists('interests', $act) && is_array($act['interests'])) {
+                        $updates['interests'] = collect($act['interests'])
+                            ->map(fn ($v) => Str::limit(trim((string) $v), 60, ''))
+                            ->filter()
+                            ->unique()
+                            ->take(20)
+                            ->values()
+                            ->all();
+                    }
+                    if (array_key_exists('experience', $act) && is_array($act['experience'])) {
+                        $cleanExp = [];
+                        foreach (array_slice($act['experience'], 0, 10) as $item) {
+                            if (!is_array($item) || trim((string) ($item['title'] ?? '')) === '') {
+                                continue;
+                            }
+                            $cleanExp[] = [
+                                'title' => Str::limit(trim((string) $item['title']), 150, ''),
+                                'organization' => ($org = trim((string) ($item['organization'] ?? ''))) !== '' ? Str::limit($org, 150, '') : null,
+                                'period' => ($per = trim((string) ($item['period'] ?? ''))) !== '' ? Str::limit($per, 100, '') : null,
+                                'description' => ($desc = trim((string) ($item['description'] ?? ''))) !== '' ? Str::limit($desc, 500, '') : null,
+                            ];
+                        }
+                        $updates['experience'] = $cleanExp;
+                    }
+                    if (!empty($updates)) {
+                        $user->update($updates);
                         $results[] = [
                             'type' => $type,
                             'ok' => true,
@@ -715,6 +904,369 @@ class AiAssistantController extends Controller
                                 : "✅ Added course **{$title}** to your profile ([Profile](/app/profile)).",
                         ];
                     }
+                } elseif ($type === 'update_course' || $type === 'delete_course') {
+                    $target = ltrim(trim((string) ($act['target'] ?? '')), '#');
+                    if ($target === '') {
+                        continue;
+                    }
+                    $course = ctype_digit($target)
+                        ? $user->courses()->whereKey((int) $target)->first()
+                        : ($user->courses()->whereRaw('LOWER(title) = ?', [mb_strtolower($target)])->first()
+                            ?? $user->courses()->where('title', 'like', '%' . $target . '%')->first());
+                    if (!$course) {
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => false,
+                            'summary' => $ar ? "⚠️ لم يتم العثور على الدورة **{$target}** في ملفك." : "⚠️ Course **{$target}** not found in your profile.",
+                        ];
+                        continue;
+                    }
+                    if ($type === 'delete_course') {
+                        $title = $course->title;
+                        $course->delete();
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => true,
+                            'summary' => $ar
+                                ? "✅ تم حذف الدورة **{$title}** من ملفك ([الملف الشخصي](/app/profile))."
+                                : "✅ Removed course **{$title}** from your profile ([Profile](/app/profile)).",
+                        ];
+                    } else {
+                        $upd = [];
+                        if (!empty($act['title'])) {
+                            $upd['title'] = Str::limit(trim((string) $act['title']), 160, '');
+                        }
+                        if (!empty($act['provider'])) {
+                            $upd['provider'] = Str::limit(trim((string) $act['provider']), 120, '');
+                        }
+                        if (!empty($upd)) {
+                            $course->update($upd);
+                            $results[] = [
+                                'type' => $type,
+                                'ok' => true,
+                                'summary' => $ar
+                                    ? "✅ تم تحديث الدورة **{$course->title}** في ملفك ([الملف الشخصي](/app/profile))."
+                                    : "✅ Updated course **{$course->title}** ([Profile](/app/profile)).",
+                            ];
+                        }
+                    }
+                } elseif ($type === 'add_submission') {
+                    $title = trim((string) ($act['title'] ?? ''));
+                    if ($title === '') {
+                        continue;
+                    }
+                    $link = trim((string) ($act['link'] ?? ''));
+                    if ($link !== '' && !filter_var($link, FILTER_VALIDATE_URL)) {
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => false,
+                            'summary' => $ar ? "⚠️ رابط المشروع غير صالح — يرجى تزويدي برابط يبدأ بـ http/https." : "⚠️ Invalid project URL — please provide a valid http/https link.",
+                        ];
+                        continue;
+                    }
+                    $user->challengeSubmissions()->create([
+                        'title' => Str::limit($title, 160, ''),
+                        'link' => $link !== '' ? Str::limit($link, 300, '') : null,
+                        'description' => ($d = trim((string) ($act['description'] ?? ''))) !== '' ? Str::limit($d, 1000, '') : null,
+                    ]);
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => true,
+                        'summary' => $ar
+                            ? "✅ تمت إضافة المشروع **{$title}** إلى ملفك ([الملف الشخصي](/app/profile))."
+                            : "✅ Added challenge submission **{$title}** to your profile ([Profile](/app/profile)).",
+                    ];
+                } elseif ($type === 'update_submission' || $type === 'delete_submission') {
+                    $target = ltrim(trim((string) ($act['target'] ?? '')), '#');
+                    if ($target === '') {
+                        continue;
+                    }
+                    $sub = ctype_digit($target)
+                        ? $user->challengeSubmissions()->whereKey((int) $target)->first()
+                        : ($user->challengeSubmissions()->whereRaw('LOWER(title) = ?', [mb_strtolower($target)])->first()
+                            ?? $user->challengeSubmissions()->where('title', 'like', '%' . $target . '%')->first());
+                    if (!$sub) {
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => false,
+                            'summary' => $ar ? "⚠️ لم يتم العثور على المشروع **{$target}** في ملفك." : "⚠️ Project submission **{$target}** not found.",
+                        ];
+                        continue;
+                    }
+                    if ($type === 'delete_submission') {
+                        $title = $sub->title;
+                        $sub->delete();
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => true,
+                            'summary' => $ar
+                                ? "✅ تم حذف المشروع **{$title}** من ملفك ([الملف الشخصي](/app/profile))."
+                                : "✅ Deleted challenge submission **{$title}** ([Profile](/app/profile)).",
+                        ];
+                    } else {
+                        $upd = [];
+                        if (!empty($act['title'])) {
+                            $upd['title'] = Str::limit(trim((string) $act['title']), 160, '');
+                        }
+                        if (array_key_exists('link', $act) && trim((string) $act['link']) !== '') {
+                            $link = trim((string) $act['link']);
+                            if (!filter_var($link, FILTER_VALIDATE_URL)) {
+                                $results[] = [
+                                    'type' => $type,
+                                    'ok' => false,
+                                    'summary' => $ar ? "⚠️ رابط المشروع غير صالح." : "⚠️ Invalid project URL.",
+                                ];
+                                continue;
+                            }
+                            $upd['link'] = Str::limit($link, 300, '');
+                        }
+                        if (array_key_exists('description', $act) && trim((string) $act['description']) !== '') {
+                            $upd['description'] = Str::limit(trim((string) $act['description']), 1000, '');
+                        }
+                        if (!empty($upd)) {
+                            $sub->update($upd);
+                            $results[] = [
+                                'type' => $type,
+                                'ok' => true,
+                                'summary' => $ar
+                                    ? "✅ تم تحديث المشروع **{$sub->title}** في ملفك ([الملف الشخصي](/app/profile))."
+                                    : "✅ Updated challenge submission **{$sub->title}** ([Profile](/app/profile)).",
+                            ];
+                        }
+                    }
+                } elseif ($type === 'cancel_join_team') {
+                    $target = ltrim(trim((string) ($act['target'] ?? '')), '#');
+                    if ($target === '') {
+                        continue;
+                    }
+                    $team = ctype_digit($target)
+                        ? Team::find((int) $target)
+                        : Team::whereHas('members', fn ($q) => $q->where('user_id', $user->id)->where('status', TeamMember::STATUS_PENDING))
+                            ->where('name', 'like', '%' . $target . '%')
+                            ->first();
+                    if (!$team) {
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => false,
+                            'summary' => $ar ? "⚠️ لم يتم العثور على طلب انضمام معلق للفريق **{$target}**." : "⚠️ No pending join request found for team **{$target}**.",
+                        ];
+                        continue;
+                    }
+                    $resp = app(TeamMembershipController::class)->cancelJoin($team);
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar ? "✅ تم سحب طلب انضمامك من فريق **{$team->name}**." : "✅ Cancelled your join request for **{$team->name}**.")
+                            : "⚠️ " . ($body['message'] ?? 'Could not cancel join request.'),
+                    ];
+                } elseif ($type === 'respond_join_request') {
+                    $team = $this->findLedTeam($user, (string) ($act['team'] ?? ''));
+                    if (!$team) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على فريق تقوده بهذا الاسم." : "⚠️ Led team not found."];
+                        continue;
+                    }
+                    $applicant = ltrim(trim((string) ($act['applicant'] ?? '')), '#');
+                    $pendingQuery = $team->pendingRequests()->with('user');
+                    $member = ctype_digit($applicant)
+                        ? ((clone $pendingQuery)->whereKey((int) $applicant)->first()
+                            ?? (clone $pendingQuery)->where('user_id', (int) $applicant)->first())
+                        : $pendingQuery->whereHas('user', fn ($q) => $q->where('name', 'like', '%' . $applicant . '%')->orWhere('email', $applicant))->first();
+                    if (!$member) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على طلب انضمام معلق للمستخدم **{$applicant}**." : "⚠️ Pending join request from **{$applicant}** not found."];
+                        continue;
+                    }
+                    $accept = (bool) ($act['accept'] ?? true);
+                    $req = $this->makeValidatedFormRequest(RespondToJoinRequest::class, ['action' => $accept ? 'approve' : 'reject']);
+                    $resp = app(TeamMembershipController::class)->respond($req, $team, $member);
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $studentName = $member->user?->name ?? $applicant;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar
+                                ? ($accept ? "✅ تم قبول **{$studentName}** في فريق **{$team->name}**." : "✅ تم رفض طلب انضمام **{$studentName}** إلى فريق **{$team->name}**.")
+                                : ($accept ? "✅ Approved **{$studentName}** into **{$team->name}**." : "✅ Declined **{$studentName}**'s request for **{$team->name}**."))
+                            : "⚠️ " . ($body['message'] ?? 'Could not respond to join request.'),
+                    ];
+                } elseif ($type === 'invite_to_team') {
+                    $team = $this->findLedTeam($user, (string) ($act['team'] ?? ''));
+                    if (!$team) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على فريق تقوده بهذا الاسم." : "⚠️ Led team not found."];
+                        continue;
+                    }
+                    $inviteeStr = trim((string) ($act['invitee'] ?? ''));
+                    if ($inviteeStr === '') {
+                        continue;
+                    }
+                    $payload = [];
+                    if (filter_var($inviteeStr, FILTER_VALIDATE_EMAIL)) {
+                        $payload['email'] = $inviteeStr;
+                    } else {
+                        $matches = User::query()
+                            ->where('role', User::ROLE_USER)
+                            ->where('status', User::STATUS_ACTIVE)
+                            ->whereNull('deletion_scheduled_at')
+                            ->where('name', 'like', '%' . $inviteeStr . '%')
+                            ->limit(5)
+                            ->get(['id', 'name', 'email']);
+                        if ($matches->isEmpty()) {
+                            $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على طالب متاح باسم **{$inviteeStr}**." : "⚠️ No available student found matching **{$inviteeStr}**."];
+                            continue;
+                        }
+                        if ($matches->count() > 1) {
+                            $exact = $matches->first(fn (User $u) => mb_strtolower($u->name) === mb_strtolower($inviteeStr));
+                            if (!$exact) {
+                                $list = $matches->map(fn (User $u) => "{$u->name} ({$u->email})")->implode('، ');
+                                $results[] = [
+                                    'type' => $type,
+                                    'ok' => false,
+                                    'summary' => $ar
+                                        ? "⚠️ يوجد أكثر من طالب بهذا الاسم (**{$list}**). يرجى تزويدي بالبريد الإلكتروني للطالب المقصود."
+                                        : "⚠️ Multiple students match **{$inviteeStr}** ({$list}). Please specify their email.",
+                                ];
+                                continue;
+                            }
+                            $payload['user_id'] = $exact->id;
+                        } else {
+                            $payload['user_id'] = $matches->first()->id;
+                        }
+                    }
+                    $req = $this->makeValidatedFormRequest(InviteMemberRequest::class, $payload);
+                    $resp = app(TeamInvitationController::class)->store($req, $team);
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar ? "✅ تم إرسال دعوة الانضمام إلى **{$inviteeStr}** لفريق **{$team->name}** ([لوحة الفريق](/app/team-dashboard))." : "✅ Invitation sent to **{$inviteeStr}** for **{$team->name}** ([Team Dashboard](/app/team-dashboard)).")
+                            : "⚠️ " . ($body['message'] ?? 'Invitation could not be sent.'),
+                    ];
+                } elseif ($type === 'cancel_invitation') {
+                    $team = $this->findLedTeam($user, (string) ($act['team'] ?? ''));
+                    if (!$team) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على فريق تقوده بهذا الاسم." : "⚠️ Led team not found."];
+                        continue;
+                    }
+                    $inviteeStr = ltrim(trim((string) ($act['invitee'] ?? '')), '#');
+                    $invQuery = $team->pendingInvitations()->with('invitee');
+                    $invitation = ctype_digit($inviteeStr)
+                        ? (clone $invQuery)->whereKey((int) $inviteeStr)->first()
+                        : $invQuery->whereHas('invitee', fn ($q) => $q->where('email', $inviteeStr)->orWhere('name', 'like', '%' . $inviteeStr . '%'))->first();
+                    if (!$invitation) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على دعوة معلقة لـ **{$inviteeStr}**." : "⚠️ Pending invitation for **{$inviteeStr}** not found."];
+                        continue;
+                    }
+                    $invName = $invitation->invitee?->name ?? $inviteeStr;
+                    $resp = app(TeamInvitationController::class)->cancel($team, $invitation);
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar ? "✅ تم إلغاء دعوة **{$invName}** من فريق **{$team->name}**." : "✅ Cancelled invitation for **{$invName}** on **{$team->name}**.")
+                            : "⚠️ " . ($body['message'] ?? 'Could not cancel invitation.'),
+                    ];
+                } elseif ($type === 'manage_team_vacancy') {
+                    $team = $this->findLedTeam($user, (string) ($act['team'] ?? ''));
+                    if (!$team) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على فريق تقوده بهذا الاسم." : "⚠️ Led team not found."];
+                        continue;
+                    }
+                    $ctrl = app(TeamController::class);
+                    $isRecruiting = (bool) ($act['is_recruiting'] ?? true);
+                    $role = trim((string) ($act['role'] ?? ''));
+                    if (!$isRecruiting) {
+                        $resp = $ctrl->clearVacancy($team);
+                    } elseif ($role !== '') {
+                        $req = $this->makeValidatedFormRequest(VacancyRequest::class, [
+                            'role' => Str::limit($role, 100, ''),
+                            'skills' => array_slice(array_values(array_filter(array_map('trim', (array) ($act['skills'] ?? [])))), 0, 10),
+                            'description' => ($desc = trim((string) ($act['description'] ?? ''))) !== '' ? Str::limit($desc, 500, '') : null,
+                        ]);
+                        $resp = $ctrl->setVacancy($req, $team);
+                    } else {
+                        $req = $this->makeValidatedFormRequest(SetRecruitingRequest::class, ['is_recruiting' => true]);
+                        $resp = $ctrl->setRecruiting($req, $team);
+                    }
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar ? "✅ تم تحديث حالة التجنيد والشاغر لفريق **{$team->name}** ([لوحة الفريق](/app/team-dashboard))." : "✅ Updated recruiting status for team **{$team->name}** ([Team Dashboard](/app/team-dashboard)).")
+                            : "⚠️ " . ($body['message'] ?? 'Could not update team recruiting.'),
+                    ];
+                } elseif ($type === 'submit_team') {
+                    $team = $this->findLedTeam($user, (string) ($act['team'] ?? ''));
+                    if (!$team) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على فريق تقوده بهذا الاسم." : "⚠️ Led team not found."];
+                        continue;
+                    }
+                    $resp = app(TeamController::class)->submit($team);
+                    $body = $resp->getData(true);
+                    $ok = $resp->getStatusCode() < 400;
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => $ok,
+                        'summary' => $ok
+                            ? ($ar ? "✅ تم تقديم فريق **{$team->name}** للمنظمة بنجاح للمراجعة ([لوحة الفريق](/app/team-dashboard))." : "✅ Submitted team **{$team->name}** to the organization for review ([Team Dashboard](/app/team-dashboard)).")
+                            : "⚠️ " . ($body['message'] ?? 'Team could not be submitted.'),
+                    ];
+                } elseif ($type === 'mark_notifications_read') {
+                    $nid = trim((string) ($act['notification_id'] ?? 'all'));
+                    if ($nid === '' || mb_strtolower($nid) === 'all') {
+                        $count = $user->unreadNotifications()->count();
+                        $user->unreadNotifications()->update(['read_at' => now()]);
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => true,
+                            'summary' => $ar
+                                ? "✅ تم تحديد جميع الإشعارات كمقروءة ({$count}) ([الإشعارات](/app/notifications))."
+                                : "✅ Marked {$count} notification(s) as read ([Notifications](/app/notifications)).",
+                        ];
+                    } else {
+                        $notif = $user->notifications()->whereKey($nid)->first();
+                        if (!$notif) {
+                            $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ الإشعار غير موجود." : "⚠️ Notification not found."];
+                            continue;
+                        }
+                        $notif->markAsRead();
+                        $results[] = [
+                            'type' => $type,
+                            'ok' => true,
+                            'summary' => $ar ? "✅ تم تعليم الإشعار كمقروء ([الإشعارات](/app/notifications))." : "✅ Notification marked as read ([Notifications](/app/notifications)).",
+                        ];
+                    }
+                } elseif ($type === 'delete_memory') {
+                    $target = ltrim(trim((string) ($act['target'] ?? '')), '#');
+                    if ($target === '') {
+                        continue;
+                    }
+                    $memQuery = AiMemory::where('user_id', $user->id);
+                    $memory = ctype_digit($target)
+                        ? (clone $memQuery)->whereKey((int) $target)->first()
+                        : $memQuery->where('content', 'like', '%' . $target . '%')->latest('id')->first();
+                    if (!$memory) {
+                        $results[] = ['type' => $type, 'ok' => false, 'summary' => $ar ? "⚠️ لم يتم العثور على هذه المعلومة في الذاكرة المحفوظة." : "⚠️ Saved memory not found."];
+                        continue;
+                    }
+                    $content = $memory->content;
+                    $memory->delete();
+                    $results[] = [
+                        'type' => $type,
+                        'ok' => true,
+                        'summary' => $ar
+                            ? "✅ تم حذف المعلومة من الذاكرة: **{$content}**."
+                            : "✅ Deleted saved memory: **{$content}**.",
+                    ];
                 }
             } catch (HttpResponseException $hex) {
                 $payload = json_decode((string) $hex->getResponse()->getContent(), true);

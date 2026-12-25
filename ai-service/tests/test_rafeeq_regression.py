@@ -11,8 +11,12 @@ if str(AI_SERVICE_DIR) not in sys.path:
 from agent.rafeeq_agent import (  # noqa: E402
     RafeeqLangChainAgent,
     _AUTO_EVENT_SUMMARY_MARKER,
+    _build_grounded_fallback,
     _extract_cv_preview,
+    _is_off_topic_query,
     _is_on_topic_for_scoped_fallback,
+    _norm_ar,
+    _pick_varied_greeting,
 )
 from rag.store import SimpleRagStore  # noqa: E402
 
@@ -86,6 +90,39 @@ class RafeeqRegressionTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertIn("RAG pipelines", first)
 
+    def test_streaming_extract_text_preserves_chunk_spaces(self) -> None:
+        from langchain_core.messages import AIMessageChunk
+
+        chunks = [AIMessageChunk(content="الموعد"), AIMessageChunk(content=" النهائي "), AIMessageChunk(content="للتسجيل")]
+        joined = "".join(self.agent._extract_text(c, strip=False) for c in chunks)
+        self.assertEqual(joined, "الموعد النهائي للتسجيل")
+
+    def test_register_tool_blocks_not_started_event(self) -> None:
+        actions: list[dict] = []
+        tools = self.agent._make_tools(
+            student_context={"id": 1, "name": "Lujaen", "registrations": []},
+            platform_events=[
+                {
+                    "slug": "uiux-figma-maan",
+                    "title": "UI/UX Product Design with Figma - Ma'an (Spring 2027)",
+                    "type": "course",
+                    "registration_status": "not_started",
+                    "registration_start_date": "2027-01-10",
+                    "is_registration_open": False,
+                    "display_status": "upcoming",
+                }
+            ],
+            site_context={},
+            cv_preview="",
+            collected_memories=[],
+            collected_actions=actions,
+            embed_provider=None,
+        )
+        reg_tool = next(t for t in tools if t.name == "register_in_event")
+        out = reg_tool.invoke({"event_slug_or_title": "uiux-figma-maan"})
+        self.assertIn("NOT started yet", out)
+        self.assertEqual(actions, [])
+
     def test_scoped_event_guardrail(self) -> None:
         ev = {
             "slug": "ai-rag-hackathon",
@@ -96,6 +133,144 @@ class RafeeqRegressionTests(unittest.TestCase):
         self.assertTrue(_is_on_topic_for_scoped_fallback(_AUTO_EVENT_SUMMARY_MARKER.lower(), ev))
         self.assertTrue(_is_on_topic_for_scoped_fallback("شو شروط هذه الفعالية", ev))
         self.assertFalse(_is_on_topic_for_scoped_fallback("أعطني فعاليات ثانية غير هذه", ev))
+
+    def test_full_participant_profile_visibility_and_action_tools(self) -> None:
+        import json
+
+        actions: list[dict] = []
+        student = {
+            "id": 42,
+            "name": "Lujaen",
+            "email": "lujaen@example.com",
+            "phone": "+962791234567",
+            "major": "data_ai",
+            "major_label": "علوم البيانات والذكاء الاصطناعي",
+            "city": "amman",
+            "city_label": "عمان",
+            "open_to_opportunities": True,
+            "profile_completion": 85,
+            "skills": ["Python", "React"],
+            "interests": ["LLMs", "UI/UX"],
+            "experience": [{"title": "AI Intern", "organization": "Eventify", "period": "2026"}],
+            "courses": [{"id": 7, "title": "Deep Learning", "provider": "Coursera"}],
+            "submissions": [{"id": 9, "title": "Smart Chatbot", "link": "https://github.com/test/bot"}],
+            "led_teams": [{"id": 5, "name": "Alpha", "join_requests": [{"member_id": 11, "user_name": "Sara"}]}],
+            "unread_notifications_count": 2,
+            "notifications": [{"id": "n-1", "type": "team_join", "message": "Sara requested to join", "read": False}],
+        }
+        tools = self.agent._make_tools(
+            student_context=student,
+            platform_events=[],
+            site_context={},
+            cv_preview="",
+            collected_memories=[],
+            collected_actions=actions,
+            embed_provider=None,
+        )
+        by_name = {t.name: t for t in tools}
+
+        profile_text = by_name["get_student_profile"].invoke({})
+        self.assertIn("lujaen@example.com", profile_text)
+        self.assertIn("+962791234567", profile_text)
+        self.assertIn("LLMs, UI/UX", profile_text)
+        self.assertIn("#5:Alpha", profile_text)
+        self.assertIn("UnreadNotifs: 2", profile_text)
+
+        by_name["update_student_profile"].invoke({
+            "phone": "+962790000000",
+            "interests": ["AI Agents"],
+            "experience": [{"title": "ML Engineer", "organization": "Lab", "period": "2026"}],
+        })
+        by_name["remove_profile_skills"].invoke({"skills": ["React"]})
+        by_name["add_challenge_submission"].invoke({"title": "RAG Demo", "link": "https://example.com/rag"})
+        by_name["respond_team_join_request"].invoke({"team_name_or_id": "Alpha", "applicant_name_or_id": "11", "accept": True})
+        by_name["mark_notifications_read"].invoke({"notification_id": "all"})
+        by_name["delete_long_term_memory"].invoke({"fact_id_or_text": "prefers evening workshops"})
+
+        self.assertEqual([a["type"] for a in actions], [
+            "update_profile",
+            "remove_skills",
+            "add_submission",
+            "respond_join_request",
+            "mark_notifications_read",
+            "delete_memory",
+        ])
+        self.assertEqual(actions[0]["interests"], ["AI Agents"])
+        self.assertEqual(actions[0]["experience"][0]["title"], "ML Engineer")
+        self.assertEqual(actions[3]["accept"], True)
+
+    def test_followup_prompt_forbids_repeated_greeting_and_varies_openings(self) -> None:
+        msgs = self.agent._build_lc_messages(
+            message="سجليني بهالورشة",
+            history=[{"role": "user", "content": "مرحبا"}, {"role": "ai", "content": "يا هلا!"}],
+            language="ar",
+            rag_hits=[],
+            long_term_memories=[],
+            student_context={"id": 2, "name": "لجين"},
+            platform_events=[],
+            site_context={},
+            cv_preview="",
+            reply_to=None,
+            image_b64=None,
+            image_mime=None,
+            is_tiny_local=False,
+        )
+        sys_text = msgs[0].content
+        self.assertIn("يُمنع تماماً", sys_text)
+        self.assertIn("صديقة مقرّبة", sys_text)
+
+        greeting = _pick_varied_greeting("ar", {"name": "لجين محمد"})
+        self.assertIn("لجين", greeting)
+        self.assertNotIn("أهلاً بك", greeting)
+
+    def test_off_topic_scope_guard_and_unrelated_rag_fallback_filter(self) -> None:
+        self.assertTrue(_is_off_topic_query(_norm_ar("طيب اعطيني وصفة الكبسة")))
+        self.assertFalse(_is_off_topic_query(_norm_ar("بدي دورة برمجة تطبيق وصفات طبخ")))
+
+        res = asyncio.run(
+            self.agent.run(
+                message="طيب اعطيني وصفة الكبسة",
+                history=[{"role": "ai", "content": "الملف الشخصي"}],
+                long_term_memories=[],
+                student_context={"id": 11, "name": "لجين"},
+                platform_events=[],
+                reply_to=None,
+                language="ar",
+                provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+            )
+        )
+        self.assertEqual(res["tools_used"], ["scope_guard"])
+        self.assertIn("EVENTIFY", res["reply"])
+        self.assertEqual(res["sources"], [])
+
+        async def collect_stream() -> list[dict]:
+            events = []
+            async for item in self.agent.stream_run(
+                message="طيب اعطيني وصفة الكبسة",
+                history=[],
+                long_term_memories=[],
+                student_context={"id": 11, "name": "لجين"},
+                platform_events=[],
+                reply_to=None,
+                language="ar",
+                provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+            ):
+                events.append(item)
+            return events
+
+        stream_events = asyncio.run(collect_stream())
+        done_evt = next(e for e in stream_events if e.get("type") == "done")
+        self.assertEqual(done_evt["tools_used"], ["scope_guard"])
+        self.assertIn("EVENTIFY", done_evt["reply"])
+
+        fallback = _build_grounded_fallback(
+            "ar",
+            [{"title": "Profile Guide", "text": "إدارة الملف الشخصي والسيرة الذاتية"}],
+            warning="429 Resource Exhausted",
+            message="سؤال عام عشوائي",
+        )
+        self.assertNotIn("إدارة الملف الشخصي", fallback)
+        self.assertIn("Rate Limit", fallback)
 
 
 if __name__ == "__main__":

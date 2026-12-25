@@ -2,6 +2,7 @@ import AppLangToggle from '../../components/app/AppLangToggle'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
 import { getSession, getToken } from '../../services/api'
 import { rafeeqService } from '../../services/rafeeqService'
@@ -429,6 +430,7 @@ function PeekingRobot({ phase, typingLength, ar }) {
 
 export default function Rafeeq() {
     const { language } = useLanguage()
+    const { refresh: refreshAuth } = useAuth()
     const ar = language === 'ar'
 
     const [chats, setChats] = useState(loadChats)
@@ -752,6 +754,10 @@ export default function Rafeeq() {
 
         const replyText = apiRes?.reply || buildDemoReply(clean, ar).text
         setIsThinking(false)
+
+        if (apiRes?.fromServer && Array.isArray(apiRes?.actions) && apiRes.actions.some((a) => a.ok)) {
+            refreshAuth().catch(() => {})
+        }
 
         if (liveStreamingActive) {
             setStreamingId(null)
@@ -1188,22 +1194,6 @@ export default function Rafeeq() {
                                     >
                                         <RichMessageContent text={bodyText} />
                                         {isStreaming && <span className="rfq-cursor" aria-hidden="true" />}
-                                        {!isStreaming && Array.isArray(msg.sources) && msg.sources.length > 0 && (
-                                            <div className="mt-2 pt-2 border-t border-outline-variant/50 flex flex-wrap items-center gap-1.5">
-                                                <span className="text-[10px] font-semibold text-on-surface-variant flex items-center gap-1">
-                                                    <span className="material-symbols-outlined" style={{ fontSize: 12 }}>menu_book</span>
-                                                    {ar ? 'المصادر:' : 'Sources:'}
-                                                </span>
-                                                {[...new Map(msg.sources.map((s) => [s.title, s])).values()].slice(0, 3).map((src, sIdx) => (
-                                                    <span
-                                                        key={`src-${msg.id}-${sIdx}`}
-                                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-container text-[10px] font-medium text-on-surface-variant border border-outline-variant/50"
-                                                    >
-                                                        <span>{src.title}</span>
-                                                    </span>
-                                                ))}
-                                            </div>
-                                        )}
                                     </div>
                                 ) : (
                                     <div

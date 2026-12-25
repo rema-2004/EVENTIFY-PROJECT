@@ -79,6 +79,9 @@ export default function Explore() {
         ])
             .then(([evRes, matchRes]) => {
                 if (!alive) return
+                const activeEvents = evRes.status === 'fulfilled'
+                    ? evRes.value.items.filter((ev) => ev?.display_status !== 'ended')
+                    : []
                 if (evRes.status === 'fulfilled') {
                     setEvents(evRes.value.items)
                 } else {
@@ -87,7 +90,8 @@ export default function Explore() {
                 if (matchRes.status === 'fulfilled' && matchRes.value) {
                     const feed = matchRes.value
                     setMatchFeed(feed)
-                    const hasSameField = (feed.events || []).some((e) => e.same_field)
+                    const activeSlugs = new Set(activeEvents.map((e) => e.slug))
+                    const hasSameField = (feed.events || []).some((e) => e.same_field && (!activeSlugs.size || activeSlugs.has(e.slug)))
                     if (!(searchParams.get('q') || '').trim() && feed.profile_analysis?.has_signal && hasSameField) {
                         setSameFieldOnly(true)
                     }
@@ -150,7 +154,9 @@ export default function Explore() {
     ]
 
     const ALL_CARDS = applyEventMatches(
-        events.map((ev) => eventToCard(ev, ar)),
+        events
+            .filter((ev) => ev?.display_status !== 'ended')
+            .map((ev) => eventToCard(ev, ar)),
         matchFeed?.events || [],
     )
 

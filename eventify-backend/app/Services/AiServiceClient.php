@@ -18,6 +18,7 @@ use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\TeamMember;
 use App\Models\User;
+use App\Support\ProfileOptions;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -95,14 +96,55 @@ class AiServiceClient
 
         $notifications = $user->notifications()
             ->latest()
-            ->limit(15)
+            ->limit(20)
             ->get()
             ->map(fn ($n) => [
+                'id' => $n->id,
                 'type' => class_basename($n->type),
+                'kind' => $n->data['kind'] ?? null,
+                'message' => $n->data['message'] ?? '',
                 'read' => !is_null($n->read_at),
                 'data' => $n->data,
                 'created_at' => optional($n->created_at)->toDateString(),
             ])
+            ->all();
+
+        $ledTeams = Team::query()
+            ->where('created_by', $user->id)
+            ->with([
+                'event:id,slug,title',
+                'approvedMembers.user:id,name',
+                'pendingRequests.user:id,name,major',
+                'pendingInvitations.invitee:id,name,email',
+            ])
+            ->latest('id')
+            ->limit(15)
+            ->get()
+            ->map(fn (Team $t) => [
+                'id' => $t->id,
+                'name' => $t->name,
+                'event_title' => $t->event?->title,
+                'event_slug' => $t->event?->slug,
+                'status' => $t->status,
+                'submission_status' => $t->submission_status,
+                'is_recruiting' => (bool) $t->is_recruiting,
+                'vacancy_role' => $t->vacancy_role,
+                'vacancy_skills' => $t->vacancy_skills ?? [],
+                'max_members' => $t->max_members,
+                'members' => $t->approvedMembers->map(fn (TeamMember $m) => $m->user?->name)->filter()->values()->all(),
+                'join_requests' => $t->pendingRequests->map(fn (TeamMember $m) => [
+                    'member_id' => $m->id,
+                    'user_id' => $m->user_id,
+                    'user_name' => $m->user?->name,
+                    'major' => $m->user?->major,
+                ])->values()->all(),
+                'pending_invitations' => $t->pendingInvitations->map(fn (TeamInvitation $i) => [
+                    'id' => $i->id,
+                    'invitee_name' => $i->invitee?->name,
+                    'invitee_email' => $i->invitee?->email,
+                ])->values()->all(),
+            ])
+            ->values()
             ->all();
 
         $savedPosts = SavedPost::query()
@@ -222,10 +264,17 @@ class AiServiceClient
             'id' => $user->id,
             'role' => $user->role,
             'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->phone,
             'major' => $user->major,
+            'major_label' => ProfileOptions::majorLabel($user->major),
             'headline' => $user->headline,
+            'location' => $user->location,
             'city' => $user->city,
+            'city_label' => ProfileOptions::cityLabel($user->city),
             'about' => $user->about,
+            'open_to_opportunities' => (bool) ($user->open_to_opportunities ?? true),
+            'profile_completion' => $user->role === User::ROLE_USER ? $user->profileCompletion() : null,
             'interests' => $user->interests ?? [],
             'experience' => $user->experience ?? [],
             'has_cv' => filled($user->cv_path),
@@ -233,10 +282,12 @@ class AiServiceClient
             'cv_file_b64' => $cvB64,
             'skills' => $user->skills->pluck('name')->values()->all(),
             'registrations' => $user->registrations->take(25)->map(fn ($r) => [
+                'id' => $r->id,
                 'status' => $r->status,
                 'event_title' => $r->event?->title,
                 'event_slug' => $r->event?->slug,
                 'event_type' => $r->event?->type,
+                'registered_at' => optional($r->registered_at)->toDateString(),
             ])->filter(fn ($r) => filled($r['event_title']))->values()->all(),
             'saved_opportunities' => $user->savedOpportunities->take(25)->map(fn ($s) => [
                 'title' => $s->event?->title,
@@ -248,22 +299,28 @@ class AiServiceClient
                 'incoming' => $incomingInvitations,
                 'outgoing' => $outgoingInvitations,
             ],
-            'courses' => $user->courses->take(20)->map(fn ($c) => [
+            'courses' => $user->courses->take(25)->map(fn ($c) => [
+                'id' => $c->id,
                 'title' => $c->title,
                 'provider' => $c->provider,
+                'completed_at' => optional($c->completed_at)->toDateString(),
             ])->values()->all(),
-            'submissions' => $user->challengeSubmissions->take(15)->map(fn ($c) => [
+            'submissions' => $user->challengeSubmissions->take(20)->map(fn ($c) => [
+                'id' => $c->id,
                 'title' => $c->title,
                 'link' => $c->link,
                 'description' => Str::limit((string) $c->description, 400),
             ])->values()->all(),
             'teams' => $user->teamMemberships->take(15)->map(fn ($m) => [
+                'team_id' => $m->team_id,
                 'team_name' => $m->team?->name,
                 'role' => $m->role,
                 'status' => $m->status,
                 'event_title' => $m->team?->event?->title,
                 'event_slug' => $m->team?->event?->slug,
             ])->filter(fn ($t) => filled($t['team_name']))->values()->all(),
+            'led_teams' => $ledTeams,
+            'unread_notifications_count' => $user->unreadNotifications()->count(),
             'notifications' => $notifications,
             'admin_overview' => $adminOverview,
         ];
@@ -282,7 +339,7 @@ class AiServiceClient
             ])
             ->orderByDesc('start_date')
             ->limit($limit)
-            ->get(['id', 'organization_id', 'slug', 'title', 'type', 'location', 'description', 'requirements', 'start_date', 'end_date', 'registration_deadline', 'capacity'])
+            ->get(['id', 'organization_id', 'slug', 'title', 'type', 'location', 'description', 'requirements', 'start_date', 'end_date', 'registration_start_date', 'registration_deadline', 'capacity'])
             ->map(fn (Event $e) => [
                 'id' => $e->id,
                 'slug' => $e->slug,
@@ -295,7 +352,12 @@ class AiServiceClient
                 'requirements' => Str::limit((string) $e->requirements, 500),
                 'start_date' => optional($e->start_date)->toDateString(),
                 'end_date' => optional($e->end_date)->toDateString(),
+                'registration_start_date' => optional($e->registration_start_date)->toDateString(),
                 'registration_deadline' => optional($e->registration_deadline)->toDateString(),
+                'registration_status' => $e->registrationStatus(),
+                'is_registration_open' => $e->isRegistrationOpen(),
+                'display_status' => $e->displayStatus(),
+                'is_full' => $e->isFull(),
                 'capacity' => $e->capacity,
                 'active_registrations_count' => $e->active_registrations_count,
                 'prize' => $e->competition?->prize,

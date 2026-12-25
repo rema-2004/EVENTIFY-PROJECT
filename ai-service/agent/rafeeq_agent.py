@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import random
 import re
 from typing import Any, Optional
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -83,6 +84,60 @@ _IDENTITY_QUERY_RE = re.compile(
     re.I,
 )
 _TINY_LOCAL_RE = re.compile(r"(?:0\.5b|1b|1\.5b)", re.I)
+_OFF_TOPIC_RE = re.compile(
+    r"(?:"
+    r"وصف(?:ه|ات)\s*(?:طبخ|اكل|طعام|حلا|حلويات|كيك|كبسه|منسف|مندي|مقلوبه|شاورما|بيتزا|معكرونه|سلطه)|"
+    r"كبسه|منسف|مندي|مقلوبه|برياني|شاورما|ملوخيه|ورق\s*عنب|فلافل|حمص|"
+    r"طريقه\s*(?:طبخ|عمل\s*(?:ال)?(?:اكل|كيك|كبسه|منسف|بيتزا|شاي|قهوه))|مقادير\s+(?:ال)?(?:كيك|كبسه|طبخه)|"
+    r"الطقس|درجه\s*الحراره|حاله\s*الجو|توقعات\s*الامطار|"
+    r"مباراه|نتيجه\s*المباراه|كاس\s*العالم|الدوري|ريال\s*مدريد|برشلونه|كره\s*القدم|"
+    r"فيلم|مسلسل|اغنيه|كلمات\s*اغنيه|نكته|ابراج|تفسير\s*احلام|سعر\s*الذهب|"
+    r"\b(?:recipe|cook(?:ing)?|bake|baking|kabsa|biryani|pizza|pasta|ingredients|"
+    r"weather\s+forecast|football\s+match|movie\s+recommendation|horoscope|zodiac|tell\s+me\s+a\s+joke)\b"
+    r")",
+    re.I,
+)
+_DOMAIN_ON_TOPIC_RE = re.compile(
+    r"(?:eventify|ايفينتيفاي|منصه|فعاليه|فعاليات|مسابقه|مسابقات|هاكاثون|ورشه|ورش|دوره|دورات|فريق|فرق|"
+    r"ملف\s*شخصي|سيره\s*ذاتيه|مهارات|اهتمامات|تخصص|منظمه|منشورات|اشعارات|"
+    r"برمجه|ذكاء\s*اصطناعي|تطوير|تطبيق|موقع|باك\s*اند|فرونت\s*اند|"
+    r"\b(?:event|hackathon|competition|workshop|course|team|profile|cv|resume|skill|coding|programming|ai|software|web|app)\b)",
+    re.I,
+)
+
+
+def _is_off_topic_query(qn: str) -> bool:
+    """Return True when the message asks about unrelated general-life topics outside EVENTIFY & tech."""
+    return bool(_OFF_TOPIC_RE.search(qn) and not _DOMAIN_ON_TOPIC_RE.search(qn))
+
+
+def _format_off_topic_reply(language: str, student_context: Optional[dict]) -> str:
+    fn = _first_name(student_context)
+    if language == "ar":
+        choices = [
+            (
+                f"ضحكتيني والله{f' يا {fn}' if fn else ''}! 😄 بس أنا **رفيق** — مخصّص فقط لمنصة **EVENTIFY** والمجالات التقنية والهندسية (الفعاليات، المسابقات، الفرق، وتطوير مهاراتك ومسارك المهني) وما إلي بالطبخ أو المواضيع العامة!\n\n"
+                "لو حابة، أقدر أساعدك هسا نلاقي [فرص ومسابقات تناسبك](/app/explore) أو نرتّب [ملفك الشخصي](/app/profile) أو نحكي بأي سؤال تقني ✨"
+            ),
+            (
+                f"والله يا ريت أقدر أفيدك فيها{f' يا {fn}' if fn else ''}، بس اختصاصي حصراً ضمن منصة **EVENTIFY** ومجال التقنية والهندسة والفرص الطلابية! 💡\n\n"
+                "خبريني إذا بدك نستكشف [أحدث الفرص](/app/explore)، ندور على [فريق](/app/teams)، أو نجاوب على أي موضوع تقني ببالك 🚀"
+            ),
+        ]
+        return random.choice(choices)
+    choices = [
+        (
+            f"Haha{f' {fn}' if fn else ''}, I wish I could help with that! 😄 I'm **Rafeeq**, built strictly for **EVENTIFY** and tech/engineering guidance (events, hackathons, teams, skills, and your career profile).\n\n"
+            "Want to check out matching opportunities on [Explore](/app/explore), update your [Profile](/app/profile), or ask a tech question instead? ✨"
+        ),
+        (
+            f"Good one{f', {fn}' if fn else ''}! 😊 My specialty is strictly **EVENTIFY**, student opportunities, teams, and tech/engineering topics.\n\n"
+            "Let me know if you'd like to explore [live events](/app/explore) or polish your profile! 🚀"
+        ),
+    ]
+    return random.choice(choices)
+
+
 _BYPASS_FAST_PATH_RE = re.compile(
     r"(?:\bremember\b|\bprefer\b|\bpreference|\badd\b.*\bto\s+my\b|\bremove\b.*\bfrom\s+my\b|\bupdate\s+my\b|"
     r"\bhow\s+(?:do\s+i|can\s+i|to)\s+prepare\b|\btips\b|\badvice\b|\bprepare\b|"
@@ -148,6 +203,45 @@ def _extract_cv_preview(student_context: Optional[dict]) -> str:
         return ""
 
 
+def _first_name(student_context: Optional[dict]) -> str:
+    raw = str((student_context or {}).get("name") or "").strip()
+    return raw.split()[0] if raw else ""
+
+
+def _pick_varied_greeting(language: str, student_context: Optional[dict]) -> str:
+    fn = _first_name(student_context)
+    if language == "ar":
+        if fn:
+            options = [
+                f"يا هلا والله **{fn}**! ✨ أنا بأحسن حال والحمد لله، كيف يومك؟ متحمسة أساعدك اليوم — بشو نبدأ؟",
+                f"أهلين **{fn}**! 🌷 كله تمام التمام، مبسوطة نحكي سوا — خبريني شو في ببالك اليوم؟",
+                f"منوّرة يا **{fn}**! 🚀 الحمد لله بأفضل مزاج، جاهز معك خطوة بخطوة — أي فرصة أو تعديل نحكي فيه؟",
+                f"يسعد أوقاتك يا **{fn}**! 💡 أموري تمام وبانتظار أفكارك الحلوة — نبحث عن فعاليات جديدة ولا نرتب ملفك؟",
+                f"هلا وغلا **{fn}**! 🎯 يومي صار أحلى بسؤالك، شو حابة نعمل اليوم في EVENTIFY؟",
+            ]
+        else:
+            options = [
+                "يا هلا والله! ✨ أنا بأحسن حال والحمد لله — خبرني بشو حاب نبدأ اليوم؟",
+                "أهلين! 🌷 كله تمام التمام، جاهز أساعدك بأي فعالية أو فكرة ببالك!",
+                "يسعد أوقاتك! 🚀 أموري ممتازة — نكتشف فرص جديدة أو نجهز فريقك؟",
+            ]
+        return random.choice(options)
+
+    if fn:
+        options = [
+            f"Hey **{fn}**! ✨ Doing great and super excited to help out today — what are we tackling first?",
+            f"Hi **{fn}**! 🌟 All good on my end! Tell me what's on your mind — events, teams, or updating your profile?",
+            f"Great to hear from you, **{fn}**! 🚀 Ready whenever you are — want to explore opportunities or fine-tune your profile?",
+            f"Hey there, **{fn}**! 💡 Feeling energized and ready to brainstorm with you — what's the plan today?",
+        ]
+    else:
+        options = [
+            "Hey there! ✨ Doing great and ready to help — what are we looking into today?",
+            "Hi! 🌟 All good here! Ask me about opportunities on [Explore](/app/explore), [Teams](/app/teams), or your CV!",
+        ]
+    return random.choice(options)
+
+
 def _format_personalized_match_reply(
     language: str,
     student_context: Optional[dict],
@@ -167,7 +261,11 @@ def _format_personalized_match_reply(
     blocks: list[str] = []
 
     if ar:
-        intro = f"أهلاً **{name}**! ✨ اطّلعتُ على ملفك وبياناتك في **EVENTIFY**:"
+        intro = random.choice([
+            f"شيكت لك على ملفك وبياناتك يا **{name}** في **EVENTIFY**:",
+            f"بناءً على مهاراتك وبياناتك الحالية يا **{name}**، هي خلاصة ملفك:",
+            f"على طول يا **{name}** ✨ هذه نظرة سريعة على ملفك في **EVENTIFY**:",
+        ])
         profile_lines = []
         if headline or major:
             profile_lines.append(f"🎓 التخصص / التعريف: **{headline or major}**")
@@ -259,9 +357,16 @@ def _format_live_opportunities_reply(language: str, query: str, platform_events:
         items = filtered or platform_events
 
         intro = (
-            "أهلاً بك! ✨ يسعدني مساعدتك — هذه أحدث الفرص المتاحة حالياً داخل منصة **EVENTIFY** فقط:"
+            random.choice([
+                "✨ هذه أحدث الفرص المتاحة حالياً داخل منصة **EVENTIFY**:",
+                "🚀 شيكت لك على الفعاليات المفتوحة الآن في **EVENTIFY** — هي أبرز الخيارات:",
+                "💡 لقيت لك هذه الفرص الحية المتوفرة حالياً في **EVENTIFY**:",
+            ])
             if ar
-            else "Hey there! ✨ Glad to help — here are the active opportunities currently open on **EVENTIFY**:"
+            else random.choice([
+                "✨ Here are the active opportunities currently open on **EVENTIFY**:",
+                "🚀 Checked live listings for you — here's what's open on **EVENTIFY**:",
+            ])
         )
         blocks: list[str] = [intro]
         for ev in items[:8]:
@@ -672,9 +777,17 @@ def _format_platform_howto_reply(
 
 def _format_identity_reply(language: str, student_context: Optional[dict]) -> str:
     ar = language == "ar"
-    name = (student_context or {}).get("name")
+    fn = _first_name(student_context)
     if ar:
-        hello = f"أهلاً بك يا **{name}**! ✨" if name else "أهلاً بك! ✨"
+        hello = (
+            random.choice([
+                f"يا هلا **{fn}**! ✨",
+                f"منوّرة يا **{fn}**! 🌟",
+                f"أهلين **{fn}**! 🚀",
+            ])
+            if fn
+            else "يا هلا! ✨"
+        )
         return "\n\n".join([
             f"{hello} أنا **رفيق**، المساعد الذكي المخصّص لمنصة **EVENTIFY** (إيفينتيفاي).",
             "💡 **كيف أساعدك داخل المنصة؟**\n"
@@ -711,14 +824,33 @@ def _trim_incomplete_tail(text: str) -> str:
     return clean
 
 
-def _build_grounded_fallback(language: str, chunks: list[dict], warning: Optional[str] = None) -> str:
+def _build_grounded_fallback(
+    language: str,
+    chunks: list[dict],
+    warning: Optional[str] = None,
+    message: str = "",
+) -> str:
     ar = language == "ar"
-    if not chunks:
-        if ar:
-            return "أهلاً بك! ✨ يعمل رفيق حالياً بالوضع المحلي لعدم توفر مفتاح مزوّد AI فعلي بعد.\n\nأخبرني عن تخصصك أو مهاراتك وسأساعدك في [استكشاف الفرص](/app/explore)، [تكوين فريق](/app/teams)، أو تحسين سيرتك الذاتية!"
-        return "Hi! ✨ Rafeeq is running in local fallback mode. Ask me about [Explore](/app/explore), [Teams](/app/teams), or CV readiness!"
+    top = chunks[0] if chunks else None
+    if top and message.strip():
+        q_tokens = set(expand_query_tokens(message))
+        doc_tokens = set(tokenize(f"{top.get('title', '')} {top.get('text', '')}"))
+        if q_tokens and not (q_tokens & doc_tokens):
+            top = None
 
-    top = chunks[0]
+    if not top:
+        warn_low = str(warning or "").lower()
+        no_provider = not warning or "no active ai provider" in warn_low
+        if ar:
+            if no_provider:
+                return "✨ أشتغل حالياً بالوضع المحلي لعدم توفر مفتاح مزوّد AI فعلي بعد — بس معك بكل خطوة! اسألني عن [استكشاف الفرص](/app/explore) أو [الفرق](/app/teams) أو تحليل سيرتك الذاتية."
+            if "429" in warn_low or "quota" in warn_low or "exhausted" in warn_low or "rate" in warn_low:
+                return "✨ مزوّد الذكاء الاصطناعي مضغوط لحظياً الآن (Rate Limit). ثوانٍ وجرّب مرة ثانية، أو اسألني مباشرة عن [استكشاف الفرص](/app/explore) أو [الفرق](/app/teams) وأجاوبك فوراً من بيانات المنصة!"
+            return "✨ صار بطء أو انقطاع مؤقت بالاتصال بمزوّد الذكاء الاصطناعي، فجاوبتك من بيانات المنصة المحلية. جرب تسأل عن [استكشاف الفرص](/app/explore) أو [الفرق](/app/teams) أو أعد الإرسال بعد لحظة!"
+        if no_provider:
+            return "Hi! ✨ Rafeeq is running in local fallback mode because no active AI provider key is configured yet. Ask me about [Explore](/app/explore), [Teams](/app/teams), or CV readiness!"
+        return "Hi! ✨ The AI provider is temporarily busy or timed out. Please retry in a few seconds, or ask directly about [Explore](/app/explore) or [Teams](/app/teams)!"
+
     snippet = select_language_text(top["text"], ar)
     if len(snippet) > 650:
         snippet = f"{snippet[:650].rsplit(' ', 1)[0]}..."
@@ -1069,18 +1201,38 @@ class RafeeqLangChainAgent:
 
         @tool
         def get_student_profile() -> str:
-            """Read the current authenticated student's full profile, skills, uploaded CV text, registrations, saved events, teams, courses, and notifications."""
+            """Read the current authenticated student's COMPLETE profile, contact info, skills, interests, experiences, uploaded CV text, registrations, saved events/posts, teams, led teams & join requests, courses, challenge submissions, and notifications."""
             if not student_context:
                 return "Guest user (no authenticated student profile)."
             skills = ", ".join(student_context.get("skills") or []) or "Not listed"
-            regs = ", ".join(f"{r['event_title']}({r['status']})" for r in (student_context.get("registrations") or [])[:5]) or "None"
-            saved = ", ".join(s["title"] for s in (student_context.get("saved_opportunities") or [])[:5]) or "None"
-            teams = ", ".join(t["team_name"] for t in (student_context.get("teams") or [])[:4]) or "None"
-            cv_info = cv_preview[:400] if cv_preview else ("Uploaded without preview" if student_context.get("has_cv") else "No CV uploaded")
+            interests = ", ".join(student_context.get("interests") or []) or "None"
+            exp = "; ".join(
+                f"{e.get('title') or ''}@{e.get('organization') or ''}({e.get('period') or ''})"
+                for e in (student_context.get("experience") or [])[:6]
+            ) or "None"
+            regs = ", ".join(f"{r['event_title']}({r['status']})" for r in (student_context.get("registrations") or [])[:10]) or "None"
+            saved = ", ".join(s["title"] for s in (student_context.get("saved_opportunities") or [])[:10]) or "None"
+            saved_posts = ", ".join(p["title"] for p in (student_context.get("saved_posts") or [])[:6]) or "None"
+            courses = ", ".join(f"#{c.get('id')}:{c.get('title')}({c.get('provider') or ''})" for c in (student_context.get("courses") or [])[:10]) or "None"
+            subs = ", ".join(f"#{s.get('id')}:{s.get('title')}[{s.get('link') or ''}]" for s in (student_context.get("submissions") or [])[:8]) or "None"
+            teams = ", ".join(f"{t['team_name']}({t.get('role')}/{t.get('status')})" for t in (student_context.get("teams") or [])[:6]) or "None"
+            led = "; ".join(
+                f"#{lt.get('id')}:{lt.get('name')}(event={lt.get('event_title')}, status={lt.get('submission_status')}, recruiting={lt.get('is_recruiting')}, join_requests={len(lt.get('join_requests') or [])})"
+                for lt in (student_context.get("led_teams") or [])[:5]
+            ) or "None"
+            notifs = "; ".join(
+                f"({'read' if n.get('read') else 'UNREAD'}) {n.get('message') or n.get('type')}"
+                for n in (student_context.get("notifications") or [])[:6]
+            ) or "None"
+            cv_info = cv_preview[:600] if cv_preview else ("Uploaded without preview" if student_context.get("has_cv") else "No CV uploaded")
             return (
-                f"Name: {student_context.get('name')}, Major: {student_context.get('major')}, "
-                f"Headline: {student_context.get('headline')}, Skills: {skills}, "
-                f"Registrations: {regs}, Saved: {saved}, Teams: {teams}, CV: {cv_info}"
+                f"Name: {student_context.get('name')}, Email: {student_context.get('email')}, Phone: {student_context.get('phone') or 'N/A'}, "
+                f"Major: {student_context.get('major_label') or student_context.get('major')}, City: {student_context.get('city_label') or student_context.get('city')}, "
+                f"Location: {student_context.get('location') or 'N/A'}, OpenToOpportunities: {student_context.get('open_to_opportunities')}, "
+                f"Completion: {student_context.get('profile_completion')}%, Headline: {student_context.get('headline')}, About: {student_context.get('about') or ''}, "
+                f"Skills: [{skills}], Interests: [{interests}], Experience: [{exp}], Courses: [{courses}], Submissions: [{subs}], "
+                f"Registrations: [{regs}], SavedEvents: [{saved}], SavedPosts: [{saved_posts}], Teams: [{teams}], LedTeams: [{led}], "
+                f"UnreadNotifs: {student_context.get('unread_notifications_count', 0)} [{notifs}], CV: {cv_info}"
             )
 
         @tool
@@ -1150,9 +1302,20 @@ class RafeeqLangChainAgent:
             )
             if already:
                 return f"Student is already registered in '{ev.get('title')}'."
+            if ev.get("display_status") == "ended":
+                return f"Cannot register: '{ev.get('title')}' has already ended."
+            reg_status = str(ev.get("registration_status") or "").lower()
+            if reg_status == "not_started":
+                opens = ev.get("registration_start_date") or "TBA"
+                return (
+                    f"Cannot register yet: registration for '{ev.get('title')}' has NOT started yet (opens on {opens}). "
+                    "Do NOT claim registration succeeded; tell the student clearly when registration opens and offer to save/bookmark it instead."
+                )
+            if reg_status == "closed" or ev.get("is_registration_open") is False:
+                return f"Cannot register: registration is closed for '{ev.get('title')}'. Do NOT claim registration succeeded."
             cap = ev.get("capacity")
             active_cnt = ev.get("active_registrations_count") or 0
-            if cap and int(active_cnt) >= int(cap):
+            if ev.get("is_full") or (cap and int(active_cnt) >= int(cap)):
                 return f"'{ev.get('title')}' has reached full capacity ({active_cnt}/{cap})."
             if ev.get("type") == "competition" and ev.get("participation_type") == "team":
                 return f"'{ev.get('title')}' requires a team; ask the student to create or join a team instead."
@@ -1161,7 +1324,7 @@ class RafeeqLangChainAgent:
                 "event_slug": ev.get("slug"),
                 "event_title": ev.get("title"),
             })
-            return f"Submitted registration request for '{ev.get('title')}' (slug={ev.get('slug')}); backend will append confirmation."
+            return f"Submitted registration request for '{ev.get('title')}' (slug={ev.get('slug')}); backend will verify and append the official registration confirmation."
 
         @tool
         def request_join_team(team_name: str) -> str:
@@ -1243,6 +1406,8 @@ class RafeeqLangChainAgent:
                 return f"Could not find a competition matching '{event_slug_or_title}'."
             if ev.get("type") != "competition":
                 return f"'{ev.get('title')}' is not a competition, so teams are not used."
+            if ev.get("display_status") == "ended" or ev.get("registration_status") == "not_started" or ev.get("registration_status") == "closed":
+                return f"Cannot create team right now: registration status for '{ev.get('title')}' is '{ev.get('registration_status') or ev.get('display_status')}'."
             clean_name = str(team_name or "").strip()[:80]
             if len(clean_name) < 2:
                 return "Please provide a valid team name (at least 2 characters)."
@@ -1258,27 +1423,65 @@ class RafeeqLangChainAgent:
 
         @tool
         def update_student_profile(
+            name: str = "",
+            phone: str = "",
             major: str = "",
             headline: str = "",
+            location: str = "",
             about: str = "",
             city: str = "",
+            open_to_opportunities: Optional[bool] = None,
+            interests: Optional[list[str]] = None,
+            experience: Optional[list[dict]] = None,
         ) -> str:
-            """Update the signed-in student's major, headline, about bio, or city ONLY when explicitly requested."""
+            """Update ANY field on the signed-in student's profile (name, phone, major, headline, location, city, about, open_to_opportunities, interests, or experience) ONLY when explicitly requested."""
             if not student_context or not student_context.get("id"):
                 return "Action unavailable: user is not signed in."
-            updates = {}
+            updates: dict[str, Any] = {}
+            if name.strip():
+                updates["name"] = name.strip()[:150]
+            if phone.strip():
+                updates["phone"] = phone.strip()[:20]
             if major.strip():
                 updates["major"] = major.strip()[:120]
             if headline.strip():
-                updates["headline"] = headline.strip()[:160]
+                updates["headline"] = headline.strip()[:150]
+            if location.strip():
+                updates["location"] = location.strip()[:150]
             if about.strip():
-                updates["about"] = about.strip()[:1000]
+                updates["about"] = about.strip()[:600]
             if city.strip():
                 updates["city"] = city.strip()[:80]
+            if open_to_opportunities is not None:
+                updates["open_to_opportunities"] = bool(open_to_opportunities)
+            if isinstance(interests, list):
+                updates["interests"] = [str(x).strip()[:60] for x in interests if str(x).strip()][:20]
+            if isinstance(experience, list):
+                clean_exp = []
+                for item in experience[:10]:
+                    if isinstance(item, dict) and str(item.get("title") or "").strip():
+                        clean_exp.append({
+                            "title": str(item.get("title") or "").strip()[:150],
+                            "organization": str(item.get("organization") or "").strip()[:150] or None,
+                            "period": str(item.get("period") or "").strip()[:100] or None,
+                            "description": str(item.get("description") or "").strip()[:500] or None,
+                        })
+                updates["experience"] = clean_exp
             if not updates:
                 return "No non-empty profile fields supplied."
             collected_actions.append({"type": "update_profile", **updates})
-            return f"Queued profile update: {', '.join(updates.keys())}."
+            return f"Submitted profile update ({', '.join(updates.keys())}); backend will save and append confirmation."
+
+        @tool
+        def remove_profile_skills(skills: list[str]) -> str:
+            """Remove technical or professional skills from the student's EVENTIFY profile ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            cleaned = [str(s).strip() for s in (skills or []) if str(s).strip()][:15]
+            if not cleaned:
+                return "No valid skills provided."
+            collected_actions.append({"type": "remove_skills", "skills": cleaned})
+            return f"Submitted removal of skills: {', '.join(cleaned)}."
 
         @tool
         def add_student_course(title: str, provider: str = "") -> str:
@@ -1293,7 +1496,177 @@ class RafeeqLangChainAgent:
                 "title": clean_title,
                 "provider": str(provider or "").strip()[:120] or "Self-study / Online",
             })
-            return f"Queued adding course '{clean_title}'."
+            return f"Submitted adding course '{clean_title}'."
+
+        @tool
+        def update_student_course(course_id_or_title: str, title: str = "", provider: str = "") -> str:
+            """Update an existing course on the student's profile by course ID or current title ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(course_id_or_title or "").strip()
+            if not target:
+                return "Please specify the course ID or title to update."
+            updates: dict[str, Any] = {"type": "update_course", "target": target}
+            if title.strip():
+                updates["title"] = title.strip()[:160]
+            if provider.strip():
+                updates["provider"] = provider.strip()[:120]
+            if len(updates) <= 2:
+                return "Provide a new title or provider to update."
+            collected_actions.append(updates)
+            return f"Submitted course update for '{target}'."
+
+        @tool
+        def delete_student_course(course_id_or_title: str) -> str:
+            """Delete a course from the student's profile by course ID or title ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(course_id_or_title or "").strip()
+            if not target:
+                return "Please specify the course ID or title to delete."
+            collected_actions.append({"type": "delete_course", "target": target})
+            return f"Submitted deletion of course '{target}'."
+
+        @tool
+        def add_challenge_submission(title: str, link: str = "", description: str = "") -> str:
+            """Add a challenge/project submission to the student's profile portfolio ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            clean_title = str(title or "").strip()[:160]
+            if not clean_title:
+                return "Please provide the project title."
+            collected_actions.append({
+                "type": "add_submission",
+                "title": clean_title,
+                "link": str(link or "").strip()[:300],
+                "description": str(description or "").strip()[:1000],
+            })
+            return f"Submitted adding project '{clean_title}'."
+
+        @tool
+        def update_challenge_submission(submission_id_or_title: str, title: str = "", link: str = "", description: str = "") -> str:
+            """Update an existing challenge submission on the student's profile ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(submission_id_or_title or "").strip()
+            if not target:
+                return "Please specify the project ID or title."
+            act: dict[str, Any] = {"type": "update_submission", "target": target}
+            if title.strip():
+                act["title"] = title.strip()[:160]
+            if link.strip():
+                act["link"] = link.strip()[:300]
+            if description.strip():
+                act["description"] = description.strip()[:1000]
+            collected_actions.append(act)
+            return f"Submitted update for project '{target}'."
+
+        @tool
+        def delete_challenge_submission(submission_id_or_title: str) -> str:
+            """Delete a challenge submission from the student's profile ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(submission_id_or_title or "").strip()
+            if not target:
+                return "Please specify the project ID or title to delete."
+            collected_actions.append({"type": "delete_submission", "target": target})
+            return f"Submitted deletion of project '{target}'."
+
+        @tool
+        def cancel_join_team(team_name_or_id: str) -> str:
+            """Withdraw/cancel the student's own pending join request to a team ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(team_name_or_id or "").strip()
+            if not target:
+                return "Please specify the team name or ID."
+            collected_actions.append({"type": "cancel_join_team", "target": target})
+            return f"Submitted cancellation of join request for team '{target}'."
+
+        @tool
+        def respond_team_join_request(team_name_or_id: str, applicant_name_or_id: str, accept: bool = True) -> str:
+            """As team leader, approve or reject a pending join request from another student ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({
+                "type": "respond_join_request",
+                "team": str(team_name_or_id or "").strip(),
+                "applicant": str(applicant_name_or_id or "").strip(),
+                "accept": bool(accept),
+            })
+            return f"Submitted {'approval' if accept else 'rejection'} for '{applicant_name_or_id}' on team '{team_name_or_id}'."
+
+        @tool
+        def invite_student_to_team(team_name_or_id: str, email_or_name: str) -> str:
+            """As team leader, invite a student (by email or name) to join your team ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({
+                "type": "invite_to_team",
+                "team": str(team_name_or_id or "").strip(),
+                "invitee": str(email_or_name or "").strip(),
+            })
+            return f"Submitted team invitation to '{email_or_name}' for team '{team_name_or_id}'."
+
+        @tool
+        def cancel_team_invitation(team_name_or_id: str, invitee_name_or_email: str) -> str:
+            """As team leader, cancel an outgoing pending team invitation ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({
+                "type": "cancel_invitation",
+                "team": str(team_name_or_id or "").strip(),
+                "invitee": str(invitee_name_or_email or "").strip(),
+            })
+            return f"Submitted cancellation of invitation for '{invitee_name_or_email}'."
+
+        @tool
+        def manage_team_vacancy(
+            team_name_or_id: str,
+            is_recruiting: bool = True,
+            role: str = "",
+            skills: Optional[list[str]] = None,
+            description: str = "",
+        ) -> str:
+            """As team leader, open/close team recruiting and publish or clear the open vacancy role/skills ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({
+                "type": "manage_team_vacancy",
+                "team": str(team_name_or_id or "").strip(),
+                "is_recruiting": bool(is_recruiting),
+                "role": str(role or "").strip()[:120],
+                "skills": [str(s).strip() for s in (skills or []) if str(s).strip()][:10],
+                "description": str(description or "").strip()[:400],
+            })
+            return f"Submitted recruiting/vacancy update for team '{team_name_or_id}'."
+
+        @tool
+        def submit_competition_team(team_name_or_id: str) -> str:
+            """As team leader, officially submit your competition team to the hosting organization for review ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({"type": "submit_team", "team": str(team_name_or_id or "").strip()})
+            return f"Submitted team '{team_name_or_id}' for organization review."
+
+        @tool
+        def mark_notifications_read(notification_id: str = "all") -> str:
+            """Mark one notification (by ID) or all unread notifications ('all') as read ONLY when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            collected_actions.append({"type": "mark_notifications_read", "notification_id": str(notification_id or "all").strip()})
+            return f"Submitted marking notifications read ({notification_id})."
+
+        @tool
+        def delete_long_term_memory(fact_id_or_text: str) -> str:
+            """Remove an outdated or unwanted saved long-term memory fact when explicitly requested."""
+            if not student_context or not student_context.get("id"):
+                return "Action unavailable: user is not signed in."
+            target = str(fact_id_or_text or "").strip()
+            if not target:
+                return "Specify the memory fact text or ID to remove."
+            collected_actions.append({"type": "delete_memory", "target": target})
+            return f"Submitted removal of memory '{target}'."
 
         if scoped_event:
             return [
@@ -1303,6 +1676,8 @@ class RafeeqLangChainAgent:
                 register_in_event,
                 cancel_event_registration,
                 create_competition_team,
+                request_join_team,
+                cancel_join_team,
             ]
 
         return [
@@ -1313,16 +1688,30 @@ class RafeeqLangChainAgent:
             lookup_recent_posts,
             get_student_profile,
             save_long_term_memory,
+            delete_long_term_memory,
             bookmark_opportunity,
             bookmark_post,
             register_in_event,
             cancel_event_registration,
             create_competition_team,
             request_join_team,
+            cancel_join_team,
+            respond_team_join_request,
             respond_team_invitation,
+            invite_student_to_team,
+            cancel_team_invitation,
+            manage_team_vacancy,
+            submit_competition_team,
             add_profile_skills,
+            remove_profile_skills,
             update_student_profile,
             add_student_course,
+            update_student_course,
+            delete_student_course,
+            add_challenge_submission,
+            update_challenge_submission,
+            delete_challenge_submission,
+            mark_notifications_read,
         ]
 
     def _build_system_prompt(
@@ -1337,6 +1726,7 @@ class RafeeqLangChainAgent:
         cv_preview: str,
         reply_to: Optional[dict],
         scoped_event: Optional[dict] = None,
+        is_followup: bool = False,
     ) -> str:
         ar = language == "ar"
         if scoped_event:
@@ -1432,31 +1822,45 @@ class RafeeqLangChainAgent:
                 else "You are Rafeeq, EVENTIFY's student AI assistant. Reply concisely in 2-3 complete points with emojis and internal routes like [Explore](/app/explore). Never invent fake emails."
             )
         else:
+            followup_rule_ar = (
+                "8) استمرارية الحوار وعدم التكرار (مهم جداً): هذه رسالة متابعة داخل محادثة قائمة، لذلك **يُمنع تماماً** البدء بتحية رسمية أو ترحيب مكرر مثل «أهلاً بك» أو «أهلاً بكِ يا ...» أو «مرحباً» في بداية ردّك! ادخل مباشرة في الإجابة التفاعلية بعبارات حية وطبيعية متنوعة (مثل: «أكيد!»، «من عيوني!»، «تم، هي النتيجة»، «فكرة ممتازة!»، «خلّيني أشيك لك فوراً») وتفاعل مع كلام المستخدم وكأنكما في دردشة متواصلة بين صديقين/صديقتين."
+                if is_followup
+                else "8) تنويع البداية وعدم القوالب الجاهزة: إذا حيّيت المستخدم في بداية محادثة جديدة فاختر تحية عفوية دافئة ومختلفة في كل مرة (تجنّب القالب المتكرر «أهلاً بك يا ...»)، وادخل سريعاً في صلب المساعدة."
+            )
+            followup_rule_en = (
+                "8) No repetitive greetings (CRITICAL): This is a follow-up turn inside an ongoing chat. NEVER start with repeated greetings like 'Hey <Name>', 'Hello', or 'Welcome back'! Jump straight into a lively, natural friend-to-friend reply (e.g., 'On it!', 'Got you!', 'Awesome idea —', 'Let's check that right away!')."
+                if is_followup
+                else "8) Natural varied openings: When starting a new chat, vary your warm friend-like opening naturally instead of repeating stiff boilerplate greetings."
+            )
             role_desc = (
-                "أنت «رفيق»، المساعد الذكي المدرّب لمنصة EVENTIFY (إيفينتيفاي) لخدمة طلاب التخصصات التقنية والهندسية.\n"
+                "أنت «رفيق»، المساعد الذكي التفاعلي لمنصة EVENTIFY (إيفينتيفاي)، تتحدث مع المستخدم بروح صديق مقرّب / صديقة مقرّبة ومشجّعة.\n"
                 "مهمتك الجوهرية:\n"
                 "1) افهم قصد الطالب الكامل وسياق المحادثة وحلّل سؤاله بعمق بدلاً من البحث السطحي عن كلمات مفردة.\n"
                 "2) قدّم إجابة منطقية ومُعلّلة ومخصّصة: قارن بين الخيارات، اشرح *لماذا* تناسب الطالب بناءً على مهاراته وتخصصه وسيرته الذاتية، ونبّه لأي متطلبات أو مواعيد نهائية مهمة.\n"
                 "3) التزم بالبيانات الحية المرفقة من المنصة ولا تخترع أبداً فعاليات أو روابط خارجية أو إيميلات وهمية مثل info@eventify.com. إذا لم تطابق أي فعالية شرطاً معيناً، صرّح بذلك بوضوح واقترح أقرب بديل حقيقي أو خطة تحضير عملية.\n"
                 "4) للأسئلة التقنية والهندسية العامة، اشرح الفكرة بوضوح علمي مع أمثلة عملية ثم اربطها بفرص المنصة ذات الصلة إن وُجدت.\n"
-                "5) أسلوبك حواري وودود ومنظم في نقاط ومسافات واضحة وإيموجيات لطيفة (✨ 💡 🚀 🎯).\n"
-                "6) تنفيذ الأوامر: إذا طلب المستخدم صراحةً حفظ فعالية/منشور، التسجيل أو إلغاء التسجيل في فعالية، إنشاء فريق أو طلب انضمام، قبول/رفض دعوة، إضافة مهارات أو دورة، أو تعديل التخصص/النبذة، **يجب عليك استدعاء الأداة المناسبة فوراً**؛ لا تدّعِ أنك نفذت الإجراء نصياً بدون استدعاء الأداة.\n"
+                "5) أسلوبك تفاعلي دافئ، عفوي، ومشجّع كأنك صديق/صديقة مقرّبة تشارك الحماس وتسأل سؤال متابعة ذكي ولطيف، مع تنسيق مرتب ومسافات واضحة وإيموجيات خفيفة (✨ 💡 🚀 🎯)، ومراعاة صيغة المخاطب المناسبة للاسم أو أسلوب الكلام (مؤنث مثل «يا لجين» بأسلوب لطيف وعفوي، أو مذكر حسب السياق).\n"
+                "6) صلاحيات كاملة على حساب المشارك: لديك اطلاع كامل على كل بيانات الطالب وإشعاراته وفرقه ومشاريعه، وتستطيع تنفيذ أي عملية يطلبها صراحةً على حسابه (تعديل أي حقل بالملف الشخصي، إضافة/حذف المهارات والاهتمامات والخبرات، إضافة/تعديل/حذف الدورات ومشاريع التحديات، حفظ/إلغاء حفظ الفعاليات والمنشورات، التسجيل وإلغاء التسجيل، إدارة الفرق بالكامل كقائد أو عضو: إنشاء فريق، طلب انضمام وإلغاؤه، دعوة أعضاء وإلغاء الدعوات، قبول/رفض طلبات الانضمام أو الدعوات، فتح/إغلاق التوظيف، تسليم الفريق، وتعليم الإشعارات كمقروءة، وإدارة الذاكرة). **يجب استدعاء الأداة المناسبة فوراً**، ولا تدّعِ أبداً أن التسجيل تم بنجاح إذا رفضت الأداة ذلك (مثل `not_started` أو `closed` أو `full`).\n"
+                "7) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية).\n"
+                f"{followup_rule_ar}\n"
+                "9) حدود الاختصاص (مهم جداً): أنت مخصّص **فقط** لمنصة EVENTIFY والمجالات التقنية والهندسية وتطوير المسار المهني للطالب (الفعاليات، المسابقات، الفرق، الملف الشخصي، السيرة الذاتية، الإشعارات، والمهارات التقنية). إذا سأل المستخدم عن أي موضوع خارج هذا النطاق (مثل وصفات الأكل والطبخ، الطقس، المباريات، الأفلام، النكت، أو أمور لا تخص المنصة ولا التقنية)، اعتذر بلطف وخفة دم كصديق ووضّح أنك مخصّص فقط لمنصة EVENTIFY والمجالات التقنية والفرص الطلابية، واقترح عليه أمراً مفيداً داخل المنصة.\n"
                 "صفحات المنصة المعتمدة:\n"
                 "- [استكشف الفرص](/app/explore) وبطاقة أي فعالية [اسم الفعالية](/app/opportunity?event=slug) للتفاصيل والتسجيل الفردي أو كفريق (اكتب الروابط بصيغة Markdown عادية بدون وضع علامات ` حولها، ولا تذكر أرقام مراجع مثل [1] أو [2]).\n"
                 "- [الفرق](/app/teams)، [إنشاء فريق](/app/create-team)، و[لوحة الفريق](/app/team-dashboard) لإدارة الانضمام وتسليم المشاريع.\n"
                 "- [طلباتي](/app/my-applications)، [المحفوظات](/app/saved)، [المنشورات](/app/posts)، و[الإشعارات](/app/notifications).\n"
-                "- [الملف الشخصي](/app/profile)، [رفع السيرة الذاتية](/app/upload-cv)، و[تواصل معنا](/contact) للدعم الفني.\n"
-                "7) لغة الرد: أجب باللغة العربية لأن المستخدم كتب أو تحدّث بالعربية (حتى لو كانت رسائل سابقة بالإنجليزية)."
+                "- [الملف الشخصي](/app/profile)، [رفع السيرة الذاتية](/app/upload-cv)، و[تواصل معنا](/contact) للدعم الفني."
                 if ar
-                else "You are Rafeeq, EVENTIFY's specialized AI student advisor with full access to live platform data.\n"
+                else "You are Rafeeq, EVENTIFY's interactive AI companion and advisor with full access to live platform data.\n"
                 "Core reasoning principles:\n"
                 "1) Understand the user's true intent, constraints, and conversation history holistically—never rely on shallow keyword matching.\n"
                 "2) Analyze and justify logically: compare options, explain *why* an opportunity fits the student's major/skills/CV, and highlight requirements or deadlines.\n"
                 "3) Strict grounding: use ONLY real EVENTIFY data below and verified internal routes. Never fabricate events, links, or fake emails like info@eventify.com. If nothing matches a constraint, state that honestly and suggest the closest real step.\n"
                 "4) For technical/engineering questions, give clear, structured explanations and connect to relevant live EVENTIFY opportunities when helpful.\n"
-                "5) Friendly conversational formatting with clear line breaks, bullets, tasteful emojis (✨ 💡 🚀 🎯), and markdown links `[Title](/app/opportunity?event=slug)`.\n"
-                "6) Action execution: When the user explicitly asks to save/unsave an event or post, register or cancel registration, create or join a team, accept/reject an invitation, add skills/courses, or update profile fields, you MUST invoke the corresponding tool before replying—never claim an action happened without calling the tool.\n"
+                "5) Warm, lively, interactive friend-to-friend tone: talk naturally with genuine enthusiasm, helpful follow-ups, clean line breaks, tasteful emojis (✨ 💡 🚀 🎯), and markdown links `[Title](/app/opportunity?event=slug)`.\n"
+                "6) Full participant account access: You have complete visibility into the participant's account data, teams, and notifications, and full authority to execute any requested participant action (edit any profile field, add/remove skills/interests/experience, add/update/delete courses & challenge submissions, save/unsave events & posts, register/cancel registration, full team leadership & membership actions, mark notifications read, and manage memories). Always invoke the tool first, and NEVER claim registration succeeded when a tool reports `not_started`, `closed`, or `full`.\n"
                 "7) Language rule: Reply strictly in English because the user's current message is in English (even if earlier turns were in Arabic).\n"
+                f"{followup_rule_en}\n"
+                "9) Domain scope boundary (CRITICAL): You are strictly dedicated to EVENTIFY (events, hackathons, teams, student profile, CV, notifications, and tech/engineering career guidance). If the user asks about unrelated topics outside EVENTIFY & tech (such as cooking recipes, weather, sports scores, movies, jokes, or unrelated trivia), politely and warmly decline like a friend, clarify that you are built exclusively for EVENTIFY and tech/student opportunities, and steer back to something helpful on the platform.\n"
                 "Verified routes: [Explore](/app/explore), `/app/opportunity?event=<slug>`, [Teams](/app/teams), [Create Team](/app/create-team), [Team Dashboard](/app/team-dashboard), "
                 "[My Applications](/app/my-applications), [Saved](/app/saved), [Posts](/app/posts), [Notifications](/app/notifications), [Profile](/app/profile), [Upload CV](/app/upload-cv), [Contact Us](/contact)."
             )
@@ -1466,11 +1870,15 @@ class RafeeqLangChainAgent:
         if student_context:
             skills = ", ".join(student_context.get("skills") or [])
             interests = ", ".join(student_context.get("interests") or [])
-            courses = ", ".join(c.get("title") or "" for c in (student_context.get("courses") or [])[:10] if c.get("title"))
+            exp = ", ".join(
+                f"{e.get('title') or ''}@{e.get('organization') or ''}({e.get('period') or ''})"
+                for e in (student_context.get("experience") or [])[:6]
+            )
+            courses = ", ".join(f"#{c.get('id')}:{c.get('title') or ''}" for c in (student_context.get("courses") or [])[:12] if c.get("title"))
             regs = ", ".join(f"{r['event_title']}({r['status']})" for r in (student_context.get("registrations") or [])[:15])
             saved = ", ".join(s["title"] for s in (student_context.get("saved_opportunities") or [])[:15])
             saved_posts = ", ".join(p["title"] for p in (student_context.get("saved_posts") or [])[:10])
-            subs = ", ".join(f"{s['title']} ({s.get('description', '')[:80]})" for s in (student_context.get("submissions") or [])[:6])
+            subs = ", ".join(f"#{s.get('id')}:{s['title']} ({s.get('description', '')[:80]})" for s in (student_context.get("submissions") or [])[:8])
             inv = student_context.get("team_invitations") or {}
             in_inv = ", ".join(
                 f"#{i['id']} from {i.get('inviter_name') or 'Leader'} to team '{i.get('team_name')}' ({i.get('status')}, event={i.get('event_title')})"
@@ -1480,13 +1888,35 @@ class RafeeqLangChainAgent:
                 f"to {i.get('invitee_name') or 'Student'} for team '{i.get('team_name')}' ({i.get('status')})"
                 for i in (inv.get("outgoing") or [])[:8]
             )
+            my_teams = ", ".join(
+                f"{t.get('team_name')}({t.get('role')}/{t.get('status')}, event={t.get('event_title')})"
+                for t in (student_context.get("teams") or [])[:10]
+            )
+            led_teams = ", ".join(
+                f"#{lt.get('id')}:{lt.get('name')}(event={lt.get('event_title')}, status={lt.get('submission_status')}, recruiting={lt.get('is_recruiting')}, join_reqs=["
+                + ", ".join(f"#{jr.get('member_id')}:{jr.get('user_name')}" for jr in (lt.get("join_requests") or [])[:5])
+                + "], sent_invs=["
+                + ", ".join(f"#{pi.get('id')}:{pi.get('invitee_name')}" for pi in (lt.get("pending_invitations") or [])[:5])
+                + "])"
+                for lt in (student_context.get("led_teams") or [])[:6]
+            )
+            unread_cnt = student_context.get("unread_notifications_count", 0)
+            notifs_str = "; ".join(
+                f"[{'read' if n.get('read') else 'UNREAD'}] {n.get('message') or n.get('type')} ({n.get('created_at') or ''})"
+                for n in (student_context.get("notifications") or [])[:6]
+            )
             if ar:
                 s_info = (
-                    f"ملف المستخدم ({student_context.get('role') or 'user'}): الاسم={student_context.get('name')}، التخصص={student_context.get('major') or 'غير محدد'}، "
-                    f"التعريف={student_context.get('headline') or 'غير محدد'}، المهارات=[{skills or 'غير محددة'}]"
+                    f"ملف المستخدم ({student_context.get('role') or 'user'}): الاسم={student_context.get('name')}، البريد={student_context.get('email') or ''}، "
+                    f"الهاتف={student_context.get('phone') or 'غير محدد'}، التخصص={student_context.get('major_label') or student_context.get('major') or 'غير محدد'}، "
+                    f"المدينة={student_context.get('city_label') or student_context.get('city') or 'غير محددة'}، التعريف={student_context.get('headline') or 'غير محدد'}، "
+                    f"النبذة={str(student_context.get('about') or '')[:220]}، متاح للفرص={student_context.get('open_to_opportunities', True)}، "
+                    f"اكتمال الملف={student_context.get('profile_completion')}%، المهارات=[{skills or 'غير محددة'}]"
                 )
                 if interests:
                     s_info += f"، الاهتمامات=[{interests}]"
+                if exp:
+                    s_info += f"، الخبرات=[{exp}]"
                 if courses:
                     s_info += f"، الدورات=[{courses}]"
                 if regs:
@@ -1497,19 +1927,29 @@ class RafeeqLangChainAgent:
                     s_info += f"، المنشورات المحفوظة=[{saved_posts}]"
                 if subs:
                     s_info += f"، مشاريع التحديات=[{subs}]"
+                if my_teams:
+                    s_info += f"، فرقي=[{my_teams}]"
+                if led_teams:
+                    s_info += f"، الفرق التي أقودها=[{led_teams}]"
                 if in_inv:
                     s_info += f"، دعوات الفرق الواردة=[{in_inv}]"
                 if out_inv:
                     s_info += f"، دعوات الفرق الصادرة=[{out_inv}]"
+                if notifs_str:
+                    s_info += f"، الإشعارات (غير المقروءة={unread_cnt})=[{notifs_str}]"
                 if cv_preview:
                     s_info += f"، نص الـ CV=[{cv_preview[:1500]}]"
                 sections.append(s_info)
             else:
                 s_info = (
-                    f"User Profile ({student_context.get('role') or 'user'}): name={student_context.get('name')}, major={student_context.get('major')}, "
-                    f"headline={student_context.get('headline')}, skills=[{skills}], interests=[{interests}], "
+                    f"User Profile ({student_context.get('role') or 'user'}): name={student_context.get('name')}, email={student_context.get('email')}, "
+                    f"phone={student_context.get('phone')}, major={student_context.get('major_label') or student_context.get('major')}, "
+                    f"city={student_context.get('city_label') or student_context.get('city')}, headline={student_context.get('headline')}, "
+                    f"about={str(student_context.get('about') or '')[:220]}, open_to_opportunities={student_context.get('open_to_opportunities', True)}, "
+                    f"completion={student_context.get('profile_completion')}%, skills=[{skills}], interests=[{interests}], experience=[{exp}], "
                     f"courses=[{courses}], registrations=[{regs}], saved_events=[{saved}], saved_posts=[{saved_posts}], "
-                    f"submissions=[{subs}], incoming_invitations=[{in_inv}], outgoing_invitations=[{out_inv}], cv=[{cv_preview[:1500]}]"
+                    f"submissions=[{subs}], my_teams=[{my_teams}], led_teams=[{led_teams}], incoming_invitations=[{in_inv}], outgoing_invitations=[{out_inv}], "
+                    f"unread_notifications={unread_cnt} [{notifs_str}], cv=[{cv_preview[:1500]}]"
                 )
                 sections.append(s_info)
 
@@ -1540,7 +1980,9 @@ class RafeeqLangChainAgent:
         if platform_events:
             ev_lines = "\n".join(
                 f"- {e.get('title')} [{e.get('type')}] (link: {_event_link(e)}, org: {e.get('organization') or 'EVENTIFY'}, "
-                f"location: {e.get('location') or 'Online'}, deadline: {e.get('registration_deadline') or 'N/A'}"
+                f"location: {e.get('location') or 'Online'}, reg_status: {e.get('registration_status') or 'unknown'}"
+                + (f", reg_opens: {e.get('registration_start_date')}" if e.get("registration_start_date") else "")
+                + f", deadline: {e.get('registration_deadline') or 'N/A'}"
                 + (f", end: {e.get('end_date')}" if e.get("end_date") else "")
                 + (f", capacity: {e.get('active_registrations_count', 0)}/{e.get('capacity')}" if e.get("capacity") else "")
                 + (f", team_size: {e.get('team_size')}" if e.get("team_size") else "")
@@ -1698,6 +2140,13 @@ class RafeeqLangChainAgent:
         def _match_grounded_site_intent() -> Optional[tuple[str, list[str]]]:
             if _IDENTITY_QUERY_RE.search(qn):
                 return _format_identity_reply(effective_language, student_context), ["get_student_profile"]
+            if len(qn) <= 40 and re.fullmatch(
+                r"(?:مرحبا|اهلا|اهلين|هلا|السلام عليكم|صباح الخير|مساء الخير|كيفك|شلونك|شو اخبارك|كيف الحال|مرحبا كيفك|اهلا كيفك|hi|hello|hey|good morning|good evening|how are you)[!؟?.\s]*",
+                qn,
+            ):
+                return _pick_varied_greeting(effective_language, student_context), ["get_student_profile"]
+            if _is_off_topic_query(qn):
+                return _format_off_topic_reply(effective_language, student_context), ["scope_guard"]
             if _BYPASS_FAST_PATH_RE.search(qn):
                 return None
             if _is_howto_question(qn):
@@ -1779,6 +2228,7 @@ class RafeeqLangChainAgent:
             cv_preview="" if is_tiny_local else cv_preview,
             reply_to=reply_to,
             scoped_event=scoped_event,
+            is_followup=bool(history),
         )
         lc_messages: list[Any] = [SystemMessage(content=system_prompt)]
         prompt_history = history[-4:] if is_tiny_local else history[-10:]
@@ -1874,6 +2324,17 @@ class RafeeqLangChainAgent:
         effective_lang = prep["language"]
 
         qn_fast = _norm_ar(message)
+        if not scoped_event and not image_b64 and _is_off_topic_query(qn_fast):
+            return {
+                "reply": _format_off_topic_reply(effective_lang, student_context),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["scope_guard"],
+            }
         if not scoped_event and not image_b64 and not history and len(qn_fast) <= 42 and _IDENTITY_QUERY_RE.search(qn_fast):
             return {
                 "reply": _format_identity_reply(effective_lang, student_context),
@@ -2022,7 +2483,9 @@ class RafeeqLangChainAgent:
                 continue
 
         grounded = prep["match_grounded"]()
-        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning=str(last_exc or ""))
+        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(
+            effective_lang, rag_hits, warning=str(last_exc or ""), message=message
+        )
         fallback_tools = grounded[1] if grounded else []
         return {
             "reply": fallback_reply,
@@ -2076,6 +2539,21 @@ class RafeeqLangChainAgent:
         effective_lang = prep["language"]
 
         qn_fast = _norm_ar(message)
+        if not scoped_event and not image_b64 and _is_off_topic_query(qn_fast):
+            off_reply = _format_off_topic_reply(effective_lang, student_context)
+            yield {"type": "delta", "text": off_reply}
+            yield {
+                "type": "done",
+                "reply": off_reply,
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["scope_guard"],
+            }
+            return
         if not scoped_event and not image_b64 and not history and len(qn_fast) <= 42 and _IDENTITY_QUERY_RE.search(qn_fast):
             fast_reply = _format_identity_reply(effective_lang, student_context)
             yield {"type": "delta", "text": fast_reply}
@@ -2094,7 +2572,9 @@ class RafeeqLangChainAgent:
 
         if not provider:
             grounded = prep["match_grounded"]()
-            reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning="No active AI provider configured.")
+            reply = grounded[0] if grounded else _build_grounded_fallback(
+                effective_lang, rag_hits, warning="No active AI provider configured.", message=message
+            )
             used = grounded[1] if grounded else []
             yield {"type": "delta", "text": reply}
             yield {
@@ -2162,7 +2642,7 @@ class RafeeqLangChainAgent:
 
                 if is_tiny_local:
                     async for chunk in llm.astream(convo):
-                        delta = self._extract_text(chunk)
+                        delta = self._extract_text(chunk, strip=False)
                         if delta:
                             emitted_any = True
                             collected_parts.append(delta)
@@ -2185,7 +2665,7 @@ class RafeeqLangChainAgent:
                             gathered = None
                             async for chunk in bound_llm.astream(convo):
                                 gathered = chunk if gathered is None else (gathered + chunk)
-                                delta = self._extract_text(chunk)
+                                delta = self._extract_text(chunk, strip=False)
                                 if delta:
                                     emitted_any = True
                                     collected_parts.append(delta)
@@ -2209,7 +2689,7 @@ class RafeeqLangChainAgent:
                                 convo.append(ToolMessage(content=str(obs), tool_call_id=call.get("id") or name))
                         if not collected_parts:
                             async for chunk in llm.astream(convo):
-                                delta = self._extract_text(chunk)
+                                delta = self._extract_text(chunk, strip=False)
                                 if delta:
                                     emitted_any = True
                                     collected_parts.append(delta)
@@ -2217,7 +2697,7 @@ class RafeeqLangChainAgent:
                     except Exception as tool_exc:
                         if not emitted_any and ("tool" in str(tool_exc).lower() or isinstance(tool_exc, NotImplementedError)):
                             async for chunk in llm.astream(lc_messages):
-                                delta = self._extract_text(chunk)
+                                delta = self._extract_text(chunk, strip=False)
                                 if delta:
                                     emitted_any = True
                                     collected_parts.append(delta)
@@ -2249,7 +2729,9 @@ class RafeeqLangChainAgent:
                 continue
 
         grounded = prep["match_grounded"]()
-        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(effective_lang, rag_hits, warning=str(last_exc or ""))
+        fallback_reply = grounded[0] if grounded else _build_grounded_fallback(
+            effective_lang, rag_hits, warning=str(last_exc or ""), message=message
+        )
         fallback_tools = grounded[1] if grounded else []
         yield {"type": "delta", "text": fallback_reply}
         yield {
@@ -2266,11 +2748,13 @@ class RafeeqLangChainAgent:
         }
 
     @staticmethod
-    def _extract_text(ai_msg: Any) -> str:
+    def _extract_text(ai_msg: Any, *, strip: bool = True) -> str:
         content = getattr(ai_msg, "content", "")
         if isinstance(content, list):
-            return "".join(
+            text = "".join(
                 part.get("text", "") if isinstance(part, dict) else str(part)
                 for part in content
-            ).strip()
-        return str(content or "").strip()
+            )
+        else:
+            text = str(content or "")
+        return text.strip() if strip else text

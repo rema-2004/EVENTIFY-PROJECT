@@ -86,7 +86,10 @@ export default function Profile() {
                 )}
         </div>
     )
-    useEffect(() => { loadLists() }, [loadLists])
+    useEffect(() => {
+        loadLists()
+        refresh().catch(() => {})
+    }, [loadLists, refresh])
 
     // Events, workshops and courses the student was accepted into (competitions have their own card).
     const [eventsJoined, setEventsJoined] = useState(0)
