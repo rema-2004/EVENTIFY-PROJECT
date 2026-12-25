@@ -2,6 +2,7 @@ import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { Link, useLocation } from 'react-router-dom'
+import SuccessConfetti from '../../components/shared/SuccessConfetti'
 import { useLanguage } from '../../hooks/useLanguage'
 import { readSelected, opportunityUrl } from './studentApi.js'
 
@@ -165,6 +166,7 @@ export default function RegistrationSuccess() {
 
     return (
         <>
+            <SuccessConfetti />
             <AppPageHead title={ar ? 'تم التسجيل بنجاح | EVENTIFY' : 'Registration Successful | EVENTIFY'} />
 
             {/* Task-flow header */}
