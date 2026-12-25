@@ -1792,12 +1792,12 @@ export default function Profile() {
                 </main>
 
                 {/* Right Settings Panel */}
-                <aside className="hidden lg:flex flex-col gap-3.5 self-start sticky top-[calc(72px+24px)] w-64 shrink-0 glass-sidebar border border-outline-variant/30 dark:border-white/10 rounded-2xl p-4 shadow-sm">
-                    <h3 className="flex items-center gap-2 px-1 pb-2 border-b border-outline-variant/25 dark:border-white/10 font-label-md text-label-md text-on-surface dark:text-white">
+                <aside className="hidden lg:flex flex-col gap-6 sticky top-[calc(72px+24px)] h-[calc(100vh-120px)] w-64 shrink-0 glass-sidebar border border-outline-variant/30 dark:border-white/10 rounded-2xl p-5 shadow-sm">
+                    <h3 className="flex items-center gap-2 px-1 pb-3 border-b border-outline-variant/25 dark:border-white/10 font-label-md text-label-md text-on-surface dark:text-white">
                         <span className="material-symbols-outlined text-primary text-[20px]">manage_accounts</span>
                         {ar ? 'إدارة الملف الشخصي' : 'Profile Management'}
                     </h3>
-                    <div className="flex flex-col gap-2.5">
+                    <div className="flex flex-col gap-4">
                         {[
                             {
                                 icon: 'person_edit',
