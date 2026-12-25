@@ -1,8 +1,11 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
 import { profileService } from '../../services/user/profileService.js'
+import { rafeeqService } from '../../services/rafeeqService.js'
+import { MAJORS, CITIES } from '../../utils/studentOptions.js'
+import RafeeqOnboardingAssistant from '../../components/app/onboarding/RafeeqOnboardingAssistant'
 import { toastApiError } from './studentApi.js'
 
 export default function UploadCV() {
@@ -43,61 +46,95 @@ export default function UploadCV() {
         return {
             name: userProfile?.fullName || '',
             headline: userProfile?.headline || userProfile?.education || '',
+            major: userProfile?.major || '',
+            city: userProfile?.city || '',
             location: userProfile?.location || '',
             about: userProfile?.about || '',
             skills: Array.isArray(userProfile?.skills) ? userProfile.skills : [],
+            interests: Array.isArray(userProfile?.interests) ? userProfile.interests : [],
             experience: experience.length ? experience : [{ title: '', org: '', period: '', desc: '' }],
             projects: [{ title: '', context: '', desc: '' }],
         }
     })
 
+    const [cvGreeting, setCvGreeting] = useState('')
+    const [cvQuestions, setCvQuestions] = useState([])
+    const [cvSavedByAnalyze, setCvSavedByAnalyze] = useState(false)
     const [newSkillInput, setNewSkillInput] = useState('')
     const [isSaving, setIsSaving] = useState(false)
     const [isUnlocking, setIsUnlocking] = useState(false)
     const [saveError, setSaveError] = useState('')
     const [activeTab, setActiveTab] = useState('basics') // 'basics' | 'skills' | 'experience' | 'projects'
 
-    // Trigger analysis when a file is picked or simulated
-    const startAnalysis = (fileName) => {
-        setSelectedFileName(fileName || 'resume.pdf')
+    const startAnalysis = async (file) => {
+        setSelectedFileName(file?.name || 'resume.pdf')
         setStage('analyzing')
-        setAnalyzingProgress(10)
+        setAnalyzingProgress(15)
+        setAnalyzingStep(0)
+        setSaveError('')
+
+        const progressTimer = setInterval(() => {
+            setAnalyzingProgress((p) => (p < 85 ? Math.min(85, p + 15) : p))
+            setAnalyzingStep((s) => (s < 2 ? s + 1 : s))
+        }, 650)
+
+        const res = await rafeeqService.analyzeCv(file, ar ? 'ar' : 'en', true)
+        clearInterval(progressTimer)
+        setAnalyzingProgress(100)
+        setAnalyzingStep(3)
+
+        if (res?.extracted) {
+            const ext = res.extracted
+            const exps = Array.isArray(ext.experience) && ext.experience.length
+                ? ext.experience.map((e) => ({
+                    title: e.title || '',
+                    org: e.org || e.organization || '',
+                    period: e.period || '',
+                    desc: e.desc || e.description || '',
+                }))
+                : formData.experience
+            const projs = Array.isArray(ext.projects) && ext.projects.length
+                ? ext.projects.map((p) => ({
+                    title: p.title || '',
+                    context: p.context || '',
+                    desc: p.desc || '',
+                }))
+                : formData.projects
+
+            setFormData((prev) => ({
+                ...prev,
+                name: ext.name || prev.name,
+                headline: ext.headline || prev.headline,
+                major: ext.major || prev.major,
+                city: ext.city || prev.city,
+                location: ext.location || prev.location,
+                about: ext.about || prev.about,
+                skills: Array.isArray(ext.skills) && ext.skills.length ? ext.skills : prev.skills,
+                interests: Array.isArray(ext.interests) && ext.interests.length ? ext.interests : prev.interests,
+                experience: exps,
+                projects: projs,
+            }))
+        }
+
+        setCvSavedByAnalyze(Boolean(res?.cv_saved))
+        setCvQuestions(Array.isArray(res?.questions) ? res.questions : [])
+        setCvGreeting(res?.rafeeq_message || (ar
+            ? 'تم تحليل السيرة الذاتية وتجهيز بياناتك! راجعها أو أجب على أسئلة رفيق لإكمال أي معلومات ناقصة.'
+            : 'CV analyzed! Review your extracted details or answer Rafeeq below to fill anything missing.'))
+
+        setTimeout(() => {
+            setStage('review')
+        }, 350)
     }
 
     const handleFileChange = (e) => {
         if (e.target.files && e.target.files[0]) {
-            setSelectedFile(e.target.files[0])
-            startAnalysis(e.target.files[0].name)
+            const file = e.target.files[0]
+            setSelectedFile(file)
+            setCvSavedByAnalyze(false)
+            startAnalysis(file)
         }
     }
-
-    // Step-by-step analysis animation
-    useEffect(() => {
-        if (stage !== 'analyzing') return
-
-        const steps = [
-            { pct: 30, stepIndex: 0 },
-            { pct: 60, stepIndex: 1 },
-            { pct: 85, stepIndex: 2 },
-            { pct: 100, stepIndex: 3 },
-        ]
-
-        let current = 0
-        const interval = setInterval(() => {
-            if (current < steps.length) {
-                setAnalyzingProgress(steps[current].pct)
-                setAnalyzingStep(steps[current].stepIndex)
-                current++
-            } else {
-                clearInterval(interval)
-                setTimeout(() => {
-                    setStage('review')
-                }, 500)
-            }
-        }, 600)
-
-        return () => clearInterval(interval)
-    }, [stage])
 
     // Skills handling
     const handleAddSkill = (e) => {
@@ -187,8 +224,8 @@ export default function UploadCV() {
         }
         setSaveError('')
         setIsSaving(true)
-        // The CV is uploaded first, so the profile loaded after saving already has it.
-        if (selectedFile) {
+        // The CV is uploaded first, if not already saved by analyzeCv.
+        if (selectedFile && !cvSavedByAnalyze) {
             try {
                 await profileService.uploadCv(selectedFile)
             } catch (err) {
@@ -206,9 +243,12 @@ export default function UploadCV() {
                 fullName: formData.name.trim(),
                 headline: formData.headline.trim(),
                 education: formData.headline.trim(),
+                major: formData.major || undefined,
+                city: formData.city || undefined,
                 location: formData.location.trim(),
                 about: formData.about.trim(),
                 skills: formData.skills,
+                interests: formData.interests,
                 experience: formData.experience.filter((e) => e.title.trim()),
                 projects: formData.projects.filter((p) => p.title.trim()),
                 resumeFileName: selectedFileName || 'resume.pdf',
@@ -424,6 +464,22 @@ export default function UploadCV() {
                         </span>
                     </div>
 
+                    {/* Interactive Rafeeq Missing-Fields Interviewer */}
+                    <RafeeqOnboardingAssistant
+                        ar={ar}
+                        profileDraft={formData}
+                        initialGreeting={cvGreeting}
+                        questions={cvQuestions}
+                        autoApply={true}
+                        onFieldsUpdated={(updatedFields, _merged, nextQuestions) => {
+                            setFormData((prev) => ({
+                                ...prev,
+                                ...updatedFields,
+                            }))
+                            if (Array.isArray(nextQuestions)) setCvQuestions(nextQuestions)
+                        }}
+                    />
+
                     {/* Section Switcher Tabs */}
                     <div className="flex gap-2 p-1.5 bg-[#EFEDE8] dark:bg-slate-900/80 rounded-2xl border border-black/10 dark:border-white/10 overflow-x-auto">
                         {[
@@ -475,6 +531,39 @@ export default function UploadCV() {
                                         className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
                                         placeholder={ar ? 'مثال: علوم الحاسوب والذكاء الاصطناعي' : 'e.g. Computer Science & AI'}
                                     />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                        {ar ? 'المجال / التخصص الرئيسي' : 'Primary Major'}
+                                    </label>
+                                    <select
+                                        value={formData.major || ''}
+                                        onChange={(e) => setFormData({ ...formData, major: e.target.value })}
+                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
+                                    >
+                                        <option value="">{ar ? 'غير محدد' : 'Not specified'}</option>
+                                        {MAJORS.map((m) => (
+                                            <option key={m.key} value={m.key}>{ar ? m.ar : m.en}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                                        {ar ? 'المدينة' : 'City'}
+                                    </label>
+                                    <select
+                                        value={formData.city || ''}
+                                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                                        className="w-full py-2.5 px-3.5 rounded-xl bg-[#ffffff] dark:bg-slate-950 border border-black/15 dark:border-white/15 focus:border-[color:var(--accent)] text-[#0E1116] dark:text-white text-sm focus:outline-none"
+                                    >
+                                        <option value="">{ar ? 'غير محدد' : 'Not specified'}</option>
+                                        {CITIES.map((c) => (
+                                            <option key={c.key} value={c.key}>{ar ? c.ar : c.en}</option>
+                                        ))}
+                                    </select>
                                 </div>
                             </div>
 

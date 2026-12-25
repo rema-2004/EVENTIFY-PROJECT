@@ -11,11 +11,13 @@ SEED_FILE = DATA_DIR / "seed_knowledge.json"
 PROVIDERS_FILE = DATA_DIR / "providers.json"
 INDEX_FILE = DATA_DIR / "vector_index.json"
 VECTOR_DB_FILE = DATA_DIR / "rag_vectors.sqlite"
+EMBED_CACHE_DB_FILE = DATA_DIR / "embed_cache.sqlite"
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 AI_SERVICE_PORT = int(os.getenv("AI_SERVICE_PORT", "8001"))
+AI_SERVICE_SECRET = os.getenv("AI_SERVICE_SECRET", "").strip()
 LARAVEL_API_URL = os.getenv("LARAVEL_API_URL", "http://127.0.0.1:8000/api/v1").rstrip("/")
 
 _raw_origins = os.getenv(

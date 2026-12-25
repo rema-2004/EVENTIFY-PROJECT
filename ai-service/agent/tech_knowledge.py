@@ -131,8 +131,16 @@ _TECH_TOPICS: list[dict] = [
 ]
 
 
+_COMPARISON_QUERY_RE = re.compile(
+    r"(?:\bvs\.?\b|\bversus\b|difference\s+between|\bcompare\b|comparison|الفرق\s+بين|مقارنه|قارن\s+بين|ايهم\s+افضل)",
+    re.I,
+)
+
+
 def match_tech_concept_reply(language: str, q_norm: str, platform_events: list[dict]) -> Optional[str]:
     """Return a clean, accurate explanation for common programming and engineering queries."""
+    if _COMPARISON_QUERY_RE.search(q_norm):
+        return None
     for topic in _TECH_TOPICS:
         if topic["pattern"].search(q_norm):
             ar = language == "ar"

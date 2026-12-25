@@ -4,4 +4,5 @@ __pycache__/
 .env
 data/providers.json
 data/vector_index.json
+data/*.sqlite
 data/uploads/

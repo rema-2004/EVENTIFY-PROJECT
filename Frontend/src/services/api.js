@@ -24,9 +24,21 @@ export function getToken() {
     return getCookie(TOKEN_COOKIE)
 }
 
+function clearRafeeqLocalCache() {
+    try {
+        for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+            const k = localStorage.key(i)
+            if (k && (k.startsWith('eventify_rafeeq_chats_') || k.startsWith('eventify_rafeeq_memories_'))) {
+                localStorage.removeItem(k)
+            }
+        }
+    } catch { /* storage blocked */ }
+}
+
 // Saves the Sanctum token returned by /login or /org/login, plus who it
 // belongs to ('user' covers students and admins, 'organization' is separate).
 export function saveSession({ token, accountType, role, remember = true }) {
+    clearRafeeqLocalCache()
     const options = remember ? { days: SESSION_DAYS } : {}
     setCookie(TOKEN_COOKIE, token, options)
     setCookie(ACCOUNT_COOKIE, JSON.stringify({ accountType, role }), options)
@@ -63,6 +75,7 @@ export function clearVerificationToken() {
 export function clearLocalSession() {
     removeCookie(TOKEN_COOKIE)
     removeCookie(ACCOUNT_COOKIE)
+    clearRafeeqLocalCache()
     try { localStorage.removeItem('eventify_current_participant') } catch { /* storage blocked */ }
     window.dispatchEvent(new Event(SESSION_CLEARED_EVENT))
 }

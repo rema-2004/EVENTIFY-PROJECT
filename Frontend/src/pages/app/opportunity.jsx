@@ -10,6 +10,7 @@ import {
     eventToCard, closedReasonOf, rememberSelected, readSelected, opportunityUrl, organizationUrl,
     formatDateRange, apiErrorMessage, typeMeta, fetchAllPages, daysUntil,
 } from './studentApi.js'
+import { resolveFallbackCover } from '../../utils/eventCovers.js'
 
 // Fallback detail content by category — about/requirements text is a function of
 // (cat, title); everything else is a static template keyed by category.
@@ -390,21 +391,19 @@ export default function Opportunity() {
                     {/* Main Column */}
                     <div className="ev-fade-up lg:col-span-2 space-y-6">
 
-                        {/* Hero image + match badge */}
+                        {/* Hero image */}
                         <div className="group rounded-xl overflow-hidden h-64 md:h-80 relative shadow-md">
-                            {comp.img ? (
-                                <img
-                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                                    alt={comp.title}
-                                    src={comp.img}
-                                />
-                            ) : (
-                                <div className={`w-full h-full ${comp.bgClass || 'bg-gradient-to-br from-amber-500/20 to-orange-500/10'} flex items-center justify-center`}>
-                                    <span className={`material-symbols-outlined ${comp.iconColor || 'text-amber-500'}`} style={{ fontSize: 72 }}>
-                                        {comp.icon || 'terminal'}
-                                    </span>
-                                </div>
-                            )}
+                            <img
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                                alt={comp.title}
+                                src={comp.img || resolveFallbackCover(comp)}
+                                onError={(e) => {
+                                    const fb = resolveFallbackCover(comp)
+                                    if (e.currentTarget.dataset.fallbackApplied) return
+                                    e.currentTarget.dataset.fallbackApplied = '1'
+                                    e.currentTarget.src = fb
+                                }}
+                            />
                         </div>
 
                         {/* Title block */}

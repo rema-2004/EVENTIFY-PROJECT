@@ -1,10 +1,108 @@
+import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../../hooks/useLanguage'
+import { useOnboarding } from '../../../context/OnboardingContext'
+import { useAuth } from '../../../hooks/useAuth'
+import { MAJORS, CITIES } from '../../../utils/studentOptions.js'
+import RafeeqOnboardingAssistant from './RafeeqOnboardingAssistant'
+
+function buildMissingQuestionsFromProfile(profile, ar) {
+    const qs = []
+    if (!String(profile?.headline || '').trim()) {
+        qs.push({
+            field: 'headline',
+            label: ar ? 'المسمى المهني / التخصص' : 'Professional Headline',
+            type: 'text',
+            prompt: ar
+                ? 'ما هو مسماك المهني أو تخصصك الجامعي الحالي؟ (مثال: هندسة برمجيات / طالب ذكاء اصطناعي)'
+                : 'What is your current study track or professional headline?',
+        })
+    }
+    if (!Array.isArray(profile?.skills) || profile.skills.length === 0) {
+        qs.push({
+            field: 'skills',
+            label: ar ? 'المهارات' : 'Skills',
+            type: 'tags',
+            prompt: ar
+                ? 'اذكر أهم مهاراتك والأدوات التي تتقنها (مثل Python, React, Figma).'
+                : 'What technical or creative skills do you have (e.g., Python, React, Figma)?',
+        })
+    }
+    if (!profile?.major) {
+        qs.push({
+            field: 'major',
+            label: ar ? 'المجال / التخصص الرئيسي' : 'Primary Major',
+            type: 'select',
+            prompt: ar ? 'أي مجال من التخصصات التالية يعبّر عنك أكثر؟' : 'Which primary major category fits you best?',
+            options: MAJORS.map((m) => ({ key: m.key, label: ar ? m.ar : m.en })),
+        })
+    }
+    if (!profile?.city) {
+        qs.push({
+            field: 'city',
+            label: ar ? 'المدينة' : 'City',
+            type: 'select',
+            prompt: ar ? 'في أي مدينة تقيم حالياً؟' : 'Which city are you based in?',
+            options: CITIES.map((c) => ({ key: c.key, label: ar ? c.ar : c.en })),
+        })
+    }
+    if (!String(profile?.about || '').trim()) {
+        qs.push({
+            field: 'about',
+            label: ar ? 'نبذة تعريفية' : 'About / Bio',
+            type: 'text',
+            prompt: ar ? 'اكتب جملة أو جملتين عن نفسك وأهدافك في المنصة.' : 'Tell me 1–2 sentences about yourself and your goals.',
+        })
+    }
+    if (!Array.isArray(profile?.interests) || profile.interests.length === 0) {
+        qs.push({
+            field: 'interests',
+            label: ar ? 'الاهتمامات' : 'Interests',
+            type: 'tags',
+            prompt: ar ? 'ما المجالات التي تهمّك أكثر (مثل: الهاكاثونات، الذكاء الاصطناعي، الأمن السيبراني)؟' : 'What areas interest you most (e.g., Hackathons, AI, Cybersecurity)?',
+        })
+    }
+    return qs
+}
 
 export default function WelcomeOnboarding() {
     const navigate = useNavigate()
     const { language } = useLanguage()
     const ar = language === 'ar'
+    const { userProfile, setIsProfileComplete } = useOnboarding()
+    const { refresh } = useAuth()
+    const [rafeeqChatOpen, setRafeeqChatOpen] = useState(false)
+    const [draftOverrides, setDraftOverrides] = useState({})
+
+    const mergedDraft = useMemo(() => ({
+        name: userProfile?.fullName || '',
+        headline: userProfile?.headline || '',
+        major: userProfile?.major || '',
+        city: userProfile?.city || '',
+        location: userProfile?.location || '',
+        about: userProfile?.about || '',
+        skills: userProfile?.skills || [],
+        interests: userProfile?.interests || [],
+        ...draftOverrides,
+    }), [userProfile, draftOverrides])
+
+    const initialQuestions = useMemo(
+        () => buildMissingQuestionsFromProfile(mergedDraft, ar),
+        [mergedDraft, ar],
+    )
+    const firstGreeting = useMemo(() => {
+        if (initialQuestions.length === 0) {
+            return ar
+                ? 'أهلاً بك! 🎉 بيانات ملفك مكتملة — يمكنك دخول المنصة الآن!'
+                : 'Welcome! 🎉 Your profile looks complete — ready to enter EVENTIFY!'
+        }
+        const names = initialQuestions.slice(0, 4).map((q) => q.label).join(ar ? '، ' : ', ')
+        return ar
+            ? `أهلاً بك يا ${mergedDraft.name || 'صديقي'} في إيفينتيفاي! ✨ بما أن هذه أول مرة تدخل حسابك، أستطيع تعبئة ملفك معك فوراً.\n\nلاحظت أن هذه المعلومات غير مكتملة بعد: **${names}**.\n💬 ${initialQuestions[0].prompt}`
+            : `Welcome ${mergedDraft.name || 'friend'} to EVENTIFY! ✨ Since this is your first login, I can help fill your profile right here.\n\nMissing details: **${names}**.\n💬 ${initialQuestions[0].prompt}`
+    }, [initialQuestions, mergedDraft.name, ar])
+
+    const canUnlockNow = Boolean(String(mergedDraft.headline || '').trim() && (mergedDraft.skills || []).length > 0)
 
     const handleUploadClick = () => {
         navigate('/app/upload-cv')
@@ -14,8 +112,18 @@ export default function WelcomeOnboarding() {
         navigate('/app/wizard-form')
     }
 
+    const handleEnterPlatform = async () => {
+        try {
+            await refresh()
+        } catch {
+            // ignore
+        }
+        setIsProfileComplete(true)
+        navigate('/app')
+    }
+
     return (
-        <div className="relative min-h-[88vh] flex flex-col justify-between max-w-5xl mx-auto px-4 py-6 overflow-hidden fade-in">
+        <div className="relative min-h-[82vh] flex flex-col justify-center max-w-5xl mx-auto px-4 py-6 overflow-hidden fade-in">
             {/* Ambient Background Glows */}
             <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-3xl h-96 bg-gradient-to-b from-[color:var(--accent)]/15 via-[#8B5CF6]/10 to-transparent blur-3xl pointer-events-none -z-10" />
             <div className="absolute top-1/3 -left-32 w-72 h-72 bg-[color:var(--accent)]/10 rounded-full blur-3xl pointer-events-none -z-10" />
@@ -180,117 +288,61 @@ export default function WelcomeOnboarding() {
                 </div>
             </div>
 
-            {/* Bottom Locked Events Showcase (Stunning Frosted Glass Effect) */}
-            <div className="w-full max-w-4xl mx-auto space-y-4">
-                <div className="flex items-center justify-between px-1">
-                    <div>
-                        <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                            <span className="material-symbols-outlined text-[color:var(--accent)] text-[20px]">lock</span>
-                            <span>{ar ? 'استكشف المسابقات والفعاليات العامة' : 'Explore Competitions & Events'}</span>
-                        </h3>
-                        <p className="text-xs text-slate-600 dark:text-gray-400">
-                            {ar
-                                ? 'الفعاليات مقفلة ومحمية حتى تكمل ملفك الشخصي لحساب نسبة المطابقة بالذكاء الاصطناعي'
-                                : 'Competitions are locked until your profile is ready to compute matching scores'}
-                        </p>
-                    </div>
-                    <span className="text-xs bg-[#FFF0ED] dark:bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/30 text-[#D83A1E] dark:text-[color:var(--accent)] px-3 py-1 rounded-full font-bold flex items-center gap-1.5 shadow-sm">
-                        <span className="material-symbols-outlined text-[14px]">lock</span>
-                        <span>{ar ? 'مقفلة مؤقتاً' : 'Locked'}</span>
-                    </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Locked Card 1: CTF Hackathon Preview */}
-                    <div
-                        onClick={handleUploadClick}
-                        className="relative h-48 rounded-2xl overflow-hidden border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900/70 p-5 flex flex-col justify-between cursor-pointer group shadow-sm hover:shadow-md hover:border-[color:var(--accent)]/60 dark:hover:border-[color:var(--accent)]/50 transition-all duration-300"
+            {/* First-time login: Quick Rafeeq Conversational Setup */}
+            <div className="max-w-3xl mx-auto w-full space-y-3">
+                {!rafeeqChatOpen ? (
+                    <button
+                        type="button"
+                        onClick={() => setRafeeqChatOpen(true)}
+                        className="w-full py-3.5 px-5 rounded-2xl border border-[color:var(--accent)]/35 bg-[#FFF5F2] dark:bg-[color:var(--accent)]/10 hover:bg-[#FFEBE4] dark:hover:bg-[color:var(--accent)]/20 flex items-center justify-between gap-3 transition-all cursor-pointer"
                     >
-                        {/* Background Media with rich blur */}
-                        <div
-                            className="absolute inset-0 bg-cover bg-center filter blur-md opacity-30 group-hover:scale-105 group-hover:blur-[3px] transition-all duration-700"
-                            style={{
-                                backgroundImage: `url('https://lh3.googleusercontent.com/aida-public/AB6AXuB9CEnFNI0sa64wtdt1xcbuCO2ctuePljYf3b0mGoAfsaVbTQZl6EUEKGeq_A-lCje6-84UGOy-xM_EX1fj34sF-YWMO-_0SG4_iedT1vjYrRw5UpEFxOlngZ_cDhCxJRFxyyChSuzfbQzaifbDrY-ySQm0SZNqdXFNpNdzVSiaboP2NAJ4pYTV-P32G1lYqug8kLksnCytiGNYKiUHGIacjDYyZIZ5HHucNTeyCLWQmzn3HRdmrm8n18EIgGN0AobDjfqjTG3DQkjK')`
+                        <div className="flex items-center gap-3 text-start">
+                            <div
+                                className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
+                                style={{ background: 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)' }}
+                            >
+                                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: '"FILL" 1' }}>smart_toy</span>
+                            </div>
+                            <div>
+                                <div className="text-sm font-bold text-slate-900 dark:text-white">
+                                    {ar ? 'تجهيز الحساب وتعبئة النواقص مع رفيق بالمحادثة أو الصوت' : 'Complete missing details via chat or voice with Rafeeq'}
+                                </div>
+                                <div className="text-xs text-slate-600 dark:text-gray-300">
+                                    {ar ? 'يسألك رفيق عن أي معلومة غير موجودة ويعبّئها تلقائياً في حسابك' : 'Rafeeq asks only for what is missing and saves it automatically'}
+                                </div>
+                            </div>
+                        </div>
+                        <span className="material-symbols-outlined text-[color:var(--accent)]">
+                            {ar ? 'chevron_left' : 'chevron_right'}
+                        </span>
+                    </button>
+                ) : (
+                    <div className="space-y-3">
+                        <RafeeqOnboardingAssistant
+                            ar={ar}
+                            profileDraft={mergedDraft}
+                            initialGreeting={firstGreeting}
+                            questions={initialQuestions}
+                            autoApply={true}
+                            onFieldsUpdated={(updatedFields) => {
+                                setDraftOverrides((prev) => ({ ...prev, ...updatedFields }))
+                            }}
+                            onAllComplete={() => {
+                                handleEnterPlatform()
                             }}
                         />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/70 to-slate-900/40 backdrop-blur-[3px]" />
-
-                        {/* Top Teaser */}
-                        <div className="relative z-10 flex justify-between items-start">
-                            <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white/90 text-[11px] font-semibold tracking-wider uppercase">
-                                {ar ? 'هاكاثون' : 'HACKATHON'}
-                            </span>
-                            <div className="px-2.5 py-0.5 rounded-full bg-[color:var(--accent)]/30 text-[color:var(--accent-light)] text-xs font-bold flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[13px]">lock</span>
-                                <span>{ar ? 'مقفلة' : 'Locked'}</span>
-                            </div>
-                        </div>
-
-                        {/* Center Glowing Lock Overlay */}
-                        <div className="relative z-10 flex flex-col items-center justify-center space-y-1.5 py-2">
-                            <div className="w-12 h-12 rounded-2xl bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_20px_rgb(var(--accent-rgb)/0.3)] group-hover:scale-110 group-hover:border-[color:var(--accent)] transition-all">
-                                <span className="material-symbols-outlined text-2xl animate-pulse">lock</span>
-                            </div>
-                            <span className="text-sm font-bold text-white group-hover:text-[color:var(--accent)] transition-colors">
-                                {ar ? 'أكمل ملفك الشخصي لفتح هذه الفعالية' : 'Prepare your profile to unlock'}
-                            </span>
-                            <span className="text-xs text-slate-300">
-                                {ar ? 'اضغط هنا لرفع سيرتك الذاتية وفتح الفعالية' : 'Click to upload resume & unlock'}
-                            </span>
-                        </div>
-
-                        {/* Bottom Teaser Details */}
-                        <div className="relative z-10 flex items-center justify-between text-xs text-gray-300 border-t border-white/15 pt-2">
-                            <span>{ar ? 'هاكاثون CTF 2025' : 'CTF Hackathon 2025'}</span>
-                            <span className="text-emerald-400 font-bold">{ar ? 'جائزة: $10,000' : 'Prize: $10,000'}</span>
-                        </div>
+                        {canUnlockNow && (
+                            <button
+                                type="button"
+                                onClick={handleEnterPlatform}
+                                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                            >
+                                <span className="material-symbols-outlined text-[18px]">check_circle</span>
+                                <span>{ar ? 'دخول المنصة وتصفح الفرص الآن' : 'Enter Platform & Explore Opportunities'}</span>
+                            </button>
+                        )}
                     </div>
-
-                    {/* Locked Card 2: Data Science Sprint Preview */}
-                    <div
-                        onClick={handleWizardClick}
-                        className="relative h-48 rounded-2xl overflow-hidden border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-900/70 p-5 flex flex-col justify-between cursor-pointer group shadow-sm hover:shadow-md hover:border-[color:var(--accent)]/60 dark:hover:border-[color:var(--accent)]/50 transition-all duration-300"
-                    >
-                        {/* Background Media with rich blur */}
-                        <div
-                            className="absolute inset-0 bg-cover bg-center filter blur-md opacity-30 group-hover:scale-105 group-hover:blur-[3px] transition-all duration-700"
-                            style={{
-                                backgroundImage: `url('https://lh3.googleusercontent.com/aida-public/AB6AXuBcUXLF60F3KbDnIVZepTTte_yzkhe3rkuMtXTXTMQzA1gyVuzXN1NQ0DXC7XHQBDIHEA2TXLK8EoSvioCS5PoWNoZKnVI7YeLCAxqcRtKE-cfSsrD6X3yBiiGI_J0DdnCu4vgHVOf7tn5UW93gDceqUiZ4hVu5ZCvSuDbEd3Dm8uTINHyELfvrJM4AvcW6lRAm2zAmGTlp9N7rNMUMizYToAN1_rTfY1KtEjsmeIx--zlkOzEz07DRgirbjC8bnSBfxNFTTtVBYuqf')`
-                            }}
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/70 to-slate-900/40 backdrop-blur-[3px]" />
-
-                        {/* Top Teaser */}
-                        <div className="relative z-10 flex justify-between items-start">
-                            <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-white/90 text-[11px] font-semibold tracking-wider uppercase">
-                                {ar ? 'تحدي بيانات' : 'DATA SPRINT'}
-                            </span>
-                            <div className="px-2.5 py-0.5 rounded-full bg-purple-500/30 text-purple-200 text-xs font-bold flex items-center gap-1">
-                                <span className="material-symbols-outlined text-[13px]">lock</span>
-                                <span>{ar ? 'مقفلة' : 'Locked'}</span>
-                            </div>
-                        </div>
-
-                        {/* Center Glowing Lock Overlay */}
-                        <div className="relative z-10 flex flex-col items-center justify-center space-y-1.5 py-2">
-                            <div className="w-12 h-12 rounded-2xl bg-black/50 backdrop-blur-md border border-white/20 flex items-center justify-center text-purple-400 group-hover:text-[color:var(--accent)] shadow-[0_0_20px_rgba(168,85,247,0.3)] group-hover:scale-110 group-hover:border-[color:var(--accent)] transition-all">
-                                <span className="material-symbols-outlined text-2xl animate-pulse">lock</span>
-                            </div>
-                            <span className="text-sm font-bold text-white group-hover:text-[color:var(--accent-light)] transition-colors">
-                                {ar ? 'أكمل ملفك الشخصي لفتح هذه الفعالية' : 'Prepare your profile to unlock'}
-                            </span>
-                            <span className="text-xs text-slate-300">
-                                {ar ? 'اضغط هنا للبدء بالأسئلة السريعة وفتح الفعالية' : 'Click to fill wizard & unlock'}
-                            </span>
-                        </div>
-
-                        {/* Bottom Teaser Details */}
-                        <div className="relative z-10 flex items-center justify-between text-xs text-gray-300 border-t border-white/15 pt-2">
-                            <span>{ar ? 'سباق علوم البيانات 2025' : 'Data Science Sprint 2025'}</span>
-                            <span className="text-emerald-400 font-bold">{ar ? 'عن بُعد • عالمي' : 'Global • Remote'}</span>
-                        </div>
-                    </div>
-                </div>
+                )}
             </div>
         </div>
     )

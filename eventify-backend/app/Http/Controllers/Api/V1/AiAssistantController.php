@@ -3,14 +3,19 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PostResource;
+use App\Http\Resources\UserResource;
 use App\Models\AiConversation;
 use App\Models\AiMemory;
 use App\Models\AiMessage;
 use App\Models\AuditLog;
+use App\Models\ChallengeSubmission;
+use App\Models\Course;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Organization;
 use App\Models\Post;
+use App\Models\SavedPost;
 use App\Models\Skill;
 use App\Models\Team;
 use App\Models\TeamInvitation;
@@ -18,11 +23,13 @@ use App\Models\TeamMember;
 use App\Models\User;
 use App\Notifications\PlatformNotification;
 use App\Services\AiServiceClient;
+use App\Support\ProfileOptions;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -69,6 +76,8 @@ class AiAssistantController extends Controller
     {
         $actor = $request->user();
         $col = $this->actorColumn($actor);
+
+        AiConversation::pruneInactive($col, (int) $actor->id);
 
         $chats = AiConversation::query()
             ->where($col, $actor->id)
@@ -318,7 +327,7 @@ class AiAssistantController extends Controller
             $shortTermHistory = AiMessage::query()
                 ->where('conversation_id', $conversation->id)
                 ->orderByDesc('id')
-                ->limit(10)
+                ->limit(14)
                 ->get()
                 ->reverse()
                 ->values()
@@ -327,6 +336,13 @@ class AiAssistantController extends Controller
                     'content' => $m->content,
                 ])
                 ->all();
+
+            if (!empty($conversation->short_term_summary) && $conversation->messages()->count() > 14) {
+                array_unshift($shortTermHistory, [
+                    'role' => 'assistant',
+                    'content' => '[Earlier conversation context]: ' . $conversation->short_term_summary,
+                ]);
+            }
 
             $imageDataUri = null;
             if (!empty($data['image_b64']) && strlen($data['image_b64']) <= 2000000) {
@@ -404,14 +420,29 @@ class AiAssistantController extends Controller
             if ($factText === '') {
                 continue;
             }
+            $category = (string) ($fact['category'] ?? 'general');
             $exists = AiMemory::query()
                 ->where($col, $actor->id)
                 ->where('content', $factText)
                 ->exists();
             if (!$exists) {
+                if (in_array($category, ['academic', 'identity'], true)) {
+                    $existingCat = AiMemory::query()
+                        ->where($col, $actor->id)
+                        ->where('category', $category)
+                        ->latest('id')
+                        ->first();
+                    if ($existingCat) {
+                        $existingCat->update([
+                            'label' => $fact['label'] ?? $existingCat->label,
+                            'content' => $factText,
+                        ]);
+                        continue;
+                    }
+                }
                 AiMemory::create([
                     $col => $actor->id,
-                    'category' => $fact['category'] ?? 'general',
+                    'category' => $category,
                     'label' => $fact['label'] ?? 'Extracted',
                     'content' => $factText,
                     'pinned' => true,
@@ -704,14 +735,418 @@ class AiAssistantController extends Controller
         return $results;
     }
 
+    /**
+     * POST /api/v1/ai/cv/analyze
+     * Analyze uploaded PDF/DOCX CV with Rafeeq AI, auto-fill profile fields into the database,
+     * and return extracted profile + missing fields & Rafeeq follow-up questions.
+     */
+    public function analyzeCv(Request $request): JsonResponse
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(120);
+        }
+
+        $actor = $request->user();
+        if (!($actor instanceof User)) {
+            return $this->error('Only student accounts can analyze a CV.', 403);
+        }
+
+        $request->validate([
+            'file' => ['required', 'file', 'mimes:pdf,doc,docx', 'max:10240'],
+            'language' => ['nullable', 'string', 'in:ar,en'],
+            'auto_apply' => ['nullable', 'boolean'],
+        ]);
+
+        $language = $request->input('language', 'ar');
+        $autoApply = $request->boolean('auto_apply', true);
+        $file = $request->file('file');
+
+        $actor->loadMissing('skills');
+        $existingProfile = [
+            'name' => $actor->name,
+            'email' => $actor->email,
+            'phone' => $actor->phone,
+            'headline' => $actor->headline,
+            'major' => $actor->major,
+            'city' => $actor->city,
+            'location' => $actor->location,
+            'about' => $actor->about,
+            'skills' => $actor->skills->pluck('name')->values()->all(),
+            'interests' => $actor->interests ?? [],
+            'experience' => $actor->experience ?? [],
+        ];
+
+        $analysis = $this->ai->analyzeCv($file, $existingProfile, $language);
+        $extracted = (array) ($analysis['extracted'] ?? []);
+
+        if ($autoApply) {
+            $oldCv = $actor->cv_path;
+            $storedPath = $file->store('cvs', 'local');
+            $actor->forceFill([
+                'cv_path' => $storedPath,
+                'cv_original_name' => $file->getClientOriginalName(),
+            ])->save();
+            if ($oldCv && $oldCv !== $storedPath) {
+                Storage::disk('local')->delete($oldCv);
+            }
+
+            $this->applyExtractedProfileData($actor, $extracted, true);
+        }
+
+        return $this->success([
+            ...$analysis,
+            'cv_saved' => $autoApply,
+            'user' => new UserResource($actor->fresh()->loadProfile()),
+        ], 'CV analyzed successfully');
+    }
+
+    /**
+     * POST /api/v1/ai/cv/complete-gaps
+     * Interpret user's answer for missing CV/onboarding fields, save them into the profile, and ask next gap.
+     */
+    public function completeProfileGaps(Request $request): JsonResponse
+    {
+        if (function_exists('set_time_limit')) {
+            @set_time_limit(90);
+        }
+
+        $actor = $request->user();
+        if (!($actor instanceof User)) {
+            return $this->error('Only student accounts can complete student profile gaps.', 403);
+        }
+
+        $data = $request->validate([
+            'message' => ['required', 'string', 'max:2000'],
+            'profile_draft' => ['nullable', 'array'],
+            'missing_fields' => ['nullable', 'array'],
+            'language' => ['nullable', 'string', 'in:ar,en'],
+            'auto_apply' => ['nullable', 'boolean'],
+        ]);
+
+        $actor->loadMissing('skills');
+        $draft = array_merge([
+            'name' => $actor->name,
+            'headline' => $actor->headline,
+            'major' => $actor->major,
+            'city' => $actor->city,
+            'location' => $actor->location,
+            'about' => $actor->about,
+            'skills' => $actor->skills->pluck('name')->values()->all(),
+            'interests' => $actor->interests ?? [],
+        ], $data['profile_draft'] ?? []);
+
+        $res = $this->ai->completeProfileGaps([
+            'message' => trim($data['message']),
+            'profile_draft' => $draft,
+            'missing_fields' => $data['missing_fields'] ?? [],
+            'language' => $data['language'] ?? 'ar',
+        ]);
+
+        $autoApply = $request->boolean('auto_apply', true);
+        if ($autoApply && !empty($res['updated_fields']) && is_array($res['updated_fields'])) {
+            $this->applyExtractedProfileData($actor, $res['updated_fields'], false);
+        }
+
+        return $this->success([
+            ...$res,
+            'user' => new UserResource($actor->fresh()->loadProfile()),
+        ], 'Profile gap response processed');
+    }
+
+    /**
+     * GET /api/v1/ai/match-feed?language=ar
+     * Analyze authenticated student's profile & CV and compute domain/skill/semantic matches
+     * for platform events and organization posts.
+     */
+    public function matchFeed(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        if (!($actor instanceof User)) {
+            return $this->error('Only student accounts have personalized field matching.', 403);
+        }
+
+        $language = $request->query('language', 'ar') === 'en' ? 'en' : 'ar';
+
+        $studentContext = $this->ai->buildStudentContext($actor);
+        $platformEvents = $this->ai->buildPlatformEventsContext(60);
+
+        $postModels = Post::query()
+            ->whereHas('organization', fn ($q) => $q->where('status', Organization::STATUS_APPROVED))
+            ->with(['organization', 'event.competition'])
+            ->latest()
+            ->latest('id')
+            ->limit(60)
+            ->get();
+
+        $savedPostIds = SavedPost::query()
+            ->where('user_id', $actor->id)
+            ->whereIn('post_id', $postModels->pluck('id'))
+            ->pluck('post_id')
+            ->flip();
+
+        foreach ($postModels as $p) {
+            $p->is_saved = $savedPostIds->has($p->id);
+        }
+
+        $postsPayload = $postModels->map(fn (Post $p) => [
+            'id' => $p->id,
+            'title' => $p->title,
+            'type' => $p->type,
+            'body' => Str::limit((string) $p->body, 700),
+            'details' => Str::limit((string) ($p->details ?? ''), 400),
+            'organization' => $p->organization?->name,
+            'event_title' => $p->event?->title,
+        ])->all();
+
+        $matched = null;
+        try {
+            $matched = $this->ai->matchFeed([
+                'student_context' => $studentContext,
+                'platform_events' => $platformEvents,
+                'posts' => $postsPayload,
+                'language' => $language,
+            ]);
+        } catch (Throwable) {
+            $matched = $this->fallbackMatchFeed($studentContext, $platformEvents, $postsPayload, $language);
+        }
+
+        $postMetaById = collect($matched['posts'] ?? [])->keyBy('id');
+        $enrichedPosts = $postModels->map(function (Post $post) use ($postMetaById, $request) {
+            $base = (new PostResource($post))->resolve($request);
+            $meta = $postMetaById->get($post->id) ?? [
+                'match_score' => 50,
+                'same_field' => false,
+                'matched_skills' => [],
+                'inferred_majors' => [],
+                'inferred_field_label' => null,
+                'match_reason' => null,
+            ];
+            return [
+                ...$base,
+                'match_score' => (int) ($meta['match_score'] ?? 50),
+                'same_field' => (bool) ($meta['same_field'] ?? false),
+                'matched_skills' => $meta['matched_skills'] ?? [],
+                'inferred_majors' => $meta['inferred_majors'] ?? [],
+                'inferred_field_label' => $meta['inferred_field_label'] ?? null,
+                'match_reason' => $meta['match_reason'] ?? null,
+            ];
+        })->sortByDesc(fn ($item) => [($item['same_field'] ? 1 : 0), $item['match_score']])->values()->all();
+
+        return $this->success([
+            'profile_analysis' => $matched['profile_analysis'] ?? null,
+            'events' => $matched['events'] ?? [],
+            'posts' => $enrichedPosts,
+            'semantic_enabled' => (bool) ($matched['semantic_enabled'] ?? false),
+        ], 'Feed matched to student profile and CV');
+    }
+
+    private function fallbackMatchFeed(array $student, array $events, array $posts, string $lang): array
+    {
+        $cues = [
+            'data_ai' => ['ai', 'machine learning', 'data science', 'deep learning', 'nlp', 'rag', 'ذكاء اصطناعي', 'بيانات'],
+            'it' => ['hackathon', 'software', 'web', 'react', 'laravel', 'php', 'python', 'javascript', 'cyber', 'programming', 'برمجة', 'هاكاثون', 'تقني', 'تطوير'],
+            'engineering' => ['robotics', 'iot', 'embedded', 'mechanical', 'electrical', 'engineering', 'هندسة', 'روبوتات'],
+            'design' => ['ui/ux', 'figma', 'design', 'graphic', 'تصميم', 'تجربة المستخدم'],
+            'business' => ['startup', 'business', 'marketing', 'finance', 'pitch', 'ريادة', 'تسويق', 'اعمال'],
+        ];
+
+        $infer = function (string $text) use ($cues): array {
+            $low = mb_strtolower($text);
+            $hits = [];
+            foreach ($cues as $major => $terms) {
+                $count = 0;
+                foreach ($terms as $t) {
+                    if (str_contains($low, $t)) {
+                        $count++;
+                    }
+                }
+                if ($count > 0) {
+                    $hits[$major] = $count;
+                }
+            }
+            arsort($hits);
+            return array_slice(array_keys($hits), 0, 2);
+        };
+
+        $studentMajor = ($student['major'] ?? null) && $student['major'] !== 'other' ? $student['major'] : null;
+        $skills = collect($student['skills'] ?? [])->filter()->values()->all();
+        $studentText = implode(' ', [$student['headline'] ?? '', $student['about'] ?? '', implode(' ', $skills)]);
+        $studentMajors = array_values(array_unique(array_filter([$studentMajor, ...$infer($studentText)])));
+
+        $scoreOne = function (string $text) use ($studentMajors, $skills, $infer, $lang): array {
+            $itemMajors = $infer($text);
+            $same = !empty($studentMajors) && !empty(array_intersect($studentMajors, $itemMajors));
+            $low = mb_strtolower($text);
+            $matchedSkills = array_values(array_filter($skills, fn ($s) => str_contains($low, mb_strtolower((string) $s))));
+            $score = $same ? min(96, 72 + count($matchedSkills) * 8) : min(68, 28 + count($matchedSkills) * 10);
+            $reason = $same
+                ? ($lang === 'ar' ? 'يتطابق مع تخصصك ومهاراتك في الملف الشخصي' : 'Aligned with your major and profile skills')
+                : ($lang === 'ar' ? 'محتوى خارج تخصصك الرئيسي' : 'Outside your primary major');
+            return [
+                'match_score' => $score,
+                'same_field' => $same,
+                'matched_skills' => array_slice($matchedSkills, 0, 4),
+                'inferred_majors' => $itemMajors,
+                'inferred_field_label' => null,
+                'match_reason' => $reason,
+            ];
+        };
+
+        return [
+            'profile_analysis' => [
+                'primary_major' => $studentMajor ?? ($studentMajors[0] ?? null),
+                'majors' => $studentMajors,
+                'skills_count' => count($skills),
+                'top_skills' => array_slice($skills, 0, 10),
+                'cv_analyzed' => false,
+                'has_signal' => !empty($studentMajors) || !empty($skills),
+            ],
+            'events' => collect($events)->map(fn ($e) => [
+                'id' => $e['id'] ?? null,
+                'slug' => $e['slug'] ?? null,
+                ...$scoreOne(implode(' ', [$e['title'] ?? '', $e['description'] ?? '', $e['requirements'] ?? ''])),
+            ])->all(),
+            'posts' => collect($posts)->map(fn ($p) => [
+                'id' => $p['id'] ?? null,
+                ...$scoreOne(implode(' ', [$p['title'] ?? '', $p['body'] ?? '', $p['details'] ?? '', $p['event_title'] ?? ''])),
+            ])->all(),
+            'semantic_enabled' => false,
+        ];
+    }
+
+    private function applyExtractedProfileData(User $user, array $fields, bool $onlyFillEmpty = true): void
+    {
+        DB::transaction(function () use ($user, $fields, $onlyFillEmpty) {
+            $updates = [];
+
+            if (!empty($fields['headline']) && (!$onlyFillEmpty || empty($user->headline))) {
+                $updates['headline'] = Str::limit(trim((string) $fields['headline']), 150, '');
+            }
+            if (!empty($fields['location']) && (!$onlyFillEmpty || empty($user->location))) {
+                $updates['location'] = Str::limit(trim((string) $fields['location']), 150, '');
+            }
+            if (!empty($fields['about']) && (!$onlyFillEmpty || empty($user->about))) {
+                $updates['about'] = Str::limit(trim((string) $fields['about']), 600, '');
+            }
+            if (!empty($fields['major']) && array_key_exists((string) $fields['major'], ProfileOptions::MAJORS)) {
+                if (!$onlyFillEmpty || empty($user->major)) {
+                    $updates['major'] = (string) $fields['major'];
+                }
+            }
+            if (!empty($fields['city']) && array_key_exists((string) $fields['city'], ProfileOptions::CITIES)) {
+                if (!$onlyFillEmpty || empty($user->city)) {
+                    $updates['city'] = (string) $fields['city'];
+                }
+            }
+            if (!empty($fields['phone']) && (!$onlyFillEmpty || empty($user->phone))) {
+                $normalizedPhone = User::normalizePhone((string) $fields['phone']) ?? trim((string) $fields['phone']);
+                if (preg_match('/^\+?[0-9]{8,15}$/', $normalizedPhone)) {
+                    $taken = User::where('phone', $normalizedPhone)->where('id', '!=', $user->id)->exists();
+                    if (!$taken) {
+                        $updates['phone'] = $normalizedPhone;
+                    }
+                }
+            }
+            if (!empty($fields['interests']) && is_array($fields['interests'])) {
+                $mergedInterests = collect($onlyFillEmpty ? ($user->interests ?? []) : [])
+                    ->merge($fields['interests'])
+                    ->map(fn ($v) => Str::limit(trim((string) $v), 60, ''))
+                    ->filter()
+                    ->unique(fn ($v) => mb_strtolower($v))
+                    ->take(20)
+                    ->values()
+                    ->all();
+                if (!empty($mergedInterests)) {
+                    $updates['interests'] = $mergedInterests;
+                }
+            }
+            if (!empty($fields['experience']) && is_array($fields['experience']) && (!$onlyFillEmpty || empty($user->experience))) {
+                $exps = collect($fields['experience'])
+                    ->filter(fn ($e) => is_array($e) && trim((string) ($e['title'] ?? '')) !== '')
+                    ->take(10)
+                    ->map(fn ($e) => [
+                        'title' => Str::limit(trim((string) $e['title']), 150, ''),
+                        'organization' => Str::limit(trim((string) ($e['org'] ?? $e['organization'] ?? '')), 150, '') ?: null,
+                        'period' => Str::limit(trim((string) ($e['period'] ?? '')), 100, '') ?: null,
+                        'description' => Str::limit(trim((string) ($e['desc'] ?? $e['description'] ?? '')), 500, '') ?: null,
+                    ])
+                    ->values()
+                    ->all();
+                if (!empty($exps)) {
+                    $updates['experience'] = $exps;
+                }
+            }
+
+            if (!empty($updates)) {
+                $user->forceFill($updates)->save();
+            }
+
+            if (!empty($fields['skills']) && is_array($fields['skills'])) {
+                $skillIds = collect($fields['skills'])
+                    ->map(fn ($s) => Str::limit(trim((string) $s), 100, ''))
+                    ->filter()
+                    ->take(30)
+                    ->map(fn (string $name) => Skill::findOrCreateByName($name)->id)
+                    ->unique()
+                    ->values()
+                    ->all();
+                if (!empty($skillIds)) {
+                    if ($onlyFillEmpty) {
+                        $user->skills()->syncWithoutDetaching($skillIds);
+                    } else {
+                        $user->skills()->sync($skillIds);
+                    }
+                }
+            }
+
+            if (!empty($fields['courses']) && is_array($fields['courses'])) {
+                $existingCourses = $user->courses()->pluck('title')->map(fn ($t) => mb_strtolower((string) $t))->all();
+                foreach (array_slice($fields['courses'], 0, 8) as $c) {
+                    $title = Str::limit(trim((string) ($c['title'] ?? '')), 160, '');
+                    if ($title === '' || in_array(mb_strtolower($title), $existingCourses, true)) {
+                        continue;
+                    }
+                    $existingCourses[] = mb_strtolower($title);
+                    Course::create([
+                        'user_id' => $user->id,
+                        'title' => $title,
+                        'provider' => Str::limit(trim((string) ($c['provider'] ?? '')), 120, '') ?: 'CV Extracted',
+                    ]);
+                }
+            }
+
+            if (!empty($fields['projects']) && is_array($fields['projects'])) {
+                $existingProjects = $user->challengeSubmissions()->pluck('title')->map(fn ($t) => mb_strtolower((string) $t))->all();
+                foreach (array_slice($fields['projects'], 0, 8) as $p) {
+                    $title = Str::limit(trim((string) ($p['title'] ?? '')), 150, '');
+                    if ($title === '' || in_array(mb_strtolower($title), $existingProjects, true)) {
+                        continue;
+                    }
+                    $existingProjects[] = mb_strtolower($title);
+                    $desc = collect([$p['context'] ?? '', $p['desc'] ?? ''])->filter()->implode(' — ');
+                    ChallengeSubmission::create([
+                        'user_id' => $user->id,
+                        'title' => $title,
+                        'description' => $desc ? Str::limit($desc, 1000, '') : null,
+                    ]);
+                }
+            }
+        });
+    }
+
     private function formatConversation(AiConversation $c): array
     {
+        $lastActivity = $c->last_message_at ?? $c->updated_at ?? $c->created_at ?? now();
+        $expiresAtMs = $lastActivity->copy()->addDays(AiConversation::RETENTION_DAYS)->getTimestampMs();
+
         return [
             'id' => $c->id,
             'title' => $c->title,
             'pinned' => (bool) $c->pinned,
             'short_term_summary' => $c->short_term_summary,
-            'updatedAt' => ($c->last_message_at ?? $c->updated_at)?->getTimestampMs() ?? now()->getTimestampMs(),
+            'updatedAt' => $lastActivity->getTimestampMs(),
+            'expiresAt' => $expiresAtMs,
+            'retentionDays' => AiConversation::RETENTION_DAYS,
             'messages' => $c->messages->map(fn (AiMessage $m) => [
                 'id' => $m->id,
                 'role' => $m->role,

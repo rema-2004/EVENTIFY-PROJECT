@@ -33,7 +33,12 @@ class AiServiceClient
 
     private function http(int $timeout = 60): PendingRequest
     {
-        return Http::baseUrl($this->baseUrl())->timeout($timeout)->acceptJson();
+        $req = Http::baseUrl($this->baseUrl())->timeout($timeout)->acceptJson();
+        $secret = (string) config('services.ai.secret', '');
+        if ($secret !== '') {
+            $req = $req->withHeaders(['X-AI-Secret' => $secret]);
+        }
+        return $req;
     }
 
     public function activeProviderOverride(?string $providerId = null): ?array
@@ -264,7 +269,7 @@ class AiServiceClient
         ];
     }
 
-    public function buildPlatformEventsContext(int $limit = 50): array
+    public function buildPlatformEventsContext(int $limit = 150): array
     {
         return Event::query()
             ->where('status', Event::STATUS_PUBLISHED)
@@ -313,7 +318,7 @@ class AiServiceClient
             ->withCount('approvedMembers')
             ->orderByDesc('is_recruiting')
             ->orderByDesc('id')
-            ->limit(30)
+            ->limit(50)
             ->get()
             ->map(fn (Team $t) => [
                 'id' => $t->id,
@@ -336,7 +341,7 @@ class AiServiceClient
         $organizations = Organization::query()
             ->where('status', Organization::STATUS_APPROVED)
             ->orderByDesc('id')
-            ->limit(30)
+            ->limit(50)
             ->get(['id', 'name', 'slug', 'type', 'city', 'country', 'description', 'website'])
             ->map(fn (Organization $o) => [
                 'name' => $o->name,
@@ -353,7 +358,7 @@ class AiServiceClient
             ->whereHas('organization', fn ($q) => $q->where('status', Organization::STATUS_APPROVED))
             ->with(['organization:id,name,slug', 'event:id,slug,title'])
             ->latest()
-            ->limit(20)
+            ->limit(30)
             ->get(['id', 'organization_id', 'event_id', 'type', 'title', 'body', 'created_at'])
             ->map(fn (Post $p) => [
                 'id' => $p->id,
@@ -487,8 +492,7 @@ class AiServiceClient
      */
     public function streamChat(array $payload, callable $onEvent): void
     {
-        $res = Http::baseUrl($this->baseUrl())
-            ->timeout(95)
+        $res = $this->http(95)
             ->withOptions(['stream' => true])
             ->post('/api/agent/chat/stream', $payload);
         $res->throw();
@@ -521,6 +525,36 @@ class AiServiceClient
         $res = $this->http(45)
             ->attach('file', file_get_contents($file->getRealPath()), $file->getClientOriginalName())
             ->post('/api/voice/transcribe', ['language' => $language]);
+        $res->throw();
+        return $res->json();
+    }
+
+    public function analyzeCv(UploadedFile $file, array $existingProfile = [], string $language = 'ar'): array
+    {
+        $override = $this->activeProviderOverride();
+        $res = $this->http(60)
+            ->attach('file', file_get_contents($file->getRealPath()), $file->getClientOriginalName())
+            ->post('/api/cv/analyze', [
+                'language' => $language,
+                'existing_profile' => json_encode($existingProfile, JSON_UNESCAPED_UNICODE),
+                'provider_override' => $override ? json_encode($override, JSON_UNESCAPED_UNICODE) : '',
+            ]);
+        $res->throw();
+        return $res->json();
+    }
+
+    public function completeProfileGaps(array $payload): array
+    {
+        $payload['provider_override'] = $payload['provider_override'] ?? $this->activeProviderOverride();
+        $res = $this->http(45)->post('/api/cv/complete-gaps', $payload);
+        $res->throw();
+        return $res->json();
+    }
+
+    public function matchFeed(array $payload): array
+    {
+        $payload['provider_override'] = $payload['provider_override'] ?? $this->activeProviderOverride();
+        $res = $this->http(35)->post('/api/match/feed', $payload);
         $res->throw();
         return $res->json();
     }

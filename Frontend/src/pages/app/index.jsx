@@ -7,7 +7,8 @@ import { useOnboarding } from '../../context/OnboardingContext'
 import WelcomeOnboarding from '../../components/app/onboarding/WelcomeOnboarding'
 import { useSavedSlugs } from './savedItems'
 import { eventService } from '../../services/user/eventService.js'
-import { eventToCard, fetchAllPages, rememberSelected, opportunityUrl, organizationUrl, formatDate, apiErrorMessage } from './studentApi.js'
+import { rafeeqService } from '../../services/rafeeqService.js'
+import { applyEventMatches, eventToCard, fetchAllPages, rememberSelected, opportunityUrl, organizationUrl, formatDate, apiErrorMessage } from './studentApi.js'
 
 const PARTICIPATION_BADGES = {
     solo: { icon: 'person', cls: 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30', label: { en: 'Solo Only', ar: 'فردي فقط' } },
@@ -15,11 +16,28 @@ const PARTICIPATION_BADGES = {
     both: { icon: 'join_inner', cls: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30', label: { en: 'Solo & Team', ar: 'متاح للإثنين' } },
 }
 
-// Card media: the uploaded cover, or the type's icon on a gradient (no cover uploaded).
+// Card media: the uploaded cover, or a curated topic-matched cover when there is none.
 function CardMedia({ card, className = 'ev-card-img w-full h-full object-cover' }) {
-    const [broken, setBroken] = useState(false)
-    return card.img && !broken
-        ? <img className={className} alt={card.title} src={card.img} onError={() => setBroken(true)} />
+    const [failedPrimary, setFailedPrimary] = useState(false)
+    const [failedFallback, setFailedFallback] = useState(false)
+    const src = !failedPrimary ? card.img : (!failedFallback ? card.fallbackImg : null)
+    return src
+        ? (
+            <img
+                className={className}
+                alt={card.title}
+                src={src}
+                loading="lazy"
+                onError={() => {
+                    if (!failedPrimary && card.fallbackImg && card.fallbackImg !== card.img) {
+                        setFailedPrimary(true)
+                    } else {
+                        setFailedPrimary(true)
+                        setFailedFallback(true)
+                    }
+                }}
+            />
+        )
         : (
             <div className={`w-full h-full ${card.bgClass} flex items-center justify-center`}>
                 <span className={`material-symbols-outlined ${card.iconColor} text-6xl`}>{card.icon}</span>
@@ -57,37 +75,60 @@ export default function AppHome() {
     const [saved, toggleSaved] = useSavedSlugs()
     const [toast, setToast] = useState(null)
     const [events, setEvents] = useState([])
+    const [matchMeta, setMatchMeta] = useState(null)
     const [eventsLoading, setEventsLoading] = useState(true)
     const [eventsError, setEventsError] = useState('')
     const [searchText, setSearchText] = useState('')
 
-    // Published events (GET /events) feed every section of the home page.
+    // Published events (GET /events) + AI CV/profile matching feed every section of the home page.
     useEffect(() => {
         if (!isProfileComplete) return undefined
         let alive = true
-        fetchAllPages(eventService.list, {}, 2)
-            .then(({ items }) => { if (alive) setEvents(items) })
-            .catch((err) => { if (alive) setEventsError(apiErrorMessage(err, false)) })
+        Promise.allSettled([
+            fetchAllPages(eventService.list, {}, 2),
+            rafeeqService.getMatchedFeed(ar ? 'ar' : 'en'),
+        ])
+            .then(([evRes, matchRes]) => {
+                if (!alive) return
+                if (evRes.status === 'fulfilled') {
+                    setEvents(evRes.value.items)
+                } else {
+                    setEventsError(apiErrorMessage(evRes.reason, false))
+                }
+                if (matchRes.status === 'fulfilled' && matchRes.value) {
+                    setMatchMeta(matchRes.value)
+                }
+            })
             .finally(() => { if (alive) setEventsLoading(false) })
         return () => { alive = false }
-    }, [isProfileComplete])
+    }, [isProfileComplete, ar])
 
-    const cards = events.map((ev) => eventToCard(ev, ar))
+    const cards = applyEventMatches(
+        events.map((ev) => eventToCard(ev, ar)),
+        matchMeta?.events || [],
+    )
+    const sameFieldCards = cards.filter((c) => c.sameField)
+    const sameFieldOpen = sameFieldCards.filter((c) => c.isRegistrationOpen)
     const openCards = cards.filter((c) => c.isRegistrationOpen)
-    const recommended = (openCards.length >= 3 ? openCards : cards).slice(0, 3)
+    const recommendedPool = sameFieldOpen.length >= 3
+        ? sameFieldOpen
+        : sameFieldCards.length >= 3
+            ? sameFieldCards
+            : (openCards.length >= 3 ? openCards : cards)
+    const recommended = recommendedPool.slice(0, 3)
     const competitions = cards.filter((c) => c.cat === 'competition').slice(0, 4)
     const featuredEvent = cards.find((c) => c.cat === 'event') || null
     const sideItems = cards.filter((c) => c !== featuredEvent && c.cat !== 'event' && (eventFilter === 'all' || c.cat === eventFilter)).slice(0, 4)
     const goSearch = (q) => navigate(`/app/explore${q ? `?q=${encodeURIComponent(q)}` : ''}`)
 
-    // Dynamic skills & major from parsed CV or Wizard
+    // Dynamic skills & major from parsed CV, AI match analysis, or Wizard
+    const profileAnalysis = matchMeta?.profile_analysis || null
     const userSkills = (userProfile?.skills && userProfile.skills.length > 0)
         ? userProfile.skills
-        : ['AI', 'Backend', 'React']
-    const userMajor = userProfile?.education || userProfile?.headline || (ar ? 'علوم الحاسوب والذكاء الاصطناعي' : 'Computer Science & AI')
+        : (profileAnalysis?.top_skills?.length ? profileAnalysis.top_skills : ['AI', 'Backend', 'React'])
+    const userMajor = profileAnalysis?.field_label || userProfile?.education || userProfile?.headline || (ar ? 'علوم الحاسوب والذكاء الاصطناعي' : 'Computer Science & AI')
     const skill1 = userSkills[0] || 'AI'
     const skill2 = userSkills[1] || 'Backend'
-    const skill3 = userSkills[2] || 'React'
 
 
     const showToast = (msg, tone = 'success') => {
@@ -134,38 +175,6 @@ export default function AppHome() {
                 </div>
             )}
             <main className="pt-24 pb-12 px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto space-y-12">
-
-                {/* Profile Completed Notification Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-gradient-to-r from-emerald-950/70 via-slate-900/90 to-slate-900/80 border border-emerald-500/30 text-emerald-300 shadow-lg">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                            <span className="material-symbols-outlined text-[22px]">verified</span>
-                        </div>
-                        <div>
-                            <div className="font-bold text-white text-sm flex flex-wrap items-center gap-x-2 gap-y-1">
-                                <span>{ar ? 'تم اكتمال الملف الشخصي بنجاح' : 'Profile Complete'}</span>
-                                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 whitespace-nowrap">
-                                    {userProfile.fullName}
-                                </span>
-                            </div>
-                            <div className="text-xs text-gray-300">
-                                {ar
-                                    ? 'تم تفعيل ملفك وفتح الفعاليات والفرص'
-                                    : 'Your profile is set and opportunities are unlocked'}
-                            </div>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Link
-                            to="/app/profile?edit=true"
-                            state={{ openEdit: true }}
-                            className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white text-xs font-medium transition-colors flex items-center gap-1"
-                        >
-                            <span className="material-symbols-outlined text-[14px]">edit</span>
-                            <span>{ar ? 'تعديل الملف الشخصي' : 'Edit Profile'}</span>
-                        </Link>
-                    </div>
-                </div>
 
 {/* ── Hero Section ─────────────────────────────────────────── */}
 <section className={`app-hero relative overflow-hidden rounded-xl px-8 py-16 md:px-16 md:py-24 flex flex-col items-start space-y-6 ${ar ? 'text-right items-end' : 'text-left items-start'}`}>
@@ -268,7 +277,9 @@ export default function AppHome() {
             {ar ? 'موصى به لك' : 'Recommended For You'}
         </h2>
         <p className="font-body-md text-body-md text-on-surface-variant dark:text-gray-300">
-            {ar ? `مطابق لمهاراتك (${skill1}، ${skill2}) وتخصصك في ${userMajor}، تم التحديث للتو.` : `Matched against your skills (${skill1}, ${skill2}) and background in ${userMajor}, refreshed just now.`}
+            {ar
+                ? `مطابق لمهاراتك (${skill1}، ${skill2}) وتخصصك في ${userMajor}${profileAnalysis?.cv_analyzed ? ' وسيرتك الذاتية' : ''}.`
+                : `Matched against your skills (${skill1}, ${skill2}), field in ${userMajor}${profileAnalysis?.cv_analyzed ? ', and your CV' : ''}.`}
         </p>
     </div>
     <Link className="text-primary font-label-md hover:underline" to="/app/explore">
@@ -290,7 +301,9 @@ export default function AppHome() {
 )}
 {recommended.map((card, i) => {
     const badge = PARTICIPATION_BADGES[card.participationType] || PARTICIPATION_BADGES.both
-    const skill = [skill1, skill2, skill3][i] || skill1
+    const matchedSkillLabel = card.matchedSkills?.length
+        ? card.matchedSkills.slice(0, 2).join(ar ? '، ' : ', ')
+        : [skill1, skill2][i % 2] || skill1
     return (
 <div key={card.slug} className={`ev-fade-up ev-stagger-2 ev-card spotlight bg-surface-container-lowest dark:bg-slate-900/80 border border-outline-variant/30 dark:border-white/10 rounded-xl overflow-hidden shadow-sm group home-card cursor-pointer`} role="button" tabIndex={0} onClick={() => openOpportunity(card)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openOpportunity(card) } }}>
     <div className="h-48 home-card-media relative overflow-hidden">
@@ -319,7 +332,9 @@ export default function AppHome() {
                 </>
             ) : ''}</p>
             <div className="flex flex-wrap gap-1.5 pt-2">
-                <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{ar ? `من مهاراتك: ${skill}` : `From your skills: ${skill}`}</span>
+                <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">
+                    {ar ? `مهارات مطابقة: ${matchedSkillLabel}` : `Matched skills: ${matchedSkillLabel}`}
+                </span>
                 {card.prize && (
                     <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{card.prize}</span>
                 )}

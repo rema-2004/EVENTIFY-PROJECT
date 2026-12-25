@@ -4,6 +4,7 @@
 import { eventService } from '../../services/user/eventService.js'
 import { toast } from '../../utils/toast.js'
 import { APP_TIME_ZONE } from '../../utils/dateTime.js'
+import { getEventCover, resolveFallbackCover } from '../../utils/eventCovers.js'
 
 // Look of each event type when it has no uploaded cover image.
 const TYPE_META = {
@@ -110,11 +111,16 @@ export function eventToCard(ev, ar) {
         slug: ev.slug,
         eventId: ev.id,
         cat: ev.type,
-        match: DEFAULT_MATCH,
+        match: typeof ev.match_score === 'number' ? ev.match_score : DEFAULT_MATCH,
+        sameField: Boolean(ev.same_field),
+        matchedSkills: Array.isArray(ev.matched_skills) ? ev.matched_skills : [],
+        inferredFieldLabel: ev.inferred_field_label || null,
+        matchReason: ev.match_reason || null,
         participationType,
         allowsSolo: ev.type !== 'competition' || ev.allows_solo !== false,
         badgeColor: 'bg-secondary',
-        img: ev.cover_image || null,
+        img: getEventCover(ev),
+        fallbackImg: resolveFallbackCover(ev),
         imgAlt: ev.title,
         icon: meta.icon,
         iconColor: meta.iconColor,
@@ -149,6 +155,39 @@ export function eventToCard(ev, ar) {
         // The API's is_registration_open looks at the dates only; a full event is not open either.
         isRegistrationOpen: Boolean(ev.is_registration_open) && !ev.is_full,
     }
+}
+
+/** Merge backend AI CV+profile field match scores into event cards and rank best matches first. */
+export function applyEventMatches(cards, matchedEvents = []) {
+    if (!Array.isArray(matchedEvents) || matchedEvents.length === 0) {
+        return cards
+    }
+    const byKey = new Map()
+    for (const m of matchedEvents) {
+        if (m?.slug) byKey.set(String(m.slug), m)
+        if (m?.id !== undefined && m?.id !== null) byKey.set(`id:${m.id}`, m)
+    }
+    const enriched = cards.map((card, index) => {
+        const meta = byKey.get(String(card.slug)) || byKey.get(`id:${card.eventId}`)
+        if (!meta) return { ...card, _origIdx: index }
+        return {
+            ...card,
+            match: typeof meta.match_score === 'number' ? meta.match_score : card.match,
+            sameField: Boolean(meta.same_field),
+            matchedSkills: Array.isArray(meta.matched_skills) ? meta.matched_skills : [],
+            inferredFieldLabel: meta.inferred_field_label || null,
+            matchReason: meta.match_reason || null,
+            _origIdx: index,
+        }
+    })
+    enriched.sort((a, b) => {
+        const sfDiff = (b.sameField ? 1 : 0) - (a.sameField ? 1 : 0)
+        if (sfDiff !== 0) return sfDiff
+        const scoreDiff = (b.match ?? 0) - (a.match ?? 0)
+        if (scoreDiff !== 0) return scoreDiff
+        return (a._origIdx ?? 0) - (b._origIdx ?? 0)
+    })
+    return enriched
 }
 
 /**

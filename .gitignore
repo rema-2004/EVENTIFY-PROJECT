@@ -1,6 +1,16 @@
 /.vscode
 /.agents
 /Frontend-Eventifiy-Updates/
+/Frontend/EVENTIFY-PROJECT/
 تقرير-تحليل-الفرونت-اند.md
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Prevent pushing PDF, Word, Excel, or PowerPoint files
+*.pdf
+*.doc
+*.docx
+*.xls
+*.xlsx
+*.ppt
+*.pptx

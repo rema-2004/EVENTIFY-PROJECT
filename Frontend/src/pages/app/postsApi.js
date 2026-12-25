@@ -62,5 +62,27 @@ export function postToView(post) {
             }
             : null,
         isSaved: Boolean(post.is_saved),
+        matchScore: typeof post?.match_score === 'number' ? post.match_score : null,
+        sameField: Boolean(post?.same_field),
+        matchedSkills: Array.isArray(post?.matched_skills) ? post.matched_skills : [],
+        inferredFieldLabel: post?.inferred_field_label || null,
+        matchReason: post?.match_reason || null,
     }
+}
+
+export function mergePostMatchMeta(viewPosts, matchedRawPosts = []) {
+    if (!Array.isArray(matchedRawPosts) || matchedRawPosts.length === 0) return viewPosts
+    const byId = new Map(matchedRawPosts.map((p) => [p.id, p]))
+    return viewPosts.map((vp) => {
+        const m = byId.get(vp.id)
+        if (!m) return vp
+        return {
+            ...vp,
+            matchScore: typeof m.match_score === 'number' ? m.match_score : vp.matchScore,
+            sameField: Boolean(m.same_field),
+            matchedSkills: Array.isArray(m.matched_skills) ? m.matched_skills : vp.matchedSkills,
+            inferredFieldLabel: m.inferred_field_label || vp.inferredFieldLabel,
+            matchReason: m.match_reason || vp.matchReason,
+        }
+    })
 }

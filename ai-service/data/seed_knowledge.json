@@ -27,7 +27,7 @@
     "id": "seed-org-cert-support",
     "title": "Organizations, Certificates, Notifications & Support",
     "category": "faq",
-    "content": "Organizations register at /auth/signup, submit verification documents at /auth/organization-verification, and manage events, applicants, and posts in /org/dashboard. Students track saved items (/app/saved), announcements (/app/posts), notifications (/app/notifications), and contact support via /contact.\n\nالمنظمات والشهادات والدعم الفني: تسجل المنظمات عبر (/auth/signup) وتوثّق حسابها لإصدار الشهادات ونشر الفعاليات. ويتابع الطلاب المحفوظات (/app/saved)، المنشورات (/app/posts)، الإشعارات (/app/notifications)، أو يتواصلون مع الدعم عبر صفحة اتصل بنا (/contact)."
+    "content": "Organizations register at /auth/signup, submit verification documents at /auth/organization-verification, and manage events, applicants, and posts in /org/dashboard. Students track saved items (/app/saved), announcements (/app/posts), notifications (/app/notifications), and contact support via email at eventify.jo@gmail.com.\n\nالمنظمات والشهادات والدعم الفني: تسجل المنظمات عبر (/auth/signup) وتوثّق حسابها لإصدار الشهادات ونشر الفعاليات. ويتابع الطلاب المحفوظات (/app/saved)، المنشورات (/app/posts)، الإشعارات (/app/notifications)، أو يتواصلون مع الدعم الفني عبر البريد الرسمي (eventify.jo@gmail.com)."
   },
   {
     "id": "seed-competition-rules",

@@ -3,7 +3,7 @@ import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
-import { getSession } from '../../services/api'
+import { getSession, getToken } from '../../services/api'
 import { rafeeqService } from '../../services/rafeeqService'
 import {
     detectTextLanguage,
@@ -13,13 +13,39 @@ import {
 } from '../../services/rafeeqSpeech'
 
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
-const CHATS_STORAGE_KEY = 'eventify_rafeeq_chats_v1'
-const MEMORIES_STORAGE_KEY = 'eventify_rafeeq_memories_v1'
+const CHATS_STORAGE_PREFIX = 'eventify_rafeeq_chats_v2_'
+const MEMORIES_STORAGE_PREFIX = 'eventify_rafeeq_memories_v2_'
+const CHAT_RETENTION_DAYS = 30
+const CHAT_RETENTION_MS = CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000
 const SESSION_SEED = Date.now().toString(36)
+
+function storageScopeSuffix() {
+    const token = getToken() || ''
+    const participant = (() => {
+        try { return localStorage.getItem('eventify_current_participant') || '' } catch { return '' }
+    })()
+    const acct = getSession()?.accountType || 'guest'
+    const tokenTail = token ? token.slice(-12) : 'anon'
+    return `${acct}_${participant || tokenTail}`
+}
+
+function getChatsStorageKey() {
+    return `${CHATS_STORAGE_PREFIX}${storageScopeSuffix()}`
+}
+
+function getMemoriesStorageKey() {
+    return `${MEMORIES_STORAGE_PREFIX}${storageScopeSuffix()}`
+}
+
+// Drop legacy unscoped keys from older builds so no previous user's cache ever leaks.
+try {
+    localStorage.removeItem('eventify_rafeeq_chats_v1')
+    localStorage.removeItem('eventify_rafeeq_memories_v1')
+} catch { /* ignore */ }
 
 function loadMemories() {
     try {
-        const raw = localStorage.getItem(MEMORIES_STORAGE_KEY)
+        const raw = localStorage.getItem(getMemoriesStorageKey())
         if (!raw) return []
         const parsed = JSON.parse(raw)
         return Array.isArray(parsed) ? parsed : []
@@ -30,7 +56,7 @@ function loadMemories() {
 
 function saveMemories(memories) {
     try {
-        localStorage.setItem(MEMORIES_STORAGE_KEY, JSON.stringify(memories))
+        localStorage.setItem(getMemoriesStorageKey(), JSON.stringify(memories))
     } catch {
         // Ignore storage quota errors
     }
@@ -44,12 +70,46 @@ function sortChats(list) {
     })
 }
 
+function chatExpiresAt(chat) {
+    const updated = Number(chat?.updatedAt || 0)
+    const computed = updated > 0 ? updated + CHAT_RETENTION_MS : 0
+    return Math.max(Number(chat?.expiresAt || 0), computed)
+}
+
+function pruneExpiredChats(list, nowMs = Date.now()) {
+    if (!Array.isArray(list)) return []
+    return sortChats(
+        list.filter((c) => {
+            const exp = chatExpiresAt(c)
+            return exp === 0 || exp > nowMs
+        }),
+    )
+}
+
+function formatChatRetention(chat, ar, nowMs = Date.now()) {
+    const exp = chatExpiresAt(chat) || (nowMs + CHAT_RETENTION_MS)
+    const remainingMs = Math.max(0, exp - nowMs)
+    const days = Math.ceil(remainingMs / (24 * 60 * 60 * 1000))
+    const isSoon = days <= 5
+    if (days >= 1) {
+        const label = ar
+            ? (days === 1 ? 'متبقي يوم' : days === 2 ? 'متبقي يومان' : days <= 10 ? `متبقي ${days} أيام` : `متبقي ${days} يوماً`)
+            : `${days}d left`
+        return { label, isSoon }
+    }
+    const hours = Math.max(1, Math.ceil(remainingMs / (60 * 60 * 1000)))
+    return {
+        label: ar ? `متبقي ${hours} ساعة` : `${hours}h left`,
+        isSoon: true,
+    }
+}
+
 function loadChats() {
     try {
-        const raw = localStorage.getItem(CHATS_STORAGE_KEY)
+        const raw = localStorage.getItem(getChatsStorageKey())
         if (!raw) return []
         const parsed = JSON.parse(raw)
-        return Array.isArray(parsed) ? sortChats(parsed) : []
+        return pruneExpiredChats(parsed)
     } catch {
         return []
     }
@@ -57,7 +117,7 @@ function loadChats() {
 
 function saveChats(chats) {
     try {
-        localStorage.setItem(CHATS_STORAGE_KEY, JSON.stringify(chats))
+        localStorage.setItem(getChatsStorageKey(), JSON.stringify(chats))
     } catch {
         // Ignore storage quota errors
     }
@@ -373,8 +433,6 @@ export default function Rafeeq() {
 
     const [chats, setChats] = useState(loadChats)
     const [memories, setMemories] = useState(loadMemories)
-    const [sidebarTab, setSidebarTab] = useState('chats')
-    const [memoryDraft, setMemoryDraft] = useState('')
     const [activeChatId, setActiveChatId] = useState(null)
     const [sidebarOpen, setSidebarOpen] = useState(() => (
         typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -404,7 +462,6 @@ export default function Rafeeq() {
 
     const activeChat = chats.find((c) => c.id === activeChatId) || null
     const messages = activeChat?.messages ?? []
-    const shortTermWindowCount = Math.min(messages.length, 10)
     const isReplying = isThinking || Boolean(streamingId)
     const isTyping = !isListening && (isInputFocused || message.trim().length > 0)
     const robotPhase = isReplying ? 'hidden' : (isReturning ? 'returning' : (isTyping ? 'watching' : 'idle'))
@@ -425,8 +482,8 @@ export default function Rafeeq() {
         let mounted = true
         rafeeqService.loadState().then((remote) => {
             if (!mounted || !remote) return
-            if (Array.isArray(remote.conversations) && remote.conversations.length > 0) {
-                setChats(sortChats(remote.conversations))
+            if (Array.isArray(remote.conversations)) {
+                setChats(pruneExpiredChats(remote.conversations))
             }
             if (Array.isArray(remote.memories)) {
                 setMemories(remote.memories)
@@ -438,6 +495,16 @@ export default function Rafeeq() {
     useEffect(() => {
         saveChats(chats)
     }, [chats])
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            setChats((prev) => {
+                const next = pruneExpiredChats(prev)
+                return next.length === prev.length ? prev : next
+            })
+        }, 60 * 1000)
+        return () => window.clearInterval(timer)
+    }, [])
 
     useEffect(() => {
         saveMemories(memories)
@@ -539,31 +606,6 @@ export default function Rafeeq() {
         setActiveChatId(null)
         setChats([])
         rafeeqService.clearConversations()
-    }
-
-    const handleAddMemory = async (e) => {
-        e.preventDefault()
-        const clean = memoryDraft.trim()
-        if (!clean) return
-        setMemoryDraft('')
-        const saved = await rafeeqService.addMemory({
-            content: clean,
-            category: 'preference',
-            label: ar ? 'معلومة محفوظة' : 'Saved Note',
-        })
-        const nextItem = saved || {
-            id: `mem-${Date.now()}`,
-            category: 'preference',
-            label: ar ? 'معلومة محفوظة' : 'Saved Note',
-            content: clean,
-            pinned: true,
-        }
-        setMemories((prev) => [nextItem, ...prev])
-    }
-
-    const handleDeleteMemory = (memId) => {
-        setMemories((prev) => prev.filter((m) => m.id !== memId))
-        rafeeqService.deleteMemory(memId)
     }
 
     const stopVoiceCapture = () => {
@@ -866,147 +908,42 @@ export default function Rafeeq() {
                     </button>
                 </div>
 
-                {/* New Chat Action + Sidebar Mode Switch (Chats vs Short/Long-Term Memory) */}
+                {/* New Chat Action */}
                 <div className="px-3 pt-3 pb-2 shrink-0 flex flex-col gap-2">
                     <button
                         type="button"
-                        onClick={() => {
-                            setSidebarTab('chats')
-                            startNewChat()
-                        }}
+                        onClick={startNewChat}
                         className="w-full h-10 px-3.5 rounded-xl border border-outline-variant/70 bg-surface hover:border-[color:var(--accent)] hover:text-[color:var(--accent)] text-on-surface font-label-md text-label-md flex items-center justify-center gap-2 transition-colors shadow-xs"
                     >
                         <span className="material-symbols-outlined" style={{ fontSize: 18 }}>add</span>
                         <span>{ar ? 'محادثة جديدة' : 'New chat'}</span>
                     </button>
-
-                    <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-surface-container/70 border border-outline-variant/40">
-                        <button
-                            type="button"
-                            onClick={() => setSidebarTab('chats')}
-                            className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                                sidebarTab === 'chats'
-                                    ? 'bg-surface text-[color:var(--accent)] shadow-xs'
-                                    : 'text-on-surface-variant hover:text-on-surface'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>forum</span>
-                            <span>{ar ? 'المحادثات' : 'Chats'}</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => setSidebarTab('memory')}
-                            className={`h-8 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                                sidebarTab === 'memory'
-                                    ? 'bg-surface text-[color:var(--accent)] shadow-xs'
-                                    : 'text-on-surface-variant hover:text-on-surface'
-                            }`}
-                        >
-                            <span className="material-symbols-outlined" style={{ fontSize: 15 }}>psychology</span>
-                            <span>{ar ? 'الذاكرة' : 'Memory'}</span>
-                        </button>
-                    </div>
                 </div>
 
-                {sidebarTab === 'memory' ? (
-                    <div className="flex-1 overflow-y-auto rfq-sidebar-scroll px-3 pb-4 flex flex-col gap-3">
-                        {/* Short-Term Memory Section */}
-                        <div className="rounded-xl border border-outline-variant/50 bg-surface p-3 space-y-1.5">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-[color:var(--accent)] flex items-center gap-1.5">
-                                    <span className="material-symbols-outlined" style={{ fontSize: 15 }}>bolt</span>
-                                    {ar ? 'الذاكرة قصيرة المدى' : 'Short-Term Memory'}
-                                </span>
-                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[color:var(--accent)]/10 text-[color:var(--accent)]">
-                                    {shortTermWindowCount}/10
-                                </span>
-                            </div>
-                            <p className="text-[11px] text-on-surface-variant leading-relaxed">
-                                {activeChat
-                                    ? (ar
-                                        ? `سياق الجلسة الحالية: «${activeChat.title}» (${shortTermWindowCount} رسائل نشطة في نافذة الحوار).`
-                                        : `Active session: "${activeChat.title}" (${shortTermWindowCount} recent turns in buffer).`)
-                                    : (ar ? 'لا توجد جلسة نشطة حالياً؛ تبدأ مع أول رسالة.' : 'No active session yet; starts with your first message.')}
-                            </p>
-                        </div>
-
-                        {/* Long-Term Memory Section */}
-                        <div className="rounded-xl border border-outline-variant/50 bg-surface p-3 flex flex-col gap-2.5">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[11px] font-bold text-on-surface flex items-center gap-1.5">
-                                    <span className="material-symbols-outlined text-[color:var(--accent)]" style={{ fontSize: 15 }}>database</span>
-                                    {ar ? 'الذاكرة طويلة المدى' : 'Long-Term Memory'}
-                                </span>
-                                <span className="text-[10px] text-on-surface-variant">{memories.length}</span>
-                            </div>
-
-                            <form onSubmit={handleAddMemory} className="flex items-center gap-1.5">
-                                <input
-                                    type="text"
-                                    value={memoryDraft}
-                                    onChange={(e) => setMemoryDraft(e.target.value)}
-                                    placeholder={ar ? 'أضف معلومة يتذكرها رفيق...' : 'Add fact to remember...'}
-                                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-outline-variant/70 bg-surface-container-lowest text-[11px] text-on-surface focus:outline-none focus:border-[color:var(--accent)]"
-                                />
-                                <button
-                                    type="submit"
-                                    className="h-8 px-2.5 rounded-lg text-[11px] font-bold text-white shrink-0"
-                                    style={{ background: RAFEEQ_GRADIENT }}
-                                    aria-label={ar ? 'حفظ بالذاكرة' : 'Save memory'}
-                                >
-                                    +
-                                </button>
-                            </form>
-
-                            {memories.length === 0 ? (
-                                <p className="text-[11px] text-on-surface-variant/80 py-2 text-center">
-                                    {ar ? 'يتعلم رفيق مهاراتك وأهدافك تلقائياً أثناء الحوار، أو يمكنك إضافتها هنا.' : 'Rafeeq learns your skills and goals automatically or you can add notes here.'}
-                                </p>
-                            ) : (
-                                <div className="flex flex-col gap-1.5">
-                                    {memories.map((mem) => (
-                                        <div
-                                            key={mem.id}
-                                            className="group flex items-start justify-between gap-2 rounded-lg border border-outline-variant/40 bg-surface-container-lowest px-2.5 py-2"
-                                        >
-                                            <div className="min-w-0">
-                                                <span className="block text-[10px] font-semibold text-[color:var(--accent)]">
-                                                    {mem.label || mem.category}
-                                                </span>
-                                                <p className="text-[11px] text-on-surface leading-snug break-words">
-                                                    {mem.content}
-                                                </p>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeleteMemory(mem.id)}
-                                                className="w-6 h-6 rounded flex items-center justify-center text-on-surface-variant hover:text-red-500 shrink-0"
-                                                aria-label={ar ? 'حذف المعلومة' : 'Delete memory'}
-                                            >
-                                                <span className="material-symbols-outlined" style={{ fontSize: 14 }}>close</span>
-                                            </button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                ) : (
-                <>
                 {/* History Header */}
-                <div className="px-4 pt-1 pb-1.5 flex items-center justify-between shrink-0">
-                    <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
-                        {ar ? 'سجل المحادثات' : 'History'}
-                    </span>
-                    {chats.length > 0 && (
-                        <button
-                            type="button"
-                            onClick={clearAllChats}
-                            className="font-label-sm text-label-sm text-on-surface-variant hover:text-red-500 transition-colors"
-                        >
-                            {ar ? 'مسح الكل' : 'Clear'}
-                        </button>
-                    )}
+                <div className="px-4 pt-1 pb-2 flex flex-col gap-1 shrink-0">
+                    <div className="flex items-center justify-between">
+                        <span className="font-label-sm text-label-sm uppercase tracking-wider text-on-surface-variant">
+                            {ar ? 'سجل المحادثات' : 'History'}
+                        </span>
+                        {chats.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={clearAllChats}
+                                className="font-label-sm text-label-sm text-on-surface-variant hover:text-red-500 transition-colors"
+                            >
+                                {ar ? 'مسح الكل' : 'Clear'}
+                            </button>
+                        )}
+                    </div>
+                    <p className="text-[11px] text-on-surface-variant/80 flex items-center gap-1">
+                        <span className="material-symbols-outlined text-[13px] text-[color:var(--accent)]">schedule</span>
+                        <span>
+                            {ar
+                                ? `تحفظ المحادثة ${CHAT_RETENTION_DAYS} يوماً بعد آخر تفاعل`
+                                : `Auto-deletes ${CHAT_RETENTION_DAYS}d after last activity`}
+                        </span>
+                    </p>
                 </div>
 
                 {/* History List */}
@@ -1026,6 +963,7 @@ export default function Rafeeq() {
                     ) : (
                         chats.map((chat) => {
                             const isActive = chat.id === activeChatId
+                            const retention = formatChatRetention(chat, ar)
                             return (
                                 <div
                                     key={chat.id}
@@ -1063,6 +1001,10 @@ export default function Rafeeq() {
                                             <span aria-hidden="true">·</span>
                                             <span>{formatChatTime(chat.updatedAt, ar)}</span>
                                         </p>
+                                        <p className={`text-[10px] font-semibold flex items-center gap-1 mt-0.5 ${retention.isSoon ? 'text-amber-600 dark:text-amber-400' : 'text-on-surface-variant/75'}`}>
+                                            <span className="material-symbols-outlined" style={{ fontSize: 12 }}>timer</span>
+                                            <span>{retention.label}</span>
+                                        </p>
                                     </div>
                                     <div className="flex items-center gap-0.5 shrink-0">
                                         <button
@@ -1096,8 +1038,6 @@ export default function Rafeeq() {
                         })
                     )}
                 </div>
-                </>
-                )}
             </aside>
 
             {/* Main Chat Column */}
@@ -1243,6 +1183,7 @@ export default function Rafeeq() {
                             <div className={`flex flex-col gap-0.5 min-w-0 ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
                                 {msg.role === 'ai' ? (
                                     <div
+                                        dir="auto"
                                         className={`rounded-xl px-3.5 py-2.5 text-[12.5px] leading-relaxed bg-surface-container-lowest border border-outline-variant text-on-surface shadow-xs ${ar ? 'rounded-tr-sm' : 'rounded-tl-sm'}`}
                                     >
                                         <RichMessageContent text={bodyText} />
@@ -1266,6 +1207,7 @@ export default function Rafeeq() {
                                     </div>
                                 ) : (
                                     <div
+                                        dir="auto"
                                         className={`rounded-lg px-2.5 py-1.5 text-xs leading-normal shadow-sm ${ar ? 'rounded-tl-sm' : 'rounded-tr-sm'}`}
                                         style={{ backgroundColor: 'var(--accent)', color: '#ffffff' }}
                                     >

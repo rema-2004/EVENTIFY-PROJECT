@@ -5,7 +5,8 @@ import AppFooter from '../../components/app/AppFooter'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
-import { eventToCard, closedReasonOf, fetchAllPages, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
+import { rafeeqService } from '../../services/rafeeqService.js'
+import { applyEventMatches, eventToCard, closedReasonOf, fetchAllPages, rememberSelected, opportunityUrl, apiErrorMessage } from './studentApi.js'
 
 const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
     return (
@@ -22,11 +23,28 @@ const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
     )
 })
 
-// The uploaded cover, or the type's icon on a gradient when there is none or it fails to load.
+// The uploaded cover, or a curated topic-matched cover when there is none or a remote URL fails.
 function CardCover({ card }) {
-    const [broken, setBroken] = useState(false)
-    if (card.img && !broken) {
-        return <img className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" alt={card.imgAlt} src={card.img} onError={() => setBroken(true)} />
+    const [failedPrimary, setFailedPrimary] = useState(false)
+    const [failedFallback, setFailedFallback] = useState(false)
+    const src = !failedPrimary ? card.img : (!failedFallback ? card.fallbackImg : null)
+    if (src) {
+        return (
+            <img
+                className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                alt={card.imgAlt}
+                src={src}
+                loading="lazy"
+                onError={() => {
+                    if (!failedPrimary && card.fallbackImg && card.fallbackImg !== card.img) {
+                        setFailedPrimary(true)
+                    } else {
+                        setFailedPrimary(true)
+                        setFailedFallback(true)
+                    }
+                }}
+            />
+        )
     }
     return (
         <div className={`w-full h-full ${card.bgClass} flex items-center justify-center`}>
@@ -44,21 +62,40 @@ export default function Explore() {
     const [participationFilter, setParticipationFilter] = useState('all')
     const [searchParams] = useSearchParams()
     const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '')
+    const [sameFieldOnly, setSameFieldOnly] = useState(false)
     const [saved, toggleSaved] = useSavedSlugs()
     const [toast, setToast] = useState(null)
     const [events, setEvents] = useState([])
+    const [matchFeed, setMatchFeed] = useState(null)
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
 
-    // Published events from the API (all pages).
+    // Published events + personalized CV/profile field matching.
     useEffect(() => {
         let alive = true
-        fetchAllPages(eventService.list)
-            .then(({ items }) => { if (alive) setEvents(items) })
-            .catch((err) => { if (alive) setLoadError(apiErrorMessage(err, false)) })
+        Promise.allSettled([
+            fetchAllPages(eventService.list),
+            rafeeqService.getMatchedFeed(ar ? 'ar' : 'en'),
+        ])
+            .then(([evRes, matchRes]) => {
+                if (!alive) return
+                if (evRes.status === 'fulfilled') {
+                    setEvents(evRes.value.items)
+                } else {
+                    setLoadError(apiErrorMessage(evRes.reason, false))
+                }
+                if (matchRes.status === 'fulfilled' && matchRes.value) {
+                    const feed = matchRes.value
+                    setMatchFeed(feed)
+                    const hasSameField = (feed.events || []).some((e) => e.same_field)
+                    if (!(searchParams.get('q') || '').trim() && feed.profile_analysis?.has_signal && hasSameField) {
+                        setSameFieldOnly(true)
+                    }
+                }
+            })
             .finally(() => { if (alive) setLoading(false) })
         return () => { alive = false }
-    }, [])
+    }, [ar, searchParams])
 
     const openOpportunity = (card) => {
         rememberSelected(card)
@@ -112,10 +149,16 @@ export default function Explore() {
         { value: 'both', labelAr: 'متاح للإثنين معاً', labelEn: 'Both / Solo & Team', icon: 'join_inner' },
     ]
 
-    const ALL_CARDS = events.map((ev) => eventToCard(ev, ar))
+    const ALL_CARDS = applyEventMatches(
+        events.map((ev) => eventToCard(ev, ar)),
+        matchFeed?.events || [],
+    )
 
     // Dynamic filtering logic
     const filteredCards = ALL_CARDS.filter((card) => {
+        const query = searchQuery.trim().toLowerCase()
+        if (sameFieldOnly && !query && !card.sameField) return false
+
         // Category Filter
         const matchesCategory = category === 'all' || card.cat === category
 
@@ -126,7 +169,6 @@ export default function Explore() {
             card.participationType === participationFilter
 
         // Search Filter
-        const query = searchQuery.trim().toLowerCase()
         const matchesSearch =
             !query ||
             card.title.toLowerCase().includes(query) ||
@@ -186,7 +228,7 @@ export default function Explore() {
 
                     {/* Categories Tabs */}
                     <div className="space-y-4">
-                        <div className={`flex gap-3 overflow-x-auto pb-1`}>
+                        <div className="flex gap-3 overflow-x-auto pb-1">
                             {TABS.map(({ value, label }) => (
                                 <button
                                     key={value}
@@ -243,7 +285,7 @@ export default function Explore() {
                 </div>
 
                 {/* Results Grid */}
-                <div key={`${category}-${participationFilter}-${searchQuery}`} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter fade-in">
+                <div key={`${category}-${participationFilter}-${searchQuery}-${sameFieldOnly}`} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter fade-in">
                     {filteredCards.map((card, idx) => (
                         <div
                             key={card.id}
@@ -362,6 +404,7 @@ export default function Explore() {
                                 className="mt-2 px-5 py-2 rounded-full font-label-md text-sm text-white shadow-md active:scale-95 transition-all"
                                 style={{ backgroundColor: 'var(--accent)' }}
                                 onClick={() => {
+                                    setSameFieldOnly(false)
                                     setCategory('all')
                                     setSearchQuery('')
                                 }}

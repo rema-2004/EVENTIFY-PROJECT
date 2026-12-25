@@ -33,7 +33,8 @@ function savedToItem(saved) {
         slug: ev.slug,
         categoryKey: ev.type,
         participationType: cardEn.participationType,
-        img: ev.cover_image || null,
+        img: cardEn.img,
+        fallbackImg: cardEn.fallbackImg,
         icon: meta.icon,
         iconColor: meta.iconColor,
         bgClass: meta.bgClass,
@@ -325,6 +326,12 @@ export default function Saved() {
                                                 className="ev-card-img w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                                                 src={item.img}
                                                 alt={ar ? item.title.ar : item.title.en}
+                                                loading="lazy"
+                                                onError={(e) => {
+                                                    if (!item.fallbackImg || e.currentTarget.dataset.fallbackApplied) return
+                                                    e.currentTarget.dataset.fallbackApplied = '1'
+                                                    e.currentTarget.src = item.fallbackImg
+                                                }}
                                             />
                                         ) : (
                                             <div className={`w-full h-full ${item.bgClass} flex items-center justify-center`}>

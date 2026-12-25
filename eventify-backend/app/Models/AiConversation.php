@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class AiConversation extends Model
 {
+    public const RETENTION_DAYS = 30;
+
     protected $fillable = [
         'user_id',
         'organization_id',
@@ -33,5 +35,32 @@ class AiConversation extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(AiMessage::class, 'conversation_id')->orderBy('id');
+    }
+
+    /**
+     * Delete conversations that have had no interaction for RETENTION_DAYS days.
+     */
+    public static function pruneInactive(?string $actorColumn = null, ?int $actorId = null): int
+    {
+        $cutoff = now()->subDays(self::RETENTION_DAYS);
+
+        $ids = static::query()
+            ->when($actorColumn && $actorId, fn ($q) => $q->where($actorColumn, $actorId))
+            ->where(function ($q) use ($cutoff) {
+                $q->where('last_message_at', '<=', $cutoff)
+                    ->orWhere(function ($q2) use ($cutoff) {
+                        $q2->whereNull('last_message_at')
+                            ->where('updated_at', '<=', $cutoff);
+                    });
+            })
+            ->pluck('id');
+
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+
+        AiMessage::query()->whereIn('conversation_id', $ids)->delete();
+
+        return static::query()->whereIn('id', $ids)->delete();
     }
 }

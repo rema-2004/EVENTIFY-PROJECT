@@ -1,15 +1,15 @@
-import { apiFetch, getSession } from './api.js'
+import { apiFetch } from './api.js'
 import { http } from './http.js'
 
 const AI_DIRECT_URL = (import.meta.env.VITE_AI_SERVICE_URL || 'http://127.0.0.1:8001').replace(/\/$/, '')
 
 function aiBase() {
-    return getSession()?.accountType === 'organization' ? '/org/ai' : '/ai'
+    return '/ai'
 }
 
 /**
  * Rafeeq AI Service:
- * Primary: Laravel API (/api/v1/ai/* or /api/v1/org/ai/*) backed by DB + Python LangChain/RAG/Pipecat.
+ * Primary: Laravel API (/api/v1/ai/*) backed by DB + Python LangChain/RAG/Pipecat.
  * Fallback: Direct Python ai-service (HTTP/SSE/WebSocket) when running unauthenticated/offline preview.
  */
 export const rafeeqService = {
@@ -353,5 +353,48 @@ export const rafeeqService = {
             language,
             voiceMode,
         })
+    },
+
+    async analyzeCv(file, language = 'ar', autoApply = true) {
+        const form = new FormData()
+        form.append('file', file)
+        form.append('language', language)
+        form.append('auto_apply', autoApply ? '1' : '0')
+        try {
+            const res = await http.post('/ai/cv/analyze', form)
+            return res?.data || null
+        } catch (err) {
+            return { ok: false, error: err?.message || 'CV analysis failed' }
+        }
+    },
+
+    async completeProfileGaps({
+        message,
+        profileDraft = {},
+        missingFields = [],
+        language = 'ar',
+        autoApply = true,
+    }) {
+        try {
+            const res = await http.post('/ai/cv/complete-gaps', {
+                message,
+                profile_draft: profileDraft,
+                missing_fields: missingFields,
+                language,
+                auto_apply: autoApply,
+            })
+            return res?.data || null
+        } catch {
+            return null
+        }
+    },
+
+    async getMatchedFeed(language = 'ar') {
+        try {
+            const res = await http.get('/ai/match-feed', { params: { language } })
+            return res?.data || null
+        } catch {
+            return null
+        }
     },
 }

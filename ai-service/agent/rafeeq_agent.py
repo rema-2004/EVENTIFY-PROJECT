@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import re
 from typing import Any, Optional
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -18,6 +19,8 @@ from rag.store import SimpleRagStore
 from rag.text_utils import expand_query_tokens, select_language_text, tokenize
 
 _MEMORY_PATTERNS = [
+    (re.compile(r"(?:remember(?:\s+that)?|تذكر(?:\s+أن|\s+ان)?)\s+([^\n.!؟]{4,140})", re.I), "preference", "Preference"),
+    (re.compile(r"(?:i\s+prefer|افضل|أفضل)\s+([^\n.!؟]{4,120})", re.I), "preference", "Preference"),
     (re.compile(r"(?:تخصصي|ادرس|أدرس|my major is|i study)\s+([^\n.!؟]{3,60})", re.I), "academic", "Major / Field"),
     (re.compile(r"(?:مهاراتي|اتقن|أتقن|أعرف|اعرف|my skills are|i know)\s+([^\n.!؟]{3,80})", re.I), "skills", "Skills"),
     (re.compile(r"(?:هدفي|أريد أن|اريد ان|أبحث عن|ابحث عن|my goal is|looking for)\s+([^\n.!؟]{3,80})", re.I), "goal", "Goal"),
@@ -80,6 +83,14 @@ _IDENTITY_QUERY_RE = re.compile(
     re.I,
 )
 _TINY_LOCAL_RE = re.compile(r"(?:0\.5b|1b|1\.5b)", re.I)
+_BYPASS_FAST_PATH_RE = re.compile(
+    r"(?:\bremember\b|\bprefer\b|\bpreference|\badd\b.*\bto\s+my\b|\bremove\b.*\bfrom\s+my\b|\bupdate\s+my\b|"
+    r"\bhow\s+(?:do\s+i|can\s+i|to)\s+prepare\b|\btips\b|\badvice\b|\bprepare\b|"
+    r"\bcan\s+i\b|\bam\s+i\s+allowed\b|\bis\s+it\s+allowed\b|\beligib|\brules?\b|"
+    r"تذكر|افضل|تفضيل|اضف\s+.*مهار|احذف\s+.*مهار|استعد|تحضير|نصيح|نصائح|خطه\s+تحضير|"
+    r"هل\s+(?:يحق|مسموح|اقدر|استطيع|ينفع)|مسموح|قانون|قوانين|الاهليه)",
+    re.I,
+)
 
 
 def _is_howto_question(qn: str) -> bool:
@@ -110,17 +121,29 @@ def _event_link(ev: dict) -> str:
     return f"/app/opportunity?event={slug}" if slug else "/app/explore"
 
 
+_CV_TEXT_CACHE: dict[str, str] = {}
+_CV_TEXT_CACHE_MAX = 128
+
+
 def _extract_cv_preview(student_context: Optional[dict]) -> str:
     if not student_context:
         return ""
     b64 = student_context.get("cv_file_b64")
     if not b64:
         return ""
+    cache_key = hashlib.sha256(str(b64).encode("utf-8")).hexdigest()
+    cached = _CV_TEXT_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
     try:
         raw = base64.b64decode(b64)
         filename = student_context.get("cv_name") or "cv.pdf"
         text = extract_text_from_bytes(filename, raw)
-        return re.sub(r"\s+", " ", text).strip()[:2400]
+        cleaned = re.sub(r"\s+", " ", text).strip()[:2400]
+        if len(_CV_TEXT_CACHE) >= _CV_TEXT_CACHE_MAX:
+            _CV_TEXT_CACHE.pop(next(iter(_CV_TEXT_CACHE)), None)
+        _CV_TEXT_CACHE[cache_key] = cleaned
+        return cleaned
     except Exception:
         return ""
 
@@ -1120,6 +1143,17 @@ class RafeeqLangChainAgent:
             ev = _match_event(event_slug_or_title)
             if not ev:
                 return f"Could not find a published event matching '{event_slug_or_title}'."
+            already = any(
+                (r.get("event_slug") == ev.get("slug") or _norm_ar(r.get("event_title") or "") == _norm_ar(ev.get("title") or ""))
+                and str(r.get("status") or "").lower() in ("pending", "confirmed", "approved")
+                for r in (student_context.get("registrations") or [])
+            )
+            if already:
+                return f"Student is already registered in '{ev.get('title')}'."
+            cap = ev.get("capacity")
+            active_cnt = ev.get("active_registrations_count") or 0
+            if cap and int(active_cnt) >= int(cap):
+                return f"'{ev.get('title')}' has reached full capacity ({active_cnt}/{cap})."
             if ev.get("type") == "competition" and ev.get("participation_type") == "team":
                 return f"'{ev.get('title')}' requires a team; ask the student to create or join a team instead."
             collected_actions.append({
@@ -1127,7 +1161,7 @@ class RafeeqLangChainAgent:
                 "event_slug": ev.get("slug"),
                 "event_title": ev.get("title"),
             })
-            return f"Queued registration request for '{ev.get('title')}' (slug={ev.get('slug')})."
+            return f"Submitted registration request for '{ev.get('title')}' (slug={ev.get('slug')}); backend will append confirmation."
 
         @tool
         def request_join_team(team_name: str) -> str:
@@ -1664,6 +1698,8 @@ class RafeeqLangChainAgent:
         def _match_grounded_site_intent() -> Optional[tuple[str, list[str]]]:
             if _IDENTITY_QUERY_RE.search(qn):
                 return _format_identity_reply(effective_language, student_context), ["get_student_profile"]
+            if _BYPASS_FAST_PATH_RE.search(qn):
+                return None
             if _is_howto_question(qn):
                 return _format_platform_howto_reply(effective_language, message, history, ranked_events), ["search_rag_knowledge", "lookup_platform_opportunities"]
             if mentioned_ev and not _PROFILE_MATCH_RE.search(qn):
@@ -1720,19 +1756,32 @@ class RafeeqLangChainAgent:
         is_tiny_local: bool,
         scoped_event: Optional[dict] = None,
     ) -> list[Any]:
+        compact_student = None
+        if is_tiny_local and not scoped_event and student_context:
+            compact_student = {
+                "id": student_context.get("id"),
+                "role": student_context.get("role"),
+                "name": student_context.get("name"),
+                "major": student_context.get("major"),
+                "headline": student_context.get("headline"),
+                "skills": (student_context.get("skills") or [])[:8],
+                "registrations": (student_context.get("registrations") or [])[:5],
+                "saved_opportunities": (student_context.get("saved_opportunities") or [])[:5],
+            }
+
         system_prompt = self._build_system_prompt(
             language=language,
             rag_hits=rag_hits[:1] if is_tiny_local else rag_hits,
             long_term_memories=long_term_memories[:3] if is_tiny_local else long_term_memories,
-            student_context=student_context if scoped_event else (None if is_tiny_local else student_context),
-            platform_events=platform_events if scoped_event else ([] if is_tiny_local else platform_events),
+            student_context=student_context if scoped_event else (compact_student if is_tiny_local else student_context),
+            platform_events=platform_events if scoped_event else (platform_events[:5] if is_tiny_local else platform_events),
             site_context=site_context if scoped_event else ({} if is_tiny_local else site_context),
             cv_preview="" if is_tiny_local else cv_preview,
             reply_to=reply_to,
             scoped_event=scoped_event,
         )
         lc_messages: list[Any] = [SystemMessage(content=system_prompt)]
-        prompt_history = history[-2:] if is_tiny_local else history[-10:]
+        prompt_history = history[-4:] if is_tiny_local else history[-10:]
         for turn in prompt_history:
             content = str(turn.get("content") or "").strip()
             if not content:
@@ -1823,6 +1872,19 @@ class RafeeqLangChainAgent:
         rag_hits = prep["rag_hits"]
         scoped_event = prep.get("scoped_event")
         effective_lang = prep["language"]
+
+        qn_fast = _norm_ar(message)
+        if not scoped_event and not image_b64 and not history and len(qn_fast) <= 42 and _IDENTITY_QUERY_RE.search(qn_fast):
+            return {
+                "reply": _format_identity_reply(effective_lang, student_context),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": sources,
+                "new_memories": extracted_memories,
+                "actions": [],
+                "tools_used": ["get_student_profile"],
+            }
 
         if not provider:
             grounded = prep["match_grounded"]()
@@ -2012,6 +2074,23 @@ class RafeeqLangChainAgent:
         rag_hits = prep["rag_hits"]
         scoped_event = prep.get("scoped_event")
         effective_lang = prep["language"]
+
+        qn_fast = _norm_ar(message)
+        if not scoped_event and not image_b64 and not history and len(qn_fast) <= 42 and _IDENTITY_QUERY_RE.search(qn_fast):
+            fast_reply = _format_identity_reply(effective_lang, student_context)
+            yield {"type": "delta", "text": fast_reply}
+            yield {
+                "type": "done",
+                "reply": fast_reply,
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": sources,
+                "new_memories": extracted_memories,
+                "actions": [],
+                "tools_used": ["get_student_profile"],
+            }
+            return
 
         if not provider:
             grounded = prep["match_grounded"]()

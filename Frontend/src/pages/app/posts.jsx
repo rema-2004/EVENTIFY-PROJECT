@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { postService } from '../../services/user/postService.js'
-import { POST_TYPES, postToView } from './postsApi.js'
+import { rafeeqService } from '../../services/rafeeqService.js'
+import { POST_TYPES, mergePostMatchMeta, postToView } from './postsApi.js'
 import { apiErrorMessage, toastApiError } from './studentApi.js'
 
 const PAGE_SIZE = 3
@@ -14,6 +15,9 @@ export default function Posts() {
     const ar = language === 'ar'
 
     const [posts, setPosts] = useState([])
+    const [matchedPosts, setMatchedPosts] = useState(null)
+    const [matchRawPosts, setMatchRawPosts] = useState([])
+    const [sameFieldOnly, setSameFieldOnly] = useState(false)
     const [totalPages, setTotalPages] = useState(1)
     const [loading, setLoading] = useState(true)
     const [loadError, setLoadError] = useState('')
@@ -47,6 +51,24 @@ export default function Posts() {
         return () => clearTimeout(timer)
     }, [searchQuery])
 
+    // Load personalized CV/profile field matching for posts.
+    useEffect(() => {
+        let alive = true
+        rafeeqService.getMatchedFeed(ar ? 'ar' : 'en').then((feed) => {
+            if (!alive || !feed) return
+            const raw = Array.isArray(feed.posts) ? feed.posts : []
+            setMatchRawPosts(raw)
+            const viewed = raw.map(postToView)
+            setMatchedPosts(viewed)
+            const hasSameField = viewed.some((p) => p.sameField)
+            if (!sharedPostId && !orgSlug && feed.profile_analysis?.has_signal && hasSameField) {
+                setSameFieldOnly(true)
+                setPage(1)
+            }
+        })
+        return () => { alive = false }
+    }, [ar, sharedPostId, orgSlug])
+
     // GET /posts — type, search, organization and page are filtered on the server.
     useEffect(() => {
         let alive = true
@@ -73,8 +95,30 @@ export default function Posts() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedType, debouncedSearch, orgSlug, sharedPostId, page])
 
-    const safePage = Math.min(page, totalPages)
-    const pagePosts = posts
+    const useAiRankedFeed = !sharedPostId && Array.isArray(matchedPosts) && matchedPosts.length > 0
+    const allTypeAndOrgMatched = useAiRankedFeed
+        ? matchedPosts.filter((p) => {
+            if (orgSlug && p.orgSlug !== orgSlug) return false
+            if (selectedType !== 'all' && p.type !== selectedType) return false
+            if (debouncedSearch) {
+                const q = debouncedSearch.toLowerCase()
+                const hay = `${p.title.en} ${p.text.en} ${p.org.en} ${p.attachedEvent?.title?.en || ''}`.toLowerCase()
+                if (!hay.includes(q)) return false
+            }
+            return true
+        })
+        : []
+    const filteredMatchedPosts = sameFieldOnly && !debouncedSearch
+        ? allTypeAndOrgMatched.filter((p) => p.sameField)
+        : allTypeAndOrgMatched
+
+    const effectiveTotalPages = useAiRankedFeed
+        ? Math.max(1, Math.ceil(filteredMatchedPosts.length / PAGE_SIZE))
+        : totalPages
+    const safePage = Math.min(page, effectiveTotalPages)
+    const pagePosts = useAiRankedFeed
+        ? filteredMatchedPosts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+        : mergePostMatchMeta(posts, matchRawPosts)
     const goToPage = (n) => {
         setPage(n)
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -98,6 +142,7 @@ export default function Posts() {
             if (wasSaved) await postService.unsave(post.id)
             else await postService.save(post.id)
             setPosts(prev => prev.map(p => (p.id === post.id ? { ...p, isSaved: !wasSaved } : p)))
+            setMatchedPosts(prev => Array.isArray(prev) ? prev.map(p => (p.id === post.id ? { ...p, isSaved: !wasSaved } : p)) : prev)
         } catch (err) {
             toastApiError(err, ar)
         } finally {
@@ -309,9 +354,11 @@ export default function Posts() {
                                         </div>
 
                                         {/* Announcement Category Badge */}
-                                        <span className={`px-3 py-1 rounded-full text-[11px] font-bold border shrink-0 ${post.badge.color}`}>
-                                            {ar ? post.badge.ar : post.badge.en}
-                                        </span>
+                                        <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                                            <span className={`px-3 py-1 rounded-full text-[11px] font-bold border ${post.badge.color}`}>
+                                                {ar ? post.badge.ar : post.badge.en}
+                                            </span>
+                                        </div>
                                     </div>
 
                                     {/* Announcement Title & Content */}
@@ -430,7 +477,7 @@ export default function Posts() {
                 </div>
 
                 {/* Page numbers */}
-                {!loading && !loadError && totalPages > 1 && (
+                {!loading && !loadError && effectiveTotalPages > 1 && (
                     <nav className="flex items-center justify-center gap-1.5 pt-2" aria-label={ar ? 'صفحات الإعلانات' : 'Announcement pages'}>
                         <button
                             type="button"
@@ -441,7 +488,7 @@ export default function Posts() {
                         >
                             <span className="material-symbols-outlined text-base rtl:rotate-180">chevron_left</span>
                         </button>
-                        {Array.from({ length: totalPages }, (_, i) => i + 1).map(n => (
+                        {Array.from({ length: effectiveTotalPages }, (_, i) => i + 1).map(n => (
                             <button
                                 key={n}
                                 type="button"
@@ -459,7 +506,7 @@ export default function Posts() {
                         <button
                             type="button"
                             onClick={() => goToPage(safePage + 1)}
-                            disabled={safePage === totalPages}
+                            disabled={safePage === effectiveTotalPages}
                             className="w-9 h-9 rounded-full border border-outline-variant/40 text-on-surface-variant flex items-center justify-center hover:bg-surface-container-low disabled:opacity-40 disabled:pointer-events-none"
                             aria-label={ar ? 'الصفحة التالية' : 'Next page'}
                         >

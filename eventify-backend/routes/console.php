@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AiConversation;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -33,4 +34,10 @@ Schedule::command('notifications:review-reminders')
 // Remind accepted students that an event starts within 24 hours (once each).
 Schedule::command('notifications:event-reminders')
     ->hourly()
+    ->withoutOverlapping();
+
+// Delete Rafeeq conversations inactive for 30+ days since their last interaction.
+Schedule::call(fn () => AiConversation::pruneInactive())
+    ->daily()
+    ->name('ai:prune-inactive-conversations')
     ->withoutOverlapping();

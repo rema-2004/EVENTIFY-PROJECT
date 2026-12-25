@@ -3,14 +3,8 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../hooks/useLanguage'
 import { eventService } from '../../services/user/eventService'
+import { resolveFallbackCover } from '../../utils/eventCovers.js'
 import '../../styles/visitor/Landing.css'
-
-const FALLBACK_COVERS = {
-  competition: 'https://images.unsplash.com/photo-1504384308090-c894fdcc538d?auto=format&fit=crop&w=800&q=80',
-  course: 'https://images.unsplash.com/photo-1555255707-c07966088b7b?auto=format&fit=crop&w=800&q=80',
-  workshop: 'https://images.unsplash.com/photo-1531403009284-440f080d1e12?auto=format&fit=crop&w=800&q=80',
-  event: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=800&q=80',
-}
 
 const TYPE_ICONS = {
   competition: 'fa-code',
@@ -1179,7 +1173,8 @@ export default function Landing() {
                   || (ev.is_registration_open
                     ? (language === 'ar' ? 'التسجيل متاح' : 'Registration Open')
                     : (language === 'ar' ? 'مغلق / مكتمل' : 'Closed / Full'))
-                const coverSrc = ev.cover_image || FALLBACK_COVERS[ev.type] || FALLBACK_COVERS.event
+                const fallbackCover = resolveFallbackCover(ev)
+                const coverSrc = ev.cover_image || fallbackCover
                 const iconCls = TYPE_ICONS[ev.type] || 'fa-calendar-days'
 
                 return (
@@ -1198,7 +1193,16 @@ export default function Landing() {
                     data-desc-ar={ev.description || ''}
                   >
                     <div className="opp-thumb">
-                      <img src={coverSrc} alt={ev.title} />
+                      <img
+                        src={coverSrc}
+                        alt={ev.title}
+                        loading="lazy"
+                        onError={(e) => {
+                          if (e.currentTarget.dataset.fallbackApplied) return
+                          e.currentTarget.dataset.fallbackApplied = '1'
+                          e.currentTarget.src = fallbackCover
+                        }}
+                      />
                       <i className={`fa-solid ${iconCls}`}></i>
                       <span className="tag">{tagLabel}</span>
                     </div>

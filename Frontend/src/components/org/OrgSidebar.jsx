@@ -49,12 +49,6 @@ export const ORG_NAV_ITEMS = [
         labelAr: 'التقارير',
     },
     {
-        to: '/org/rafeeq',
-        icon: 'smart_toy',
-        label: 'Rafeeq AI',
-        labelAr: 'رفيق AI',
-    },
-    {
         to: '/org/settings',
         icon: 'settings',
         label: 'Settings',

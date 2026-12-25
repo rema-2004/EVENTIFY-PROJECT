@@ -24,6 +24,10 @@ class SimpleRagStore:
         self.embedding_model: Optional[str] = None
         self._vec_matrix: Optional[np.ndarray] = None
         self._vec_indices: list[int] = []
+        self._chunk_tf: list[Counter[str]] = []
+        self._chunk_lengths: list[int] = []
+        self._doc_freq: Counter[str] = Counter()
+        self._avg_len: float = 1.0
         self._init_db()
         self._load_or_seed()
 
@@ -76,11 +80,19 @@ class SimpleRagStore:
     def _rebuild_memory_cache(self) -> None:
         vecs: list[np.ndarray] = []
         indices: list[int] = []
+        chunk_tf: list[Counter[str]] = []
+        chunk_lengths: list[int] = []
+        doc_freq: Counter[str] = Counter()
         dim: Optional[int] = None
         for idx, chunk in enumerate(self.chunks):
-            chunk["tokens"] = tokenize(
+            tokens = tokenize(
                 f"{chunk.get('title', '')} {chunk.get('category', '')} {chunk.get('text', '')}"
             )
+            chunk["tokens"] = tokens
+            chunk_tf.append(Counter(tokens))
+            chunk_lengths.append(len(tokens))
+            for term in set(tokens):
+                doc_freq[term] += 1
             emb = chunk.get("embedding")
             if emb:
                 arr = np.asarray(emb, dtype=np.float32)
@@ -91,6 +103,10 @@ class SimpleRagStore:
                     indices.append(idx)
         self._vec_matrix = np.vstack(vecs) if vecs else None
         self._vec_indices = indices
+        self._chunk_tf = chunk_tf
+        self._chunk_lengths = chunk_lengths
+        self._doc_freq = doc_freq
+        self._avg_len = (sum(chunk_lengths) / len(chunk_lengths)) if chunk_lengths else 1.0
 
     def _load_from_sqlite(self) -> None:
         with self._connect() as conn:
@@ -188,29 +204,54 @@ class SimpleRagStore:
                 self.documents = []
                 self.chunks = []
 
-        if SEED_FILE.exists():
-            try:
-                seeds = json.loads(SEED_FILE.read_text(encoding="utf-8"))
-                existing_ids = {d.get("id") for d in self.documents}
-                added = False
-                for doc in seeds:
-                    doc_id = doc.get("id") or f"seed-{uuid.uuid4().hex[:8]}"
-                    if doc_id in existing_ids:
-                        continue
-                    rec, new_chunks = self._insert_document(
-                        doc_id=doc_id,
-                        title=doc.get("title", "Untitled"),
-                        category=doc.get("category", "general"),
-                        content=doc.get("content", ""),
-                        source="seed",
-                    )
-                    self._save_document_to_sqlite(rec, new_chunks)
-                    existing_ids.add(doc_id)
-                    added = True
-                if added:
-                    self._rebuild_memory_cache()
-            except (json.JSONDecodeError, OSError):
-                pass
+        self._sync_seed_documents()
+
+    def _sync_seed_documents(self) -> bool:
+        """Insert missing seed docs and refresh any seed doc whose text changed in seed_knowledge.json."""
+        if not SEED_FILE.exists():
+            return False
+        try:
+            seeds = json.loads(SEED_FILE.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            return False
+
+        docs_by_id = {d.get("id"): d for d in self.documents}
+        chunks_by_doc: dict[str, list[dict]] = {}
+        for c in self.chunks:
+            chunks_by_doc.setdefault(c.get("doc_id", ""), []).append(c)
+
+        changed = False
+        for doc in seeds:
+            doc_id = doc.get("id") or f"seed-{uuid.uuid4().hex[:8]}"
+            title = doc.get("title", "Untitled")
+            category = doc.get("category", "general")
+            content = doc.get("content", "")
+
+            existing_doc = docs_by_id.get(doc_id)
+            if existing_doc:
+                existing_joined = "\n\n".join(c.get("text", "") for c in chunks_by_doc.get(doc_id, []))
+                if (
+                    existing_doc.get("title") == title
+                    and existing_doc.get("category") == category
+                    and existing_doc.get("char_count") == len(content)
+                    and content[:120] in existing_joined
+                ):
+                    continue
+                self.delete_document(doc_id)
+
+            rec, new_chunks = self._insert_document(
+                doc_id=doc_id,
+                title=title,
+                category=category,
+                content=content,
+                source="seed",
+            )
+            self._save_document_to_sqlite(rec, new_chunks)
+            changed = True
+
+        if changed:
+            self._rebuild_memory_cache()
+        return changed
 
     @staticmethod
     def _chunk_embed_text(chunk: dict) -> str:
@@ -338,6 +379,7 @@ class SimpleRagStore:
         batch_embed_fn: Optional[Callable] = None,
         embed_sig: Optional[str] = None,
     ) -> dict:
+        self._sync_seed_documents()
         updated = 0
         if self.chunks and (batch_embed_fn or embed_fn):
             texts = [self._chunk_embed_text(c) for c in self.chunks]
@@ -367,21 +409,14 @@ class SimpleRagStore:
             seen_q.add(q)
             weighted_terms.append((q, 1.0 if q in base_set else 0.45))
 
-        df: Counter[str] = Counter()
-        lengths = []
-        for chunk in self.chunks:
-            toks = chunk.get("tokens") or []
-            lengths.append(len(toks))
-            for term in set(toks):
-                df[term] += 1
-
-        avg_len = (sum(lengths) / n_docs) or 1.0
+        df = self._doc_freq
+        lengths = self._chunk_lengths
+        avg_len = self._avg_len or 1.0
         k1, b = 1.4, 0.75
         scores: list[float] = []
 
-        for idx, chunk in enumerate(self.chunks):
-            toks = chunk.get("tokens") or []
-            tf = Counter(toks)
+        for idx in range(n_docs):
+            tf = self._chunk_tf[idx]
             raw = 0.0
             for q, weight in weighted_terms:
                 if tf[q] == 0:

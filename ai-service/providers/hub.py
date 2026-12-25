@@ -1,11 +1,13 @@
 from copy import deepcopy
 import hashlib
 import json
+import sqlite3
+import time
 from typing import Optional
 import httpx
 import numpy as np
 
-from config import ENV_DEFAULTS, PROVIDERS_FILE
+from config import EMBED_CACHE_DB_FILE, ENV_DEFAULTS, PROVIDERS_FILE
 
 CURATED_MODELS = {
     "openai": [
@@ -337,7 +339,63 @@ def build_langchain_chat_model(provider: dict):
 
 EMBED_DIM = 768
 _EMBED_CACHE: dict[str, list[float]] = {}
-_EMBED_CACHE_MAX = 2048
+_EMBED_CACHE_MAX = 4096
+_EMBED_DB_INITIALIZED = False
+
+
+def _ensure_embed_cache_db() -> None:
+    global _EMBED_DB_INITIALIZED
+    if _EMBED_DB_INITIALIZED:
+        return
+    try:
+        with sqlite3.connect(str(EMBED_CACHE_DB_FILE)) as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS embed_cache (
+                    cache_key TEXT PRIMARY KEY,
+                    vec BLOB NOT NULL,
+                    updated_at INTEGER NOT NULL
+                )
+                """
+            )
+            rows = conn.execute(
+                "SELECT cache_key, vec FROM embed_cache ORDER BY updated_at DESC LIMIT ?",
+                (_EMBED_CACHE_MAX,),
+            ).fetchall()
+            for ck, blob in rows:
+                if blob:
+                    _EMBED_CACHE[ck] = np.frombuffer(blob, dtype=np.float32).tolist()
+        _EMBED_DB_INITIALIZED = True
+    except sqlite3.Error:
+        _EMBED_DB_INITIALIZED = True
+
+
+def _persist_embed_entries(entries: list[tuple[str, list[float]]]) -> None:
+    if not entries:
+        return
+    _ensure_embed_cache_db()
+    now_ts = int(time.time())
+    try:
+        with sqlite3.connect(str(EMBED_CACHE_DB_FILE)) as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO embed_cache (cache_key, vec, updated_at) VALUES (?, ?, ?)",
+                [(ck, np.asarray(vec, dtype=np.float32).tobytes(), now_ts) for ck, vec in entries],
+            )
+            count_row = conn.execute("SELECT COUNT(*) FROM embed_cache").fetchone()
+            if count_row and count_row[0] > _EMBED_CACHE_MAX:
+                conn.execute(
+                    """
+                    DELETE FROM embed_cache
+                    WHERE cache_key IN (
+                        SELECT cache_key FROM embed_cache
+                        ORDER BY updated_at ASC
+                        LIMIT ?
+                    )
+                    """,
+                    (count_row[0] - _EMBED_CACHE_MAX,),
+                )
+    except sqlite3.Error:
+        pass
 
 
 def embedding_signature(provider: Optional[dict]) -> Optional[str]:
@@ -374,6 +432,8 @@ async def embed_texts(
     sig = embedding_signature(provider)
     if not sig or not texts:
         return [None] * len(texts)
+
+    _ensure_embed_cache_db()
 
     pid = provider.get("id")
     key = str(provider.get("key") or "").strip()
@@ -431,14 +491,19 @@ async def embed_texts(
                     vectors.append(_l2_normalize(list(item.embedding or [])))
 
         if len(_EMBED_CACHE) >= _EMBED_CACHE_MAX:
-            _EMBED_CACHE.clear()
+            excess = len(_EMBED_CACHE) - (_EMBED_CACHE_MAX - len(missing_indices) - 64)
+            for old_key in list(_EMBED_CACHE.keys())[: max(1, excess)]:
+                _EMBED_CACHE.pop(old_key, None)
 
+        new_persisted: list[tuple[str, list[float]]] = []
         for vec_idx, pos in enumerate(missing_indices):
             vec = vectors[vec_idx] if vec_idx < len(vectors) else None
             if vec:
                 results[pos] = vec
                 ck = _cache_key(sig, task_type, missing_texts[vec_idx])
                 _EMBED_CACHE[ck] = vec
+                new_persisted.append((ck, vec))
+        _persist_embed_entries(new_persisted)
     except Exception:
         return results
 

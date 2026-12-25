@@ -1,13 +1,16 @@
 import base64
 import json
+import secrets
 from typing import Optional
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from agent.cv_analyzer import analyze_cv_and_gaps, complete_profile_gaps
+from agent.field_matcher import match_student_feed
 from agent.rafeeq_agent import RafeeqLangChainAgent
-from config import AI_SERVICE_PORT, CORS_ORIGINS, UPLOADS_DIR
+from config import AI_SERVICE_PORT, AI_SERVICE_SECRET, CORS_ORIGINS, UPLOADS_DIR
 from providers.hub import (
     AiHubStore,
     ProviderCallError,
@@ -34,6 +37,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def verify_internal_secret(request: Request, call_next):
+    if AI_SERVICE_SECRET and request.method != "OPTIONS" and request.url.path != "/health":
+        supplied = request.headers.get("x-ai-secret", "").strip()
+        if not supplied or not secrets.compare_digest(supplied, AI_SERVICE_SECRET):
+            return JSONResponse(status_code=401, content={"detail": "Unauthorized internal AI request."})
+    return await call_next(request)
 
 hub_store = AiHubStore()
 rag_store = SimpleRagStore()
@@ -287,6 +299,81 @@ async def agent_chat_stream(payload: AgentChatRequest):
     )
 
 
+@app.post("/api/cv/analyze")
+async def cv_analyze(
+    file: UploadFile = File(...),
+    language: str = Form("ar"),
+    existing_profile: str = Form("{}"),
+    provider_override: str = Form(""),
+):
+    raw = await file.read()
+    try:
+        profile_dict = json.loads(existing_profile) if existing_profile else {}
+        if not isinstance(profile_dict, dict):
+            profile_dict = {}
+    except Exception:
+        profile_dict = {}
+    try:
+        ov = json.loads(provider_override) if provider_override else None
+        if not isinstance(ov, dict):
+            ov = None
+    except Exception:
+        ov = None
+    provider = hub_store.get_provider(override=ov)
+    return await analyze_cv_and_gaps(
+        file_bytes=raw,
+        filename=file.filename or "cv.pdf",
+        existing_profile=profile_dict,
+        language=language,
+        hub_store=hub_store,
+        provider=provider,
+    )
+
+
+class ProfileGapRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    profile_draft: dict = Field(default_factory=dict)
+    missing_fields: list[str] = Field(default_factory=list)
+    language: str = "ar"
+    provider_id: Optional[str] = None
+    provider_override: Optional[dict] = None
+
+
+@app.post("/api/cv/complete-gaps")
+async def cv_complete_gaps(payload: ProfileGapRequest):
+    provider = hub_store.get_provider(payload.provider_id, override=payload.provider_override)
+    return await complete_profile_gaps(
+        message=payload.message,
+        profile_draft=payload.profile_draft,
+        missing_fields=payload.missing_fields,
+        language=payload.language,
+        hub_store=hub_store,
+        provider=provider,
+    )
+
+
+class FeedMatchRequest(BaseModel):
+    student_context: Optional[dict] = None
+    platform_events: list[dict] = Field(default_factory=list)
+    posts: list[dict] = Field(default_factory=list)
+    language: str = "ar"
+    provider_id: Optional[str] = None
+    provider_override: Optional[dict] = None
+
+
+@app.post("/api/match/feed")
+async def match_feed(payload: FeedMatchRequest):
+    preferred = hub_store.get_provider(payload.provider_id, override=payload.provider_override)
+    embed_provider = hub_store.get_embedding_provider(preferred=preferred)
+    return await match_student_feed(
+        student_context=payload.student_context,
+        platform_events=payload.platform_events,
+        posts=payload.posts,
+        language=payload.language,
+        embedding_provider=embed_provider,
+    )
+
+
 @app.post("/api/voice/transcribe")
 async def voice_transcribe(
     file: UploadFile = File(...),
@@ -324,6 +411,11 @@ async def voice_chat(payload: AgentChatRequest):
 @app.websocket("/ws/voice")
 async def voice_websocket(websocket: WebSocket):
     """Real-time Pipecat voice session endpoint (supports text transcripts or base64 audio frames)."""
+    if AI_SERVICE_SECRET:
+        supplied = (websocket.headers.get("x-ai-secret") or websocket.query_params.get("secret") or "").strip()
+        if not supplied or not secrets.compare_digest(supplied, AI_SERVICE_SECRET):
+            await websocket.close(code=1008)
+            return
     await websocket.accept()
     try:
         while True:

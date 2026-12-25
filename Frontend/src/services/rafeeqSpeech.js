@@ -165,10 +165,13 @@ function startBrowserSpeechRecognition({ ar, onListeningChange, onStatus, onTran
     }
 }
 
+let preferBrowserStt = false
+
 /**
  * Bilingual voice capture:
  * Records microphone audio, converts to clean 16kHz PCM WAV, and transcribes via server Pipecat/Gemini STT
  * so both Arabic and English work automatically in Chrome, Edge, and Firefox without language toggles.
+ * Automatically falls back to browser Web Speech Recognition when no server cloud STT key is configured.
  */
 export function startBilingualVoiceCapture({ ar, onListeningChange, onStatus, onTranscript, onError }) {
     let stopped = false
@@ -178,6 +181,13 @@ export function startBilingualVoiceCapture({ ar, onListeningChange, onStatus, on
     let rafId = null
     let maxTimer = null
     let browserAbort = null
+
+    if (preferBrowserStt) {
+        browserAbort = startBrowserSpeechRecognition({ ar, onListeningChange, onStatus, onTranscript, onError })
+        if (browserAbort) {
+            return { stop: () => browserAbort?.() }
+        }
+    }
 
     const cleanupAudioMonitor = () => {
         if (rafId) {
@@ -267,6 +277,16 @@ export function startBilingualVoiceCapture({ ar, onListeningChange, onStatus, on
                     onStatus?.('')
                     onTranscript?.(res.text.trim())
                     return
+                }
+
+                if (res?.engine === 'pipecat-browser-stt') {
+                    preferBrowserStt = true
+                    const recStop = startBrowserSpeechRecognition({ ar, onListeningChange, onStatus, onTranscript, onError })
+                    if (recStop) {
+                        browserAbort = recStop
+                        onStatus?.(ar ? 'لا يوجد مفتاح STT سحابي؛ تم التبديل لإملاء المتصفح — تحدّث الآن...' : 'No cloud STT key active; switched to browser speech — speak now...')
+                        return
+                    }
                 }
 
                 onError?.(
