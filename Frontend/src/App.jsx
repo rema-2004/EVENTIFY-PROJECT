@@ -20,7 +20,6 @@ import './styles/org/org-reports.css'
 import './styles/admin/admin-reports.css'
 import './styles/admin/admin-audit-log.css'
 import './styles/admin/admin-ai-hub.css'
-import './styles/motion-layer.css'
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -29,7 +28,6 @@ import OrgLayout from './layouts/OrgLayout'
 import AdminLayout from './layouts/AdminLayout'
 import ProtectedRoute from './components/shared/ProtectedRoute'
 import WorkspaceLocalization from './i18n/WorkspaceLocalization'
-import MotionLayerHost from './components/motion/MotionLayerHost'
 const Landing = lazy(() => import('./pages/visitor/Landing'))
 const About = lazy(() => import('./pages/visitor/About'))
 const NotFound = lazy(() => import('./pages/visitor/NotFound'))
@@ -179,7 +177,7 @@ export default function App() {
     useVisitorScrollTop()
     const { t } = useTranslation()
     return (
-        <MotionLayerHost>
+        <>
             <WorkspaceLocalization />
             <Suspense fallback={null}>
             <Routes>
@@ -288,6 +286,6 @@ export default function App() {
                 </Route>
             </Routes>
             </Suspense>
-        </MotionLayerHost>
+        </>
     )
 }

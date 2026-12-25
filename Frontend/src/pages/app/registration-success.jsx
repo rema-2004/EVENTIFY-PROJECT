@@ -1,20 +1,14 @@
-import { useEffect } from 'react'
 import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { Link, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { readSelected, opportunityUrl } from './studentApi.js'
-import { triggerParticipantConfetti } from '../../motion/motionConfig'
 
 export default function RegistrationSuccess() {
     const { language } = useLanguage()
     const ar = language === 'ar'
     const { state } = useLocation()
-
-    useEffect(() => {
-        triggerParticipantConfetti()
-    }, [])
 
     // Retrieve opportunity object from state or sessionStorage
     const comp = state?.competition || state?.opportunity || readSelected() || {}

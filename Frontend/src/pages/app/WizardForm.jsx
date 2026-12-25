@@ -586,7 +586,6 @@ export default function WizardForm() {
                 {/* Progress Bar */}
                 <div className="w-full h-1.5 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                     <div
-                        data-motion-progress="true"
                         className="h-full bg-gradient-to-r from-[color:var(--accent)] to-[color:var(--accent-light)] transition-all duration-300 rounded-full"
                         style={{ width: `${(currentStep / totalSteps) * 100}%` }}
                     />

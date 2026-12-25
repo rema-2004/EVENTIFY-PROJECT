@@ -426,7 +426,6 @@ export default function UploadCV() {
                     <div className="w-full max-w-md space-y-2">
                         <div className="w-full h-2 rounded-full bg-black/10 dark:bg-white/10 overflow-hidden">
                             <div
-                                data-motion-progress="true"
                                 className="h-full bg-gradient-to-r from-[color:var(--accent)] to-[color:var(--accent-light)] transition-all duration-500 rounded-full"
                                 style={{ width: `${analyzingProgress}%` }}
                             />
