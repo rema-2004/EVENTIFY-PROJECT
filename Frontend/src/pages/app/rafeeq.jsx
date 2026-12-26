@@ -639,8 +639,8 @@ export default function Rafeeq() {
         const file = e.target.files?.[0]
         e.target.value = ''
         if (!file) return
-        if (!file.type.startsWith('image/') || file.size > 3 * 1024 * 1024) {
-            setVoiceStatus(ar ? 'اختر صورة بحجم أقل من 3 MB.' : 'Choose an image under 3 MB.')
+        if (!file.type.startsWith('image/') || file.size > 10 * 1024 * 1024) {
+            setVoiceStatus(ar ? 'اختر صورة بحجم أقل من 10 MB.' : 'Choose an image under 10 MB.')
             return
         }
         const reader = new FileReader()

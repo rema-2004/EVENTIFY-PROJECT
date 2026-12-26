@@ -1,3 +1,4 @@
+import asyncio
 from copy import deepcopy
 import hashlib
 import json
@@ -316,8 +317,8 @@ def build_langchain_chat_model(provider: dict):
             google_api_key=key,
             model=model or "gemini-flash-lite-latest",
             temperature=0.35,
-            timeout=45,
-            max_retries=2,
+            timeout=30,
+            max_retries=1,
         )
 
     if pid == "ollama":
@@ -459,13 +460,18 @@ async def embed_texts(
         return results
 
     try:
-        vectors: list[list[float]] = []
+        vectors: list[Optional[list[float]]] = [None] * len(missing_texts)
+        batches = [
+            (start, missing_texts[start : start + 32])
+            for start in range(0, len(missing_texts), 32)
+        ]
+
         if pid == "gemini":
             from google import genai
 
-            client = genai.Client(api_key=key)
-            for start in range(0, len(missing_texts), 32):
-                batch = missing_texts[start : start + 32]
+            client = genai.Client(api_key=key, http_options={"timeout": 20000})
+
+            async def _run_gemini_batch(start_idx: int, batch: list[str]) -> tuple[int, list[Optional[list[float]]]]:
                 resp = await client.aio.models.embed_content(
                     model="gemini-embedding-001",
                     contents=batch,
@@ -474,21 +480,48 @@ async def embed_texts(
                         "task_type": task_type,
                     },
                 )
-                for emb in resp.embeddings or []:
-                    vectors.append(_l2_normalize(list(emb.values or [])))
+                return start_idx, [
+                    _l2_normalize(list(emb.values or [])) if getattr(emb, "values", None) else None
+                    for emb in (resp.embeddings or [])
+                ]
+
+            batch_outcomes = await asyncio.gather(
+                *(_run_gemini_batch(s, b) for s, b in batches),
+                return_exceptions=True,
+            )
+            for outcome in batch_outcomes:
+                if isinstance(outcome, Exception):
+                    continue
+                start_idx, b_vecs = outcome
+                for offset, vec in enumerate(b_vecs):
+                    if start_idx + offset < len(vectors):
+                        vectors[start_idx + offset] = vec
+
         elif pid == "openai":
             from openai import AsyncOpenAI
 
             client = AsyncOpenAI(api_key=key, timeout=15.0)
-            for start in range(0, len(missing_texts), 32):
-                batch = missing_texts[start : start + 32]
+
+            async def _run_openai_batch(start_idx: int, batch: list[str]) -> tuple[int, list[Optional[list[float]]]]:
                 resp = await client.embeddings.create(
                     model="text-embedding-3-small",
                     input=batch,
                     dimensions=EMBED_DIM,
                 )
-                for item in sorted(resp.data, key=lambda x: x.index):
-                    vectors.append(_l2_normalize(list(item.embedding or [])))
+                ordered = sorted(resp.data, key=lambda x: x.index)
+                return start_idx, [_l2_normalize(list(item.embedding or [])) for item in ordered]
+
+            batch_outcomes = await asyncio.gather(
+                *(_run_openai_batch(s, b) for s, b in batches),
+                return_exceptions=True,
+            )
+            for outcome in batch_outcomes:
+                if isinstance(outcome, Exception):
+                    continue
+                start_idx, b_vecs = outcome
+                for offset, vec in enumerate(b_vecs):
+                    if start_idx + offset < len(vectors):
+                        vectors[start_idx + offset] = vec
 
         if len(_EMBED_CACHE) >= _EMBED_CACHE_MAX:
             excess = len(_EMBED_CACHE) - (_EMBED_CACHE_MAX - len(missing_indices) - 64)

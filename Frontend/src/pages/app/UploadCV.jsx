@@ -29,6 +29,8 @@ export default function UploadCV() {
     const [analyzingProgress, setAnalyzingProgress] = useState(0)
     const [analyzingStep, setAnalyzingStep] = useState(0)
     const fileInputRef = useRef(null)
+    const dragDepthRef = useRef(0)
+    const [isDragging, setIsDragging] = useState(false)
     // The picked CV file itself — uploaded to the API (POST /profile/cv) when the profile is saved.
     const [selectedFile, setSelectedFile] = useState(null)
 
@@ -118,21 +120,84 @@ export default function UploadCV() {
 
         setCvSavedByAnalyze(Boolean(res?.cv_saved))
         setCvQuestions(Array.isArray(res?.questions) ? res.questions : [])
-        setCvGreeting(res?.rafeeq_message || (ar
-            ? 'تم تحليل السيرة الذاتية وتجهيز بياناتك! راجعها أو أجب على أسئلة رفيق لإكمال أي معلومات ناقصة.'
-            : 'CV analyzed! Review your extracted details or answer Rafeeq below to fill anything missing.'))
+        if (res?.ok === false && res?.error) {
+            setSaveError(res.error)
+            setCvGreeting(res?.rafeeq_message || (ar
+                ? 'تعذّر تحليل الملف حالياً بسبب بطء الاتصال أو مهلة الخادم. حاول مرة أخرى أو املأ الحقول يدوياً.'
+                : 'Could not analyze the CV right now due to a timeout. Try again or fill the fields below.'))
+        } else {
+            setCvGreeting(res?.rafeeq_message || (ar
+                ? 'تم تحليل السيرة الذاتية وتجهيز بياناتك! راجعها أو أجب على أسئلة رفيق لإكمال أي معلومات ناقصة.'
+                : 'CV analyzed! Review your extracted details or answer Rafeeq below to fill anything missing.'))
+        }
 
         setTimeout(() => {
             setStage('review')
         }, 350)
     }
 
+    const processPickedFile = (file) => {
+        if (!file) return
+        const nameLow = String(file.name || '').toLowerCase()
+        if (!/\.(pdf|docx|doc)$/.test(nameLow)) {
+            setSaveError(ar
+                ? 'يرجى رفع ملف سيرة ذاتية بصيغة PDF أو Word (.docx / .doc) فقط.'
+                : 'Please upload a resume in PDF or Word (.docx / .doc) format.')
+            return
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setSaveError(ar
+                ? 'حجم الملف يتجاوز 10 MB. يرجى اختيار ملف أصغر.'
+                : 'File size exceeds 10 MB. Please choose a smaller file.')
+            return
+        }
+        setSaveError('')
+        setSelectedFile(file)
+        setCvSavedByAnalyze(false)
+        startAnalysis(file)
+    }
+
     const handleFileChange = (e) => {
-        if (e.target.files && e.target.files[0]) {
-            const file = e.target.files[0]
-            setSelectedFile(file)
-            setCvSavedByAnalyze(false)
-            startAnalysis(file)
+        const file = e.target.files?.[0]
+        if (file) {
+            processPickedFile(file)
+        }
+        e.target.value = ''
+    }
+
+    const handleDragEnter = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        dragDepthRef.current += 1
+        setIsDragging(true)
+    }
+
+    const handleDragOver = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if (e.dataTransfer) {
+            e.dataTransfer.dropEffect = 'copy'
+        }
+        if (!isDragging) setIsDragging(true)
+    }
+
+    const handleDragLeave = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        dragDepthRef.current = Math.max(0, dragDepthRef.current - 1)
+        if (dragDepthRef.current === 0) {
+            setIsDragging(false)
+        }
+    }
+
+    const handleDrop = (e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        dragDepthRef.current = 0
+        setIsDragging(false)
+        const file = e.dataTransfer?.files?.[0]
+        if (file) {
+            processPickedFile(file)
         }
     }
 
@@ -357,7 +422,15 @@ export default function UploadCV() {
                     {/* Dropzone Card - Generous & Inviting */}
                     <div
                         onClick={() => fileInputRef.current?.click()}
-                        className="border-2 border-dashed border-[color:var(--accent)]/40 hover:border-[color:var(--accent)] rounded-3xl p-10 sm:p-14 bg-[#ffffff] dark:bg-slate-900/40 hover:bg-[#FFF5F2] dark:hover:bg-slate-900/70 transition-all cursor-pointer flex flex-col items-center justify-center text-center space-y-4 group shadow-[0_0_35px_rgb(var(--accent-rgb)/0.1)] hover:shadow-[0_0_50px_rgb(var(--accent-rgb)/0.2)]"
+                        onDragEnter={handleDragEnter}
+                        onDragOver={handleDragOver}
+                        onDragLeave={handleDragLeave}
+                        onDrop={handleDrop}
+                        className={`border-2 border-dashed rounded-3xl p-10 sm:p-14 transition-all cursor-pointer flex flex-col items-center justify-center text-center space-y-4 group ${
+                            isDragging
+                                ? 'border-[color:var(--accent)] bg-[#FFF5F2] dark:bg-[color:var(--accent)]/15 scale-[1.01] shadow-[0_0_55px_rgb(var(--accent-rgb)/0.28)]'
+                                : 'border-[color:var(--accent)]/40 hover:border-[color:var(--accent)] bg-[#ffffff] dark:bg-slate-900/40 hover:bg-[#FFF5F2] dark:hover:bg-slate-900/70 shadow-[0_0_35px_rgb(var(--accent-rgb)/0.1)] hover:shadow-[0_0_50px_rgb(var(--accent-rgb)/0.2)]'
+                        }`}
                     >
                         <div className="w-20 h-20 rounded-2xl bg-[color:var(--accent)]/10 border border-[color:var(--accent)]/30 flex items-center justify-center text-[color:var(--accent)] group-hover:scale-110 transition-transform">
                             <span className="material-symbols-outlined text-5xl">
@@ -366,7 +439,9 @@ export default function UploadCV() {
                         </div>
                         <div className="space-y-1">
                             <p className="text-base sm:text-lg font-bold text-[#0E1116] dark:text-white">
-                                {ar ? 'اسحب الملف وأفلته هنا أو تصفح جهازك' : 'Drag & drop file here or browse files'}
+                                {isDragging
+                                    ? (ar ? 'أفلت الملف هنا لبدء التحليل فوراً' : 'Drop the file here to analyze immediately')
+                                    : (ar ? 'اسحب الملف وأفلته هنا أو تصفح جهازك' : 'Drag & drop file here or browse files')}
                             </p>
                             <p className="text-xs text-gray-500 dark:text-gray-400">
                                 PDF, DOCX (Max: 10MB) • {ar ? 'معالجة آمنة وفورية' : 'Instant & Secure parsing'}
@@ -374,11 +449,21 @@ export default function UploadCV() {
                         </div>
                         <button
                             type="button"
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                fileInputRef.current?.click()
+                            }}
                             className="py-3 px-8 rounded-xl bg-[color:var(--accent)] hover:bg-[color:var(--accent-deep)] text-white font-semibold text-sm transition-colors shadow-lg"
                         >
                             {ar ? 'اختر ملفاً من جهازك' : 'Choose File'}
                         </button>
                     </div>
+
+                    {saveError && (
+                        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-center text-xs font-semibold text-red-600 dark:text-red-300">
+                            {saveError}
+                        </div>
+                    )}
 
                     {/* Quick Demo & Alt Options */}
                     <div className="text-center space-y-3">

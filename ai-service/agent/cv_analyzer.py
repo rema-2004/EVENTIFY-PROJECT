@@ -1,3 +1,4 @@
+import asyncio
 import json
 import re
 from typing import Any, Optional
@@ -309,6 +310,47 @@ def _build_rafeeq_gap_greeting(extracted: dict[str, Any], questions: list[dict[s
     return f"{intro}\n\nI noticed a few details weren't in your CV: **{missing_names}**.\n💬 {first_prompt}"
 
 
+async def _gemini_json_generate(
+    *,
+    api_key: str,
+    model_candidates: list[str],
+    contents: Any,
+    timeout_s: float = 24.0,
+) -> Optional[dict[str, Any]]:
+    """Call Gemini with strict JSON output and zero thinking budget for fast CV parsing."""
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=api_key.strip(), http_options={"api_version": "v1beta"})
+    for m_name in dict.fromkeys(m for m in model_candidates if m):
+        for use_thinking_zero in (True, False):
+            try:
+                cfg_kwargs: dict[str, Any] = {
+                    "response_mime_type": "application/json",
+                    "temperature": 0.1,
+                }
+                if use_thinking_zero:
+                    cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+                resp = await asyncio.wait_for(
+                    client.aio.models.generate_content(
+                        model=m_name,
+                        contents=contents,
+                        config=types.GenerateContentConfig(**cfg_kwargs),
+                    ),
+                    timeout=timeout_s,
+                )
+                parsed = _clean_json_payload(str(getattr(resp, "text", "") or ""))
+                if parsed is not None:
+                    return parsed
+                break
+            except Exception as exc:
+                err_low = str(exc).lower()
+                if use_thinking_zero and ("thinking" in err_low or "invalid" in err_low or "unsupported" in err_low):
+                    continue
+                break
+    return None
+
+
 async def analyze_cv_and_gaps(
     *,
     file_bytes: bytes,
@@ -353,23 +395,17 @@ async def analyze_cv_and_gaps(
             gemini_cand = next((p for p in hub_store.state.get("providers", []) if p.get("id") == "gemini" and p.get("key") and "•" not in str(p.get("key"))), None)
         if gemini_cand:
             try:
-                from google import genai
                 from google.genai import types
 
-                client = genai.Client(api_key=str(gemini_cand["key"]).strip(), http_options={"api_version": "v1beta"})
-                for m_name in dict.fromkeys([str(gemini_cand.get("model") or "gemini-flash-lite-latest"), "gemini-flash-latest"]):
-                    try:
-                        resp = await client.aio.models.generate_content(
-                            model=m_name,
-                            contents=[types.Part.from_bytes(data=file_bytes, mime_type="application/pdf"), schema_instructions],
-                        )
-                        parsed = _clean_json_payload(str(getattr(resp, "text", "") or ""))
-                        if parsed is not None:
-                            raw_extracted = parsed
-                            used_ai = True
-                            break
-                    except Exception:
-                        continue
+                parsed = await _gemini_json_generate(
+                    api_key=str(gemini_cand["key"]),
+                    model_candidates=[str(gemini_cand.get("model") or "gemini-flash-lite-latest"), "gemini-flash-latest"],
+                    contents=[types.Part.from_bytes(data=file_bytes, mime_type="application/pdf"), schema_instructions],
+                    timeout_s=26.0,
+                )
+                if parsed is not None:
+                    raw_extracted = parsed
+                    used_ai = True
             except Exception:
                 pass
 
@@ -389,15 +425,29 @@ async def analyze_cv_and_gaps(
             "used_ai": False,
         }
 
-    extract_prompt = schema_instructions + "\n\nCV TEXT:\n" + cv_text[:9000]
+    extract_prompt = schema_instructions + "\n\nCV TEXT:\n" + cv_text[:5500]
 
     for cand in ([] if raw_extracted is not None else candidates):
         try:
+            if cand.get("id") == "gemini" and cand.get("key") and "•" not in str(cand.get("key")):
+                parsed = await _gemini_json_generate(
+                    api_key=str(cand["key"]),
+                    model_candidates=[str(cand.get("model") or "gemini-flash-lite-latest"), "gemini-flash-latest"],
+                    contents=extract_prompt,
+                    timeout_s=22.0,
+                )
+                if parsed is not None:
+                    raw_extracted = parsed
+                    used_ai = True
+                    break
             llm = build_langchain_chat_model(cand)
-            msg = await llm.ainvoke([
-                SystemMessage(content="You are an accurate CV parser for EVENTIFY. Output valid JSON only."),
-                HumanMessage(content=extract_prompt),
-            ])
+            msg = await asyncio.wait_for(
+                llm.ainvoke([
+                    SystemMessage(content="You are an accurate CV parser for EVENTIFY. Output valid JSON only."),
+                    HumanMessage(content=extract_prompt),
+                ]),
+                timeout=30.0,
+            )
             content = getattr(msg, "content", "")
             if isinstance(content, list):
                 content = "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content)

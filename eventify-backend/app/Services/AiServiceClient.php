@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\AdminReport;
 use App\Models\AiMemory;
 use App\Models\AiProviderConfig;
-use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\EventShare;
@@ -203,62 +201,7 @@ class AiServiceClient
             ->all();
 
         $adminOverview = null;
-        if ($user->isAdmin()) {
-            $pendingOrgs = Organization::query()
-                ->where('status', Organization::STATUS_PENDING)
-                ->latest('id')
-                ->limit(10)
-                ->get(['id', 'name', 'type', 'city', 'verification_submitted_at'])
-                ->map(fn (Organization $o) => [
-                    'name' => $o->name,
-                    'type' => $o->type,
-                    'city' => $o->city,
-                    'docs_count' => $o->documents()->count(),
-                ])
-                ->all();
-
-            $recentAudit = AuditLog::query()
-                ->latest('id')
-                ->limit(10)
-                ->get(['action', 'type', 'location', 'actor_name', 'status', 'created_at'])
-                ->map(fn (AuditLog $a) => [
-                    'action' => $a->action,
-                    'type' => $a->type,
-                    'location' => $a->location,
-                    'actor' => $a->actor_name,
-                    'status' => $a->status,
-                    'at' => optional($a->created_at)->toDateTimeString(),
-                ])
-                ->all();
-
-            $recentReports = AdminReport::query()
-                ->latest('id')
-                ->limit(6)
-                ->get(['name', 'type', 'format', 'created_by_name', 'created_at'])
-                ->map(fn (AdminReport $r) => [
-                    'name' => $r->name,
-                    'type' => $r->type,
-                    'format' => $r->format,
-                    'by' => $r->created_by_name,
-                    'at' => optional($r->created_at)->toDateString(),
-                ])
-                ->all();
-
-            $adminOverview = [
-                'counts' => [
-                    'users_active' => User::where('status', User::STATUS_ACTIVE)->count(),
-                    'organizations_approved' => Organization::where('status', Organization::STATUS_APPROVED)->count(),
-                    'organizations_pending' => Organization::where('status', Organization::STATUS_PENDING)->count(),
-                    'events_published' => Event::where('status', Event::STATUS_PUBLISHED)->count(),
-                    'events_pending_review' => Event::where('status', Event::STATUS_PENDING_REVIEW)->count(),
-                    'event_views_total' => EventView::count(),
-                    'event_shares_total' => EventShare::count(),
-                ],
-                'pending_organizations' => $pendingOrgs,
-                'recent_audit_logs' => $recentAudit,
-                'recent_admin_reports' => $recentReports,
-            ];
-        }
+        // Privacy guard: Admin audit logs, reports, and pending reviews are never exposed to AI context.
 
         return [
             'id' => $user->id,
@@ -594,7 +537,7 @@ class AiServiceClient
     public function analyzeCv(UploadedFile $file, array $existingProfile = [], string $language = 'ar'): array
     {
         $override = $this->activeProviderOverride();
-        $res = $this->http(60)
+        $res = $this->http(105)
             ->attach('file', file_get_contents($file->getRealPath()), $file->getClientOriginalName())
             ->post('/api/cv/analyze', [
                 'language' => $language,

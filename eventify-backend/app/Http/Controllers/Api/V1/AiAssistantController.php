@@ -32,6 +32,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -290,7 +291,7 @@ class AiAssistantController extends Controller
             'event_scope' => ['nullable', 'array'],
             'ephemeral' => ['nullable', 'boolean'],
             'history' => ['nullable', 'array', 'max:20'],
-            'image_b64' => ['nullable', 'string', 'max:5000000'],
+            'image_b64' => ['nullable', 'string', 'max:15000000'],
             'image_mime' => ['nullable', 'string', 'in:image/png,image/jpeg,image/webp,image/gif'],
         ]);
 
@@ -349,7 +350,7 @@ class AiAssistantController extends Controller
             }
 
             $imageDataUri = null;
-            if (!empty($data['image_b64']) && strlen($data['image_b64']) <= 2000000) {
+            if (!empty($data['image_b64']) && strlen($data['image_b64']) <= 15000000) {
                 $mime = $data['image_mime'] ?? 'image/png';
                 $imageDataUri = "data:{$mime};base64,{$data['image_b64']}";
             }
@@ -1419,9 +1420,6 @@ class AiAssistantController extends Controller
 
         $language = $request->query('language', 'ar') === 'en' ? 'en' : 'ar';
 
-        $studentContext = $this->ai->buildStudentContext($actor);
-        $platformEvents = $this->ai->buildPlatformEventsContext(60);
-
         $postModels = Post::query()
             ->whereHas('organization', fn ($q) => $q->where('status', Organization::STATUS_APPROVED))
             ->with(['organization', 'event.competition'])
@@ -1440,27 +1438,45 @@ class AiAssistantController extends Controller
             $p->is_saved = $savedPostIds->has($p->id);
         }
 
-        $postsPayload = $postModels->map(fn (Post $p) => [
-            'id' => $p->id,
-            'title' => $p->title,
-            'type' => $p->type,
-            'body' => Str::limit((string) $p->body, 700),
-            'details' => Str::limit((string) ($p->details ?? ''), 400),
-            'organization' => $p->organization?->name,
-            'event_title' => $p->event?->title,
-        ])->all();
+        $actor->loadMissing('skills');
+        $eventsStamp = Event::where('status', Event::STATUS_PUBLISHED)->max('updated_at');
+        $postsStamp = $postModels->max('updated_at');
+        $cacheKey = 'ai_match_feed:' . sha1(json_encode([
+            $actor->id,
+            $language,
+            (string) $actor->updated_at,
+            (string) $actor->cv_path,
+            $actor->skills->pluck('name')->values()->all(),
+            (string) $eventsStamp,
+            Event::where('status', Event::STATUS_PUBLISHED)->count(),
+            (string) $postsStamp,
+            $postModels->count(),
+        ]));
 
-        $matched = null;
-        try {
-            $matched = $this->ai->matchFeed([
-                'student_context' => $studentContext,
-                'platform_events' => $platformEvents,
-                'posts' => $postsPayload,
-                'language' => $language,
-            ]);
-        } catch (Throwable) {
-            $matched = $this->fallbackMatchFeed($studentContext, $platformEvents, $postsPayload, $language);
-        }
+        $matched = Cache::remember($cacheKey, 300, function () use ($actor, $postModels, $language) {
+            $studentContext = $this->ai->buildStudentContext($actor);
+            $platformEvents = $this->ai->buildPlatformEventsContext(60);
+            $postsPayload = $postModels->map(fn (Post $p) => [
+                'id' => $p->id,
+                'title' => $p->title,
+                'type' => $p->type,
+                'body' => Str::limit((string) $p->body, 700),
+                'details' => Str::limit((string) ($p->details ?? ''), 400),
+                'organization' => $p->organization?->name,
+                'event_title' => $p->event?->title,
+            ])->all();
+
+            try {
+                return $this->ai->matchFeed([
+                    'student_context' => $studentContext,
+                    'platform_events' => $platformEvents,
+                    'posts' => $postsPayload,
+                    'language' => $language,
+                ]);
+            } catch (Throwable) {
+                return $this->fallbackMatchFeed($studentContext, $platformEvents, $postsPayload, $language);
+            }
+        });
 
         $postMetaById = collect($matched['posts'] ?? [])->keyBy('id');
         $enrichedPosts = $postModels->map(function (Post $post) use ($postMetaById, $request) {
