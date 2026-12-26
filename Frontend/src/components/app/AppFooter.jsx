@@ -63,7 +63,7 @@ export default function AppFooter() {
                 </div>
                 <div className="footer-bottom">
                     <p>
-                        {t('footer.rights')} &middot;{' '}
+                        {t('footer.rights').replace(/\b202\d\b/, String(new Date().getFullYear()))} &middot;{' '}
                         <Link to="/auth/privacy" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('footer.privacy')}</Link> &middot;{' '}
                         <Link to="/auth/terms" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('footer.terms')}</Link>
                     </p>

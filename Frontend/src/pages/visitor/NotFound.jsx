@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import AppPageHead from '../../components/app/AppPageHead'
 
 export default function NotFound() {
     const { t } = useTranslation()
     return (
         <>
+            <AppPageHead title={`${t('notFound.title')} | EVENTIFY`} />
             <header className="page-hero">
                 <div className="container">
                     <span className="section-tag"><i className="fa-solid fa-compass"></i> {t('notFound.tag')}</span>
