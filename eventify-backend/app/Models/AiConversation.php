@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 
 class AiConversation extends Model
 {
@@ -59,8 +60,34 @@ class AiConversation extends Model
             return 0;
         }
 
+        self::deleteStoredImages($ids->all());
         AiMessage::query()->whereIn('conversation_id', $ids)->delete();
 
         return static::query()->whereIn('id', $ids)->delete();
+    }
+
+    /**
+     * Delete disk-backed chat images referenced by the given conversation IDs.
+     *
+     * @param  array<int, int|string>  $conversationIds
+     */
+    public static function deleteStoredImages(array $conversationIds): void
+    {
+        if (empty($conversationIds)) {
+            return;
+        }
+
+        $paths = AiMessage::query()
+            ->whereIn('conversation_id', $conversationIds)
+            ->where('image_data', 'like', 'storage:ai-chat/%')
+            ->pluck('image_data')
+            ->map(fn (string $ref) => substr($ref, strlen('storage:')))
+            ->filter()
+            ->values()
+            ->all();
+
+        if (!empty($paths)) {
+            Storage::disk('local')->delete($paths);
+        }
     }
 }

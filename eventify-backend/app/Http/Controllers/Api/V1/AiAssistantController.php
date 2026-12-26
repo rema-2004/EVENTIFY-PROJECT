@@ -113,6 +113,7 @@ class AiAssistantController extends Controller
         if (!$this->ownsRecord($request->user(), $conversation)) {
             return $this->error('Forbidden', 403);
         }
+        AiConversation::deleteStoredImages([$conversation->id]);
         $conversation->delete();
         return $this->success(null, 'Conversation deleted');
     }
@@ -120,8 +121,29 @@ class AiAssistantController extends Controller
     public function clearConversations(Request $request): JsonResponse
     {
         $actor = $request->user();
-        AiConversation::query()->where($this->actorColumn($actor), $actor->id)->delete();
+        $col = $this->actorColumn($actor);
+        $ids = AiConversation::query()->where($col, $actor->id)->pluck('id')->all();
+        AiConversation::deleteStoredImages($ids);
+        AiConversation::query()->where($col, $actor->id)->delete();
         return $this->success(null, 'All conversations cleared');
+    }
+
+    /**
+     * GET /api/v1/ai/chat-images/{filename}
+     */
+    public function serveChatImage(string $filename)
+    {
+        if (!preg_match('/^[A-Za-z0-9\-]+\.(png|jpg|jpeg|webp|gif)$/i', $filename)) {
+            abort(404);
+        }
+        $path = 'ai-chat/' . $filename;
+        if (!Storage::disk('local')->exists($path)) {
+            abort(404);
+        }
+
+        return Storage::disk('local')->response($path, $filename, [
+            'Cache-Control' => 'private, max-age=604800',
+        ]);
     }
 
     public function listMemories(Request $request): JsonResponse
@@ -349,10 +371,10 @@ class AiAssistantController extends Controller
                 ]);
             }
 
-            $imageDataUri = null;
+            $imageRef = null;
             if (!empty($data['image_b64']) && strlen($data['image_b64']) <= 15000000) {
                 $mime = $data['image_mime'] ?? 'image/png';
-                $imageDataUri = "data:{$mime};base64,{$data['image_b64']}";
+                $imageRef = $this->storeChatImageFile($data['image_b64'], $mime);
             }
 
             $userMessage = AiMessage::create([
@@ -360,7 +382,7 @@ class AiAssistantController extends Controller
                 'role' => 'user',
                 'content' => $messageText,
                 'reply_to' => $data['reply_to'] ?? null,
-                'image_data' => $imageDataUri,
+                'image_data' => $imageRef,
             ]);
         }
 
@@ -1702,6 +1724,41 @@ class AiAssistantController extends Controller
         });
     }
 
+    private function storeChatImageFile(string $base64, string $mime): ?string
+    {
+        $binary = base64_decode($base64, true);
+        if ($binary === false || $binary === '') {
+            return null;
+        }
+        $extMap = [
+            'image/png' => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+        ];
+        $ext = $extMap[$mime] ?? 'png';
+        $relativePath = 'ai-chat/' . Str::uuid()->toString() . '.' . $ext;
+        Storage::disk('local')->put($relativePath, $binary);
+
+        return 'storage:' . $relativePath;
+    }
+
+    private function resolveChatImageUrl(?string $imageData): ?string
+    {
+        if (!$imageData) {
+            return null;
+        }
+        if (str_starts_with($imageData, 'storage:ai-chat/')) {
+            $filename = basename(substr($imageData, strlen('storage:')));
+            $req = request();
+            $origin = $req ? $req->getSchemeAndHttpHost() : rtrim((string) config('app.url'), '/');
+
+            return $origin . '/api/v1/ai/chat-images/' . $filename;
+        }
+
+        return $imageData;
+    }
+
     private function formatConversation(AiConversation $c): array
     {
         $lastActivity = $c->last_message_at ?? $c->updated_at ?? $c->created_at ?? now();
@@ -1720,7 +1777,7 @@ class AiAssistantController extends Controller
                 'role' => $m->role,
                 'text' => ['ar' => $m->content, 'en' => $m->content],
                 'replyTo' => $m->reply_to,
-                'imageUrl' => $m->image_data,
+                'imageUrl' => $this->resolveChatImageUrl($m->image_data),
                 'provider_id' => $m->provider_id,
                 'model' => $m->model,
                 'mode' => $m->mode,

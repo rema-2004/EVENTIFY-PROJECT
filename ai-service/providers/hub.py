@@ -344,12 +344,19 @@ _EMBED_CACHE_MAX = 4096
 _EMBED_DB_INITIALIZED = False
 
 
+def _connect_embed_cache() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(EMBED_CACHE_DB_FILE), timeout=15.0)
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    return conn
+
+
 def _ensure_embed_cache_db() -> None:
     global _EMBED_DB_INITIALIZED
     if _EMBED_DB_INITIALIZED:
         return
     try:
-        with sqlite3.connect(str(EMBED_CACHE_DB_FILE)) as conn:
+        with _connect_embed_cache() as conn:
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS embed_cache (
@@ -377,7 +384,7 @@ def _persist_embed_entries(entries: list[tuple[str, list[float]]]) -> None:
     _ensure_embed_cache_db()
     now_ts = int(time.time())
     try:
-        with sqlite3.connect(str(EMBED_CACHE_DB_FILE)) as conn:
+        with _connect_embed_cache() as conn:
             conn.executemany(
                 "INSERT OR REPLACE INTO embed_cache (cache_key, vec, updated_at) VALUES (?, ?, ?)",
                 [(ck, np.asarray(vec, dtype=np.float32).tobytes(), now_ts) for ck, vec in entries],

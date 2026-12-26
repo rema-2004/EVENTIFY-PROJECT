@@ -423,6 +423,76 @@ class RafeeqRegressionTests(unittest.TestCase):
         )
         self.assertIn("ذكر", male_msgs[0].content)
 
+    def test_modular_split_and_tools_count(self) -> None:
+        from agent.tools import build_rafeeq_tools
+
+        general_tools = build_rafeeq_tools(
+            rag_store=self.rag,
+            rank_items_fn=self.agent._rank_items_semantically,
+            student_context={"id": 1},
+            platform_events=[],
+            site_context={},
+            cv_preview="",
+            collected_memories=[],
+            collected_actions=[],
+        )
+        scoped_tools = build_rafeeq_tools(
+            rag_store=self.rag,
+            rank_items_fn=self.agent._rank_items_semantically,
+            student_context={"id": 1},
+            platform_events=[],
+            site_context={},
+            cv_preview="",
+            collected_memories=[],
+            collected_actions=[],
+            scoped_event={"slug": "ev-1", "title": "EV 1"},
+        )
+        self.assertEqual(len(general_tools), 31)
+        self.assertEqual(len(scoped_tools), 8)
+
+    def test_sqlite_wal_mode_enabled(self) -> None:
+        with self.rag._connect() as conn:
+            mode = conn.execute("PRAGMA journal_mode;").fetchone()[0]
+        self.assertEqual(str(mode).lower(), "wal")
+
+    def test_cv_analyzer_scanned_pdf_and_expanded_skills(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from agent.cv_analyzer import _heuristic_extract_cv, analyze_cv_and_gaps
+
+        heur = _heuristic_extract_cv("Omar\nSoftware Testing & QA Engineer\nSkills: Next.js, CI/CD, Prompt Engineering")
+        self.assertEqual(heur["major"], "it")
+        self.assertIn("Next.js", heur["skills"])
+        self.assertIn("CI/CD", heur["skills"])
+        self.assertIn("Prompt Engineering", heur["skills"])
+
+        fake_provider = {"id": "gemini", "key": "fake-key-for-test", "model": "gemini-flash-lite-latest", "on": True}
+        mocked = AsyncMock(return_value={
+            "name": "Lujain",
+            "headline": "AI Developer",
+            "major": "data_ai",
+            "city": "amman",
+            "location": "Amman, Jordan",
+            "skills": ["Python", "RAG"],
+            "interests": ["AI"],
+            "experience": [],
+            "projects": [],
+            "courses": [],
+        })
+        with patch("agent.cv_analyzer.extract_text_from_bytes", return_value="Canva Page 1"), \
+             patch("agent.cv_analyzer._gemini_json_generate", mocked):
+            res = asyncio.run(analyze_cv_and_gaps(
+                file_bytes=b"%PDF-1.4 scanned",
+                filename="scanned_cv.pdf",
+                existing_profile={},
+                language="ar",
+                hub_store=None,
+                provider=fake_provider,
+            ))
+        self.assertTrue(res["ok"])
+        self.assertTrue(res["used_ai"])
+        self.assertEqual(res["extracted"]["name"], "Lujain")
+        self.assertTrue(mocked.await_count >= 1)
+
 
 if __name__ == "__main__":
     unittest.main()

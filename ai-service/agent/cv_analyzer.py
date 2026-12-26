@@ -48,21 +48,22 @@ _CITY_ALIASES = {
 }
 
 _MAJOR_KEYWORDS = [
-    ("data_ai", ("data science", "artificial intelligence", "machine learning", "deep learning", "nlp", "rag", "llm", "ذكاء اصطناعي", "علم البيانات", "تعلم الالة", "تعلم الآلة", "بيانات")),
-    ("it", ("computer science", "software engineering", "web development", "cybersecurity", "cyber security", "it", "programming", "developer", "fullstack", "backend", "frontend", "هندسة برمجيات", "علم الحاسوب", "علوم الحاسوب", "تكنولوجيا المعلومات", "امن سيبراني", "أمن سيبراني", "برمجة", "تطوير ويب")),
-    ("engineering", ("electrical engineering", "mechanical engineering", "civil engineering", "robotics", "iot", "mechatronics", "computer engineering", "هندسة حاسوب", "هندسة كهربائية", "هندسة ميكانيكية", "هندسة مدنية", "ميكاترونكس", "روبوتات", "هندسة")),
-    ("design", ("ui/ux", "ux/ui", "graphic design", "product design", "figma", "تصميم", "تجربة المستخدم", "جرافيك")),
-    ("business", ("business", "management", "marketing", "entrepreneurship", "finance", "accounting", "ادارة اعمال", "إدارة أعمال", "تسويق", "ريادة", "محاسبة")),
+    ("data_ai", ("data science", "data engineering", "artificial intelligence", "machine learning", "deep learning", "computer vision", "nlp", "rag", "llm", "generative ai", "prompt engineering", "ذكاء اصطناعي", "علم البيانات", "علوم البيانات", "هندسة البيانات", "تحليل البيانات", "تعلم الالة", "تعلم الآلة", "بيانات")),
+    ("it", ("computer science", "software engineering", "web development", "cybersecurity", "cyber security", "cloud computing", "devops", "qa", "quality assurance", "software testing", "networking", "systems analysis", "it", "programming", "developer", "fullstack", "backend", "frontend", "mobile development", "هندسة برمجيات", "علم الحاسوب", "علوم الحاسوب", "تكنولوجيا المعلومات", "امن سيبراني", "أمن سيبراني", "حوسبة سحابية", "تحليل نظم", "فحص برمجيات", "شبكات", "برمجة", "تطوير ويب", "تطوير تطبيقات")),
+    ("engineering", ("electrical engineering", "mechanical engineering", "civil engineering", "industrial engineering", "biomedical engineering", "chemical engineering", "robotics", "iot", "embedded systems", "mechatronics", "computer engineering", "autocad", "solidworks", "هندسة حاسوب", "هندسة كهربائية", "هندسة ميكانيكية", "هندسة مدنية", "هندسة صناعية", "هندسة طبية", "ميكاترونكس", "أنظمة مدمجة", "انظمة مدمجة", "روبوتات", "هندسة")),
+    ("design", ("ui/ux", "ux/ui", "graphic design", "product design", "motion graphics", "3d modeling", "figma", "adobe xd", "تصميم", "تجربة المستخدم", "واجهة المستخدم", "موشن جرافيك", "جرافيك")),
+    ("business", ("business", "management", "project management", "product management", "marketing", "entrepreneurship", "finance", "accounting", "e-commerce", "supply chain", "economics", "ادارة اعمال", "إدارة أعمال", "إدارة مشاريع", "ادارة مشاريع", "تسويق", "ريادة", "محاسبة", "تجارة الكترونية")),
 ]
 
 _TECH_SKILLS = [
-    "Python", "JavaScript", "TypeScript", "React", "Next.js", "Vue", "Angular", "Node.js",
-    "PHP", "Laravel", "Django", "FastAPI", "Flask", "Java", "Spring Boot", "C++", "C#", ".NET",
-    "Flutter", "Dart", "Swift", "Kotlin", "HTML", "CSS", "Tailwind CSS", "Bootstrap",
-    "SQL", "MySQL", "PostgreSQL", "MongoDB", "SQLite", "Redis", "Docker", "Kubernetes",
-    "Git", "GitHub", "Linux", "AWS", "Azure", "GCP", "Machine Learning", "Deep Learning",
-    "TensorFlow", "PyTorch", "Scikit-learn", "Pandas", "NumPy", "LangChain", "RAG", "NLP",
-    "Cybersecurity", "Networking", "Figma", "UI/UX", "Power BI", "Tableau", "Excel",
+    "Python", "JavaScript", "TypeScript", "React", "Next.js", "Vue", "Angular", "Node.js", "Express", "NestJS",
+    "PHP", "Laravel", "Django", "FastAPI", "Flask", "Java", "Spring Boot", "C++", "C#", ".NET", "Go", "Rust",
+    "Flutter", "Dart", "Swift", "Kotlin", "HTML", "CSS", "Tailwind CSS", "Bootstrap", "REST API", "GraphQL",
+    "SQL", "MySQL", "PostgreSQL", "MongoDB", "SQLite", "Redis", "Firebase", "Supabase", "Docker", "Kubernetes",
+    "Git", "GitHub", "CI/CD", "Linux", "AWS", "Azure", "GCP", "Machine Learning", "Deep Learning",
+    "TensorFlow", "PyTorch", "Scikit-learn", "Pandas", "NumPy", "LangChain", "RAG", "NLP", "Computer Vision",
+    "Prompt Engineering", "Arduino", "MATLAB", "AutoCAD", "SolidWorks", "ROS",
+    "Cybersecurity", "Networking", "Figma", "UI/UX", "Power BI", "Tableau", "Excel", "Jira",
 ]
 
 
@@ -82,10 +83,21 @@ def _normalize_major(raw: Any) -> Optional[str]:
     low = _norm_ar(str(raw))
     if low in MAJOR_LABELS:
         return low
+    best_key: Optional[str] = None
+    best_score = 0
     for key, cues in _MAJOR_KEYWORDS:
-        if any(_norm_ar(c) in low for c in cues):
-            return key
-    return None
+        score = 0
+        for cue in cues:
+            nc = _norm_ar(cue)
+            if not nc:
+                continue
+            matched = bool(re.search(rf"(?<![a-z0-9]){re.escape(nc)}(?![a-z0-9])", low)) if (len(nc) <= 3 and nc.isascii()) else (nc in low)
+            if matched:
+                score += 2 if len(nc.split()) > 1 else 1
+        if score > best_score:
+            best_score = score
+            best_key = key
+    return best_key
 
 
 def _clean_json_payload(raw_text: str) -> Optional[dict]:
@@ -389,7 +401,19 @@ async def analyze_cv_and_gaps(
         "}"
     )
 
-    if not cv_text and str(filename or "").lower().endswith(".pdf") and file_bytes:
+    lower_name = str(filename or "").lower()
+    multimodal_mime: Optional[str] = None
+    if len(cv_text) < 80 and file_bytes:
+        if lower_name.endswith(".pdf"):
+            multimodal_mime = "application/pdf"
+        elif lower_name.endswith(".png"):
+            multimodal_mime = "image/png"
+        elif lower_name.endswith((".jpg", ".jpeg")):
+            multimodal_mime = "image/jpeg"
+        elif lower_name.endswith(".webp"):
+            multimodal_mime = "image/webp"
+
+    if multimodal_mime:
         gemini_cand = next((c for c in candidates if c.get("id") == "gemini" and c.get("key") and "•" not in str(c.get("key"))), None)
         if not gemini_cand and hub_store:
             gemini_cand = next((p for p in hub_store.state.get("providers", []) if p.get("id") == "gemini" and p.get("key") and "•" not in str(p.get("key"))), None)
@@ -400,7 +424,7 @@ async def analyze_cv_and_gaps(
                 parsed = await _gemini_json_generate(
                     api_key=str(gemini_cand["key"]),
                     model_candidates=[str(gemini_cand.get("model") or "gemini-flash-lite-latest"), "gemini-flash-latest"],
-                    contents=[types.Part.from_bytes(data=file_bytes, mime_type="application/pdf"), schema_instructions],
+                    contents=[types.Part.from_bytes(data=file_bytes, mime_type=multimodal_mime), schema_instructions],
                     timeout_s=26.0,
                 )
                 if parsed is not None:
@@ -409,7 +433,7 @@ async def analyze_cv_and_gaps(
             except Exception:
                 pass
 
-    if not cv_text and raw_extracted is None:
+    if len(cv_text) < 20 and raw_extracted is None:
         questions = compute_missing_fields(existing, language)
         return {
             "ok": False,

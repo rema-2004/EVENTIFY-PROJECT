@@ -184,6 +184,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/events', [EventController::class, 'index']);
     Route::get('/events/{event}', [EventController::class, 'show']);
     Route::post('/events/{event}/share', [EventShareController::class, 'store'])->middleware('throttle:5,1');
+    Route::get('/ai/chat-images/{filename}', [AiAssistantController::class, 'serveChatImage'])
+        ->where('filename', '[A-Za-z0-9\-]+\.(png|jpg|jpeg|webp|gif)');
 
     // — Step 2 of organization sign-up (the registration token works only here) —
     Route::middleware(['auth:organization', 'throttle:30,1'])->group(function () {

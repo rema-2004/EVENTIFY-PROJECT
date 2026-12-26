@@ -32,8 +32,11 @@ class SimpleRagStore:
         self._load_or_seed()
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(VECTOR_DB_FILE))
+        conn = sqlite3.connect(str(VECTOR_DB_FILE), timeout=15.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA foreign_keys=ON;")
         return conn
 
     def _init_db(self) -> None:
@@ -490,9 +493,9 @@ class SimpleRagStore:
                 return []
             min_keep = max(0.50, top_combined - 0.055)
         else:
-            if top_combined < 0.26:
+            if top_combined < 0.28:
                 return []
-            min_keep = max(0.24, top_combined * 0.62)
+            min_keep = max(0.28, top_combined * 0.86)
 
         filtered: list[tuple[float, dict]] = []
         for combined, _, _, chunk in candidates[:top_k]:

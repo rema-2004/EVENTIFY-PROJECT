@@ -1,5 +1,6 @@
 import base64
 import json
+import logging
 import secrets
 from typing import Optional
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
@@ -50,6 +51,10 @@ async def verify_internal_secret(request: Request, call_next):
 hub_store = AiHubStore()
 rag_store = SimpleRagStore()
 rafeeq_agent = RafeeqLangChainAgent(rag_store, hub_store=hub_store)
+
+_logger = logging.getLogger("eventify.ai")
+if not AI_SERVICE_SECRET:
+    _logger.warning("AI_SERVICE_SECRET is empty; internal AI endpoints accept local requests without x-ai-secret.")
 
 
 def _rag_embed_kwargs(preferred: Optional[dict] = None) -> dict:
@@ -128,6 +133,7 @@ def health():
         "service": "eventify-ai-service",
         "langchain": True,
         "pipecat": PIPECAT_AVAILABLE,
+        "auth_secret_configured": bool(AI_SERVICE_SECRET),
         "rag_documents": len(rag_store.documents),
         "rag_chunks": len(rag_store.chunks),
     }

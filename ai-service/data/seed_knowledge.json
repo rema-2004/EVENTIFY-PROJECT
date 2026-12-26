@@ -13,9 +13,9 @@
   },
   {
     "id": "seed-teams-guide",
-    "title": "Teams, Invitations & Project Submission Guide",
+    "title": "Teams Creation, Joining Open Vacancies & Project Submission",
     "category": "teams",
-    "content": "Students can browse active competition teams on /app/teams, request to join teams matching their skills, or create a new team via /app/create-team and invite teammates or submit team projects from the Team Dashboard (/app/team-dashboard).\n\nطريقة تكوين الفرق والانضمام إليها: تصفح الفرق المفتوحة في صفحة الفرق (/app/teams) واطلب الانضمام، أو أنشئ فريقاً جديداً من (/app/create-team)، وأدِر الدعوات وتسليم مشروع المسابقة من لوحة الفريق (/app/team-dashboard)."
+    "content": "Students can browse open vacancies on recruiting teams at /app/teams, request to join an open team vacancy matching their skills, or form a new student team via /app/create-team and submit the final team project deliverables from /app/team-dashboard.\n\nطريقة تكوين الفرق وطلب الانضمام للشواغر المفتوحة وتسليم المشروع: تصفح الفرق التي تبحث عن أعضاء وطلب الانضمام لشواغر مفتوحة في صفحة الفرق (/app/teams)، أو أنشئ مجموعة/فريقاً جديداً من (/app/create-team)، ثم سلّم شغل الفريق ومشروع المسابقة النهائي من لوحة الفريق (/app/team-dashboard)."
   },
   {
     "id": "seed-cv-profile-account",
@@ -37,9 +37,9 @@
   },
   {
     "id": "seed-team-leadership-invitations",
-    "title": "Team Invitations, Leadership Transfer & Vacancy Roles",
+    "title": "Team Leader Invitations, Leadership Transfer & Vacancy Management",
     "category": "teams",
-    "content": "Team leaders invite candidates by name or email, publish open vacancy roles and needed skills, respond to join requests, transfer team leadership to an approved teammate, and submit the final team entry from /app/team-dashboard before the registration deadline.\n\nإدارة الدعوات ونقل قيادة الفريق والشواغر: يمكن لقائد الفريق إرسال دعوات للطلاب بالاسم أو البريد، تحديد الدور والمهارات المطلوبة كشاغر، قبول أو رفض طلبات الانضمام، نقل القيادة لعضو آخر معتمد، وتسليم مشاركة الفريق من لوحة الفريق (/app/team-dashboard) قبل انتهاء الموعد."
+    "content": "Team leaders invite specific students by name or email, publish open vacancy roles and required skills, accept or decline incoming join requests, and transfer team leadership to another approved teammate inside /app/team-dashboard.\n\nإدارة الدعوات ونقل قيادة الفريق والشواغر: يمكن لقائد الفريق إرسال دعوات للطلاب بالاسم أو البريد، نشر أدوار ومهارات الشواغر المفتوحة، قبول أو رفض طلبات الانضمام، ونقل قيادة الفريق لعضو آخر معتمد من لوحة التحكم."
   },
   {
     "id": "seed-saved-posts-actions",
