@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect } from 'react'
@@ -179,8 +180,15 @@ export default function Saved() {
                                     role="tab"
                                     aria-selected={active}
                                     onClick={() => setTab(t.id)}
-                                    className={`-mb-px inline-flex items-center gap-2 border-b-2 px-4 py-3 font-label-md text-label-md transition-colors ${active ? 'border-primary text-primary' : 'border-transparent text-on-surface-variant hover:text-on-surface'}`}
+                                    className={`relative -mb-px inline-flex items-center gap-2 px-4 py-3 font-label-md text-label-md transition-colors ${active ? 'text-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
                                 >
+                                    {active && (
+                                        <motion.span
+                                            layoutId="saved-tab-underline"
+                                            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                            className="absolute inset-x-0 bottom-0 h-0.5 bg-primary rounded-full"
+                                        />
+                                    )}
                                     <span className="material-symbols-outlined text-[20px]">{t.icon}</span>
                                     <span>{t.label}</span>
                                     {!(t.id === 'opportunities' ? loading : postsLoading) && (

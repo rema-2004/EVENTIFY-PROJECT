@@ -632,6 +632,26 @@ export default function Landing() {
                     </a>
                   </div>
                 </div>
+                <div className="hero-right">
+                  <div className="floating-card card-event">
+                    <span className="event-icon">
+                      <i className="fa-solid fa-trophy"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'هاكاثونات ومسابقات' : 'Hackathons & Contests'}</h4>
+                      <p>{language === 'ar' ? 'جوائز وشهادات معتمدة' : 'Cash prizes & certificates'}</p>
+                    </div>
+                  </div>
+                  <div className="floating-card card-users">
+                    <span className="users-icon">
+                      <i className="fa-solid fa-people-group"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'تشكيل الفرق بالـ AI' : 'AI Team Matching'}</h4>
+                      <p>{language === 'ar' ? 'اعثر على شركاء مشروعك' : 'Find teammates by skill'}</p>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
             <div className="slide slide-3">
@@ -665,6 +685,26 @@ export default function Landing() {
                     <a className="btn btn-light btn-lg" href="#categories">
                       {t('landing.s43')}
                     </a>
+                  </div>
+                </div>
+                <div className="hero-right">
+                  <div className="floating-card card-event">
+                    <span className="event-icon">
+                      <i className="fa-solid fa-laptop-code"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'ورش عمل تطبيقية' : 'Hands-on Workshops'}</h4>
+                      <p>{language === 'ar' ? 'AI · React · Cybersecurity' : 'AI · React · Cybersecurity'}</p>
+                    </div>
+                  </div>
+                  <div className="floating-card card-users">
+                    <span className="users-icon">
+                      <i className="fa-solid fa-certificate"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'مهارات وشهادات' : 'Verified Skills'}</h4>
+                      <p>{language === 'ar' ? 'طوّر ملفك المهني' : 'Boost your portfolio'}</p>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -702,6 +742,26 @@ export default function Landing() {
                     <a className="btn btn-light btn-lg" href="#opportunities">
                       {t('landing.s50')}
                     </a>
+                  </div>
+                </div>
+                <div className="hero-right">
+                  <div className="floating-card card-event">
+                    <span className="event-icon">
+                      <i className="fa-solid fa-building-check"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'منظمات وشركات موثّقة' : 'Verified Organizations'}</h4>
+                      <p>{language === 'ar' ? 'جامعات وحاضنات أعمال' : 'Universities & Tech Hubs'}</p>
+                    </div>
+                  </div>
+                  <div className="floating-card card-users">
+                    <span className="users-icon">
+                      <i className="fa-solid fa-rocket"></i>
+                    </span>
+                    <div>
+                      <h4>{language === 'ar' ? 'مسارك المهني' : 'Career Launchpad'}</h4>
+                      <p>{language === 'ar' ? 'فرص تدريب وتوظيف' : 'Internships & networking'}</p>
+                    </div>
                   </div>
                 </div>
               </div>

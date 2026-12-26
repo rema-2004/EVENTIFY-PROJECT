@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
@@ -206,8 +207,14 @@ export default function AdminEvents() {
         setBusy(eventItem.slug, true)
         try {
             await adminEventsService.approve(eventItem.slug)
+            setEvents((prev) => prev.map((e) => (e.slug === eventItem.slug ? { ...e, status: 'approved' } : e)))
+            setCounts((prev) => prev ? {
+                ...prev,
+                pending_review: Math.max(0, (prev.pending_review ?? 1) - 1),
+                published: (prev.published ?? 0) + 1,
+            } : prev)
             toast(ar ? `تمت الموافقة على فعالية "${eventItem.title}"` : `Event "${eventItem.title}" approved`, 'success')
-            await loadEvents(1)
+            loadEvents(1)
         } catch (error) {
             toast(apiErrorMessage(error, ar), 'error')
         } finally {
@@ -257,15 +264,22 @@ export default function AdminEvents() {
                                 <button
                                     key={tab.status}
                                     type="button"
-                                    className={`px-5 py-2 rounded-full font-label-md text-label-md ${
+                                    className={`relative px-5 py-2 rounded-full font-label-md text-label-md transition-colors ${
                                         active
-                                            ? 'bg-primary text-on-primary'
-                                            : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors'
+                                            ? 'text-on-primary'
+                                            : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
                                     }`}
                                     aria-pressed={active}
                                     onClick={() => { pickedTab.current = true; setActiveFilter(tab.status) }}
                                 >
-                                    {ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span>
+                                    {active && (
+                                        <motion.span
+                                            layoutId="admin-events-filter-pill"
+                                            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                            className="absolute inset-0 rounded-full bg-primary shadow-sm z-0"
+                                        />
+                                    )}
+                                    <span className="relative z-10">{ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span></span>
                                 </button>
                             )
                         })}
@@ -336,8 +350,17 @@ export default function AdminEvents() {
                                                     disabled={busySlugs.has(event.slug)}
                                                     onClick={() => handleApprove(event)}
                                                 >
-                                                    <span className="material-symbols-outlined" style={{ fontSize: 18 }}>check</span>
-                                                    <span>{ar ? 'قبول' : 'Approve'}</span>
+                                                    <span
+                                                        className={`material-symbols-outlined ${busySlugs.has(event.slug) ? 'animate-spin' : ''}`}
+                                                        style={{ fontSize: 18 }}
+                                                    >
+                                                        {busySlugs.has(event.slug) ? 'progress_activity' : 'check'}
+                                                    </span>
+                                                    <span>
+                                                        {busySlugs.has(event.slug)
+                                                            ? (ar ? 'جارٍ القبول...' : 'Approving...')
+                                                            : (ar ? 'قبول' : 'Approve')}
+                                                    </span>
                                                 </button>
                                                 <button
                                                     type="button"

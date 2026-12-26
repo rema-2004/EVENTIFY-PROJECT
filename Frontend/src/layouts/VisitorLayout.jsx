@@ -51,7 +51,9 @@ export default function VisitorLayout() {
         <>
             <a className="skip-link" href="#main">Skip to content</a>
             <Navbar />
-            <Outlet />
+            <div key={location.pathname} className="ev-page-enter">
+                <Outlet />
+            </div>
             <Footer />
             <button id="scrollTop" type="button" aria-label="Back to top">
                 <i className="fa-solid fa-arrow-up"></i>

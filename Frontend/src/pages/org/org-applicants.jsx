@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -589,21 +590,34 @@ export default function OrgApplicants() {
                     {!isTeamOnly && (<>
                     {/* Status Filter Tabs */}
                     <div className="applicants-filters" role="group" aria-label={isRtl ? 'فلترة المتقدمين حسب حالة المراجعة' : 'Filter applicants by review status'}>
-                        {['all', 'pending', 'accepted', 'rejected', ...(counts.cancelled > 0 ? ['cancelled'] : [])].map(f => (
-                            <button
-                                key={f}
-                                className={`filter-btn${activeFilter === f ? ' active' : ''}`}
-                                data-filter={f}
-                                type="button"
-                                aria-pressed={activeFilter === f}
-                                onClick={() => handleFilterChange(f)}
-                            >
-                                {f === 'all'
-                                    ? (isRtl ? 'الكل' : 'All')
-                                    : (isRtl ? STATUS_LABELS[f]?.ar : STATUS_LABELS[f]?.en) || (f.charAt(0).toUpperCase() + f.slice(1))}{' '}
-                                <span className="filter-count">{counts[f] ?? 0}</span>
-                            </button>
-                        ))}
+                        {['all', 'pending', 'accepted', 'rejected', ...(counts.cancelled > 0 ? ['cancelled'] : [])].map(f => {
+                            const active = activeFilter === f
+                            return (
+                                <button
+                                    key={f}
+                                    className={`filter-btn${active ? ' active' : ''}`}
+                                    style={{ position: 'relative', ...(active ? { background: 'transparent' } : {}) }}
+                                    data-filter={f}
+                                    type="button"
+                                    aria-pressed={active}
+                                    onClick={() => handleFilterChange(f)}
+                                >
+                                    {active && (
+                                        <motion.span
+                                            layoutId="org-applicants-filter-pill"
+                                            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                            style={{ position: 'absolute', inset: 0, borderRadius: 9999, background: 'var(--accent)', zIndex: 0 }}
+                                        />
+                                    )}
+                                    <span style={{ position: 'relative', zIndex: 1 }}>
+                                        {f === 'all'
+                                            ? (isRtl ? 'الكل' : 'All')
+                                            : (isRtl ? STATUS_LABELS[f]?.ar : STATUS_LABELS[f]?.en) || (f.charAt(0).toUpperCase() + f.slice(1))}{' '}
+                                        <span className="filter-count">{counts[f] ?? 0}</span>
+                                    </span>
+                                </button>
+                            )
+                        })}
                     </div>
                     {/* Applicants Table Panel */}
                     <section className="applicants-panel">
@@ -745,18 +759,31 @@ export default function OrgApplicants() {
                                 <h2 className="org-topbar__title" style={{ fontSize: 18 }}>{isRtl ? 'الفرق' : 'Teams'}</h2>
                             </div>
                             <div className="applicants-filters" role="group" aria-label={isRtl ? 'تصفية الفرق حسب حالة المراجعة' : 'Filter teams by review status'}>
-                                {TEAM_TABS.map(tab => (
-                                    <button
-                                        key={tab.key}
-                                        className={`filter-btn${teamTab === tab.key ? ' active' : ''}`}
-                                        type="button"
-                                        aria-pressed={teamTab === tab.key}
-                                        onClick={() => setTeamTab(tab.key)}
-                                    >
-                                        {isRtl ? tab.labelAr : tab.label}
-                                        {teamTab === tab.key && !teamsLoading && <>{' '}<span className="filter-count">{teams.length}</span></>}
-                                    </button>
-                                ))}
+                                {TEAM_TABS.map(tab => {
+                                    const active = teamTab === tab.key
+                                    return (
+                                        <button
+                                            key={tab.key}
+                                            className={`filter-btn${active ? ' active' : ''}`}
+                                            style={{ position: 'relative', ...(active ? { background: 'transparent' } : {}) }}
+                                            type="button"
+                                            aria-pressed={active}
+                                            onClick={() => setTeamTab(tab.key)}
+                                        >
+                                            {active && (
+                                                <motion.span
+                                                    layoutId="org-teams-filter-pill"
+                                                    transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                    style={{ position: 'absolute', inset: 0, borderRadius: 9999, background: 'var(--accent)', zIndex: 0 }}
+                                                />
+                                            )}
+                                            <span style={{ position: 'relative', zIndex: 1 }}>
+                                                {isRtl ? tab.labelAr : tab.label}
+                                                {active && !teamsLoading && <>{' '}<span className="filter-count">{teams.length}</span></>}
+                                            </span>
+                                        </button>
+                                    )
+                                })}
                             </div>
                             <section className="applicants-panel">
                                 {teamsLoading ? (
@@ -837,7 +864,11 @@ export default function OrgApplicants() {
                                                             {t.submission_status === 'submitted' ? (
                                                                 <div className="decision-actions">
                                                                     <button type="button" className="btn-accept" disabled={busy || isEventLive || isFull} title={isFull ? (isRtl ? 'الفعالية ممتلئة' : 'This event is full') : undefined} aria-label={`${isRtl ? 'قبول الفريق' : 'Approve team'} ${t.name}`} onClick={() => handleTeamApprove(t)}>
-                                                                        <span className="material-symbols-outlined" style={{ fontSize: 16 }}>check</span> {isRtl ? 'قبول' : 'Approve'}
+                                                                        {busy ? (
+                                                                            <><span className="material-symbols-outlined animate-spin" style={{ fontSize: 16 }}>progress_activity</span> {isRtl ? 'جارٍ القبول...' : 'Approving...'}</>
+                                                                        ) : (
+                                                                            <><span className="material-symbols-outlined" style={{ fontSize: 16 }}>check</span> {isRtl ? 'قبول' : 'Approve'}</>
+                                                                        )}
                                                                     </button>
                                                                     <button type="button" className="btn-reject" disabled={busy || isEventLive} aria-label={`${isRtl ? 'رفض الفريق' : 'Reject team'} ${t.name}`} onClick={() => setRejecting({ kind: 'team', item: t })}>
                                                                         <span className="material-symbols-outlined" style={{ fontSize: 16 }}>close</span> {isRtl ? 'رفض' : 'Reject'}

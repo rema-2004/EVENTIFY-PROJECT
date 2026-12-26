@@ -184,7 +184,7 @@ export default function WelcomeOnboarding() {
                     </div>
 
                     <div>
-                        <div className="w-20 h-20 rounded-2xl bg-[#FFF0ED] dark:bg-gradient-to-br dark:from-[color:var(--accent)]/20 dark:to-[color:var(--accent)]/5 border border-[color:var(--accent)]/30 dark:border-[color:var(--accent)]/40 flex items-center justify-center text-[color:var(--accent)] mb-6 group-hover:scale-110 shadow-sm dark:shadow-[0_0_25px_rgb(var(--accent-rgb)/0.25)] transition-transform duration-300">
+                        <div className="w-20 h-20 rounded-2xl bg-[#FFF0ED] dark:bg-gradient-to-br dark:from-[color:var(--accent)]/20 dark:to-[color:var(--accent)]/5 border border-[color:var(--accent)]/30 dark:border-[color:var(--accent)]/40 flex items-center justify-center text-[color:var(--accent)] mb-6 group-hover:scale-110 shadow-sm dark:shadow-[0_0_25px_rgb(var(--accent-rgb)/0.25)] transition-transform duration-300 ev-float">
                             <span className="material-symbols-outlined text-4xl">upload_file</span>
                         </div>
 

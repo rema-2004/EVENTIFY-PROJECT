@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
@@ -593,7 +594,13 @@ export default function WizardForm() {
             </div>
 
             {/* Step Content Container (Spacious Full Width) */}
-            <div className="max-w-5xl w-full mx-auto my-auto py-6">
+            <motion.div
+                key={currentStep}
+                initial={{ opacity: 0, x: ar ? -18 : 18 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="max-w-5xl w-full mx-auto my-auto py-6"
+            >
                 {/* STEP 1 (MANDATORY): Basic Info (Title/Headline & Location) */}
                 {currentStep === 1 && (
                     <div className="space-y-6 animate-in fade-in">
@@ -1212,7 +1219,7 @@ export default function WizardForm() {
                         </div>
                     </div>
                 )}
-            </div>
+            </motion.div>
 
             {/* Bottom Actions Bar (Spacious Full Width) */}
             <div className="max-w-5xl w-full mx-auto pt-4 border-t border-black/10 dark:border-white/10">

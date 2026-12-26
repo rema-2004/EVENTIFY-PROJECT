@@ -3,6 +3,8 @@ import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { Link, useLocation } from 'react-router-dom'
 import SuccessConfetti from '../../components/shared/SuccessConfetti'
+import LottieAnimation from '../../components/shared/LottieAnimation'
+import successCheckAnim from '../../assets/animations/success-check.json'
 import { useLanguage } from '../../hooks/useLanguage'
 import { readSelected, opportunityUrl } from './studentApi.js'
 
@@ -208,21 +210,25 @@ export default function RegistrationSuccess() {
                         </div>
 
                         {/* Animated Hero Success Icon */}
-                        <div className="relative w-24 mx-auto">
+                        <div className="relative w-24 mx-auto ev-success-badge">
                             <div className="absolute -inset-4 rounded-full bg-gradient-to-tr from-emerald-500/20 via-[color:var(--accent)]/20 to-emerald-500/10 blur-xl animate-pulse" />
                             <div
                                 className={`w-24 h-24 rounded-3xl ${
                                     outcome.pending
                                         ? 'bg-amber-500/15 text-amber-500 border border-amber-500/30'
                                         : 'bg-emerald-500/15 text-emerald-500 border border-emerald-500/30'
-                                } flex items-center justify-center relative shadow-2xl shadow-emerald-500/20 animate-[successPop_0.6s_cubic-bezier(0.16,1,0.3,1)]`}
+                                } flex items-center justify-center relative shadow-2xl shadow-emerald-500/20`}
                             >
-                                <span
-                                    className="material-symbols-outlined"
-                                    style={{ fontSize: 48, fontVariationSettings: '"FILL" 1' }}
-                                >
-                                    {outcome.pending ? 'schedule' : 'verified'}
-                                </span>
+                                {outcome.pending ? (
+                                    <span
+                                        className="material-symbols-outlined"
+                                        style={{ fontSize: 48, fontVariationSettings: '"FILL" 1' }}
+                                    >
+                                        schedule
+                                    </span>
+                                ) : (
+                                    <LottieAnimation animationData={successCheckAnim} className="w-20 h-20" />
+                                )}
                             </div>
                         </div>
 

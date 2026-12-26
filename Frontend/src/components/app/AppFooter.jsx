@@ -1,106 +1,72 @@
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import { useLanguage } from '../../hooks/useLanguage'
 
 /**
- * Shared footer for participant pages.
- * CSS is defined in app-shell.css (class .footer).
+ * Shared footer for participant pages — uses the Visitor Footer visual layout
+ * with links tailored to signed-in participants.
  */
 export default function AppFooter() {
     const { t } = useTranslation()
+    const { language } = useLanguage()
+    const ar = language === 'ar'
 
     return (
         <footer className="footer">
-            <div className="container max-w-[1280px] mx-auto px-container-margin-mobile md:px-container-margin-desktop">
+            <div className="container">
                 <div className="footer-grid">
                     <div>
-                        <Link
-                            to="/app"
-                            className="footer-logo"
-                            aria-label="EVENTIFY home"
-                        >
-                            <span
-                                className="material-symbols-outlined text-4xl"
-                                style={{ fontVariationSettings: '"FILL" 1' }}
-                            >
+                        <Link className="footer-logo" to="/app" aria-label="EVENTIFY home">
+                            <span className="material-symbols-outlined logo-icon" style={{ fontVariationSettings: "'FILL' 1" }}>
                                 hub
                             </span>
-                            <span className="font-headline-md text-headline-md font-black">
-                                EVENTIFY
-                            </span>
+                            <span className="wordmark">EVENTIFY</span>
                         </Link>
-                        <p className="desc">
-                            {t('appFooter.description')}
-                        </p>
-                        <div className="social-links">
-                            <a href="#" aria-label="Facebook">
-                                <span className="material-symbols-outlined text-[18px]">
-                                    thumb_up
-                                </span>
-                            </a>
-                            <a href="#" aria-label="Instagram">
-                                <span className="material-symbols-outlined text-[18px]">
-                                    photo_camera
-                                </span>
-                            </a>
-                            <a href="#" aria-label="LinkedIn">
-                                <span className="material-symbols-outlined text-[18px]">
-                                    business_center
-                                </span>
-                            </a>
-                            <a href="#" aria-label="Email">
-                                <span className="material-symbols-outlined text-[18px]">
-                                    mail
-                                </span>
-                            </a>
-                        </div>
+                        <p className="desc">{t('footer.desc')}</p>
                     </div>
                     <div>
-                        <h4>{t('appFooter.explore')}</h4>
+                        <h4>{ar ? 'المنصة' : 'Platform'}</h4>
                         <ul>
-                            <li>
-                                <Link to="/app">{t('appNav.home')}</Link>
-                            </li>
-                            <li>
-                                <Link to="/app/explore">{t('appNav.explore')}</Link>
-                            </li>
-                            <li>
-                                <Link to="/app/posts">{t('appNav.posts')}</Link>
-                            </li>
-                            <li>
-                                <Link to="/app/my-applications">{t('appNav.myEvent')}</Link>
-                            </li>
-                            <li>
-                                <Link to="/app/notifications">{t('appNav.notifications')}</Link>
-                            </li>
+                            <li><Link to="/app">{ar ? 'الرئيسية' : 'Home'}</Link></li>
+                            <li><Link to="/app/explore">{ar ? 'استكشاف الفرص' : 'Explore'}</Link></li>
+                            <li><Link to="/app/teams">{ar ? 'الفرق' : 'Teams'}</Link></li>
+                            <li><Link to="/app/rafeeq">{ar ? 'رفيق AI' : 'Rafeeq AI'}</Link></li>
                         </ul>
                     </div>
                     <div>
-                        <h4>{t('appFooter.support')}</h4>
+                        <h4>{ar ? 'حسابي' : 'My Account'}</h4>
                         <ul>
-                            <li>
-                                <Link to="/about">{t('appFooter.about')}</Link>
-                            </li>
-                            <li>
-                                <Link to="/#faq">{t('appFooter.faq')}</Link>
-                            </li>
+                            <li><Link to="/app/my-applications">{ar ? 'طلباتي' : 'My Applications'}</Link></li>
+                            <li><Link to="/app/saved">{ar ? 'المحفوظات' : 'Saved'}</Link></li>
+                            <li><Link to="/app/profile">{ar ? 'الملف الشخصي' : 'Profile'}</Link></li>
+                            <li><Link to="/about">{ar ? 'عن المنصة' : 'About'}</Link></li>
+                        </ul>
+                    </div>
+                    <div>
+                        <h4>{t('footer.getInTouch')}</h4>
+                        <ul>
                             <li>
                                 <a
                                     href="https://mail.google.com/mail/?view=cm&fs=1&to=eventify.jo@gmail.com"
                                     target="_blank"
                                     rel="noopener noreferrer"
+                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
                                 >
-                                    {t('appFooter.contact')}
+                                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '18px', color: '#FF4D2E' }}>
+                                        mail
+                                    </span>
+                                    <span dir="ltr">eventify.jo@gmail.com</span>
                                 </a>
                             </li>
                         </ul>
                     </div>
                 </div>
                 <div className="footer-bottom">
-                    <span>© {new Date().getFullYear()} EVENTIFY. All rights reserved.</span>
-                    <span>·</span>
-                    <Link to="/auth/privacy">{t('appFooter.privacy')}</Link>
-                    <span>·</span>
-                    <Link to="/auth/terms">{t('appFooter.terms')}</Link>
+                    <p>
+                        {t('footer.rights')} &middot;{' '}
+                        <Link to="/auth/privacy" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('footer.privacy')}</Link> &middot;{' '}
+                        <Link to="/auth/terms" style={{ color: 'inherit', textDecoration: 'underline' }}>{t('footer.terms')}</Link>
+                    </p>
                 </div>
             </div>
         </footer>

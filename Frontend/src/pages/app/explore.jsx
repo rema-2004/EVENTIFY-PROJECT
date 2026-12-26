@@ -1,7 +1,9 @@
 import { useState, useCallback, memo, useEffect } from 'react'
+import { motion } from 'framer-motion'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
+import { MotionCard } from '../../components/shared/MotionPrimitives'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
@@ -10,7 +12,10 @@ import { applyEventMatches, eventToCard, closedReasonOf, fetchAllPages, remember
 
 const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
     return (
-        <button
+        <motion.button
+            whileTap={{ scale: 0.78 }}
+            animate={{ scale: isSaved ? [1, 1.32, 1] : 1 }}
+            transition={{ type: 'spring', stiffness: 450, damping: 18 }}
             className={`save-btn absolute top-3 ${ar ? 'right-3' : 'left-3'} w-9 h-9 rounded-full bg-white/90 dark:bg-slate-900/90 backdrop-blur flex items-center justify-center shadow-lg transition-colors z-10 ${isSaved ? 'text-primary' : 'text-on-surface-variant hover:text-primary'}`}
             aria-label={ar ? 'احفظ لاحقاً' : 'Save for later'}
             onClick={(e) => onToggle(id, e)}
@@ -19,7 +24,7 @@ const SaveBtn = memo(function SaveBtn({ id, isSaved, ar, onToggle }) {
                 className="material-symbols-outlined text-[20px]"
                 style={{ fontVariationSettings: isSaved ? '"FILL" 1' : '"FILL" 0' }}
             >{isSaved ? 'bookmark_added' : 'bookmark'}</span>
-        </button>
+        </motion.button>
     )
 })
 
@@ -235,16 +240,30 @@ export default function Explore() {
                     {/* Categories Tabs */}
                     <div className="space-y-4">
                         <div className="flex gap-3 overflow-x-auto pb-1">
-                            {TABS.map(({ value, label }) => (
-                                <button
-                                    key={value}
-                                    className={categoryButtonClass(value)}
-                                    aria-pressed={category === value}
-                                    onClick={() => handleCategoryChange(value)}
-                                >
-                                    {label}
-                                </button>
-                            ))}
+                            {TABS.map(({ value, label }) => {
+                                const isActive = category === value
+                                return (
+                                    <button
+                                        key={value}
+                                        className={`relative px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${
+                                            isActive
+                                                ? 'text-white'
+                                                : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                                        }`}
+                                        aria-pressed={isActive}
+                                        onClick={() => handleCategoryChange(value)}
+                                    >
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="explore-category-pill"
+                                                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                className="absolute inset-0 rounded-full bg-primary shadow-sm -z-0"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{label}</span>
+                                    </button>
+                                )
+                            })}
                         </div>
 
                         {/* Dedicated Participation Type Filter Bar (Only shown when category === 'competition') */}
@@ -293,16 +312,23 @@ export default function Explore() {
                 {/* Results Grid */}
                 <div key={`${category}-${participationFilter}-${searchQuery}-${sameFieldOnly}`} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter fade-in">
                     {filteredCards.map((card, idx) => (
-                        <div
+                        <MotionCard
                             key={card.id}
-                            className="ev-card spotlight row-animated bg-surface-container-lowest border border-outline-variant/30 rounded-xl overflow-hidden shadow-sm group cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-lg flex flex-col justify-between"
-                            style={{ '--stagger-idx': idx }}
+                            index={idx}
+                            className="ev-card spotlight row-animated bg-surface-container-lowest border border-outline-variant/30 rounded-xl overflow-hidden shadow-sm group cursor-pointer flex flex-col justify-between"
                             onClick={() => openOpportunity(card)}
                         >
                             <div>
                                 <div className="h-40 relative overflow-hidden">
                                     <CardCover card={card} />
-
+                                    {card.cat === 'competition' && !card.isClosed && (
+                                        <span
+                                            className={`absolute bottom-2.5 ${ar ? 'right-2.5' : 'left-2.5'} inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold bg-black/65 text-white backdrop-blur-md border border-white/15`}
+                                        >
+                                            <span className="ev-live-dot" aria-hidden="true" />
+                                            <span>{ar ? 'متاح الآن' : 'Live'}</span>
+                                        </span>
+                                    )}
                                     <SaveBtn id={card.id} isSaved={saved.has(card.id)} ar={ar} onToggle={toggleSave} />
                                 </div>
 
@@ -376,16 +402,25 @@ export default function Explore() {
                                     })()}
                                 </div>
                             </div>
-                        </div>
+                        </MotionCard>
                     ))}
 
-                    {/* Empty State when no results match */}
-                    {loading && (
-                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3">
-                            <span className="material-symbols-outlined text-5xl text-outline animate-spin">progress_activity</span>
-                            <p className="font-body-md text-body-md text-on-surface-variant">{ar ? 'جارٍ تحميل الفرص...' : 'Loading opportunities...'}</p>
+                    {/* Skeleton Shimmer cards while loading */}
+                    {loading && Array.from({ length: 4 }).map((_, i) => (
+                        <div
+                            key={`skel-${i}`}
+                            className="bg-surface-container-lowest border border-outline-variant/30 rounded-xl overflow-hidden shadow-sm flex flex-col"
+                            aria-hidden="true"
+                        >
+                            <div className="h-40 ev-skeleton" />
+                            <div className="p-5 space-y-3">
+                                <div className="h-3 w-20 rounded-full ev-skeleton" />
+                                <div className="h-5 w-4/5 rounded-lg ev-skeleton" />
+                                <div className="h-3 w-2/3 rounded-lg ev-skeleton" />
+                                <div className="h-9 w-full rounded-xl ev-skeleton mt-3" />
+                            </div>
                         </div>
-                    )}
+                    ))}
 
                     {!loading && loadError && (
                         <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3 bg-surface-container-low/40 rounded-2xl border border-dashed border-outline-variant">

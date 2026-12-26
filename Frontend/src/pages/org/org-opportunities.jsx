@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { motion } from 'framer-motion'
 import { Link, useLocation } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
@@ -235,10 +236,15 @@ export default function OrgOpportunities() {
 
                     {/* KPI Cards */}
                     <div className="opp-stat-grid" aria-label="Opportunities status summary">
-                        {KPI_FILTERS.map(({ key, label, labelAr, icon }) => (
-                            <button
+                        {KPI_FILTERS.map(({ key, label, labelAr, icon }, idx) => (
+                            <motion.button
                                 key={key}
                                 type="button"
+                                initial={{ opacity: 0, y: 12 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ type: 'spring', stiffness: 320, damping: 26, delay: idx * 0.04 }}
+                                whileHover={{ y: -4 }}
+                                whileTap={{ scale: 0.98 }}
                                 className={`stat-card${activeFilter === key ? ' stat-card--active' : ''}`}
                                 title={`Filter by ${label} opportunities`}
                                 aria-pressed={activeFilter === key}
@@ -251,7 +257,7 @@ export default function OrgOpportunities() {
                                     </span>
                                 </div>
                                 <p className="stat-card__value"><AnimatedNumber value={counts[key]} /></p>
-                            </button>
+                            </motion.button>
                         ))}
                     </div>
 

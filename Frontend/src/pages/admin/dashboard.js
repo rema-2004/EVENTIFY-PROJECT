@@ -204,6 +204,17 @@ import './dashboard-data.js'
         if (config.type === 'line' && (config.data.labels || []).length === 1) {
             config.data.datasets.forEach(dataset => { dataset.pointRadius = 4; });
         }
+        const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        config.options = config.options || {};
+        if (!reduced) {
+            const isRound = config.type === 'doughnut' || config.type === 'pie';
+            config.options.animation = {
+                duration: 950,
+                easing: 'easeOutQuart',
+                ...(isRound ? { animateRotate: true, animateScale: true } : {}),
+                ...(typeof config.options.animation === 'object' ? config.options.animation : {}),
+            };
+        }
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
         charts[key] = new Chart(canvas, config);
@@ -513,8 +524,20 @@ import './dashboard-data.js'
                     if (tab === 'analytics') {
                         renderCharts(state.data);
                         renderUsersOverview(state.data.kpis.users, state.data.participants);
-                    } else {
-                        charts.platformGrowth?.resize();
+                        animateDashboardCounters();
+                        requestAnimationFrame(() => {
+                            ['competitions', 'categories', 'usersGrowth'].forEach(key => {
+                                if (charts[key]) {
+                                    charts[key].resize();
+                                    charts[key].reset();
+                                    charts[key].update();
+                                }
+                            });
+                        });
+                    } else if (charts.platformGrowth) {
+                        charts.platformGrowth.resize();
+                        charts.platformGrowth.reset();
+                        charts.platformGrowth.update();
                     }
                 });
             }, { signal });

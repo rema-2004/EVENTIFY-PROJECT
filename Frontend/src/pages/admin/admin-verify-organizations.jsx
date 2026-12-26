@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import AdminPager from '../../components/admin/AdminPager'
@@ -263,15 +264,22 @@ export default function AdminVerifyOrganizations() {
                                     <button
                                         key={tab.status}
                                         type="button"
-                                        className={`px-5 py-2 rounded-full font-label-md text-label-md whitespace-nowrap ${
+                                        className={`relative px-5 py-2 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${
                                             active
-                                                ? 'bg-primary text-on-primary'
-                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors'
+                                                ? 'text-on-primary'
+                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
                                         }`}
                                         aria-pressed={active}
                                         onClick={() => { setStatusFilter(tab.status); setPage(1) }}
                                     >
-                                        {ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span>
+                                        {active && (
+                                            <motion.span
+                                                layoutId="admin-verify-orgs-pill"
+                                                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                className="absolute inset-0 rounded-full bg-primary shadow-sm z-0"
+                                            />
+                                        )}
+                                        <span className="relative z-10">{ar ? tab.ar : tab.en} <span>({countFor(tab.status)})</span></span>
                                     </button>
                                 )
                             })}
@@ -367,11 +375,16 @@ export default function AdminVerifyOrganizations() {
                                                 </button>
                                                 <button
                                                     type="button"
-                                                    className="btn-success hover:brightness-105 transition-all cursor-pointer text-xs py-2 px-4 shadow-sm"
+                                                    className="btn-success hover:brightness-105 transition-all cursor-pointer text-xs py-2 px-4 shadow-sm inline-flex items-center gap-1.5"
                                                     onClick={() => handleAccept(org.id)}
                                                     disabled={busyId === org.id}
                                                 >
-                                                    {ar ? 'قبول' : 'Accept'}
+                                                    {busyId === org.id ? (
+                                                        <>
+                                                            <span className="material-symbols-outlined animate-spin" style={{ fontSize: 16 }}>progress_activity</span>
+                                                            {ar ? 'جارٍ القبول...' : 'Accepting...'}
+                                                        </>
+                                                    ) : (ar ? 'قبول' : 'Accept')}
                                                 </button>
                                             </>
                                         ) : (

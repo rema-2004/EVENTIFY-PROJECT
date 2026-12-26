@@ -147,12 +147,17 @@ export default function Teams() {
         return (
             <button
                 type="button"
-                className={`${className} disabled:opacity-50 disabled:pointer-events-none`}
+                className={`${className} disabled:opacity-50 disabled:pointer-events-none inline-flex items-center justify-center gap-1.5`}
                 style={{ backgroundColor: 'var(--accent)', color: '#fff' }}
                 disabled={full || blocked || joiningId === team.id}
                 onClick={() => requestToJoin(team)}
             >
-                {full ? (ar ? 'مكتمل' : 'Full') : joinLabel}
+                {joiningId === team.id ? (
+                    <>
+                        <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
+                        <span>{ar ? 'جارٍ الإرسال...' : 'Sending...'}</span>
+                    </>
+                ) : full ? (ar ? 'مكتمل' : 'Full') : joinLabel}
             </button>
         )
     }

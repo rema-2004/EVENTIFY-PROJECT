@@ -20,7 +20,10 @@ import './styles/org/org-reports.css'
 import './styles/admin/admin-reports.css'
 import './styles/admin/admin-audit-log.css'
 import './styles/admin/admin-ai-hub.css'
+import './styles/animations.css'
 import { lazy, Suspense, useEffect } from 'react'
+import { MotionConfig } from 'framer-motion'
+import { Toaster } from 'sonner'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import VisitorLayout from './layouts/VisitorLayout'
@@ -177,7 +180,8 @@ export default function App() {
     useVisitorScrollTop()
     const { t } = useTranslation()
     return (
-        <>
+        <MotionConfig reducedMotion="user">
+            <Toaster richColors position="bottom-center" />
             <WorkspaceLocalization />
             <Suspense fallback={null}>
             <Routes>
@@ -286,6 +290,6 @@ export default function App() {
                 </Route>
             </Routes>
             </Suspense>
-        </>
+        </MotionConfig>
     )
 }

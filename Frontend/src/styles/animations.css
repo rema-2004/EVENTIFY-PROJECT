@@ -1,0 +1,396 @@
+/*
+ * Eventify Lightweight Animation System (Pure CSS, Zero External Runtime)
+ * Tasteful micro-interactions inspired by Luma / Devpost for Visitor, Student, Org, and Admin.
+ */
+
+@keyframes ev-page-fade {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ev-fade-up {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes ev-modal-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.97) translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes ev-bubble-pop {
+    from {
+        opacity: 0;
+        transform: translateY(6px) scale(0.985);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes ev-shimmer {
+    0% {
+        background-position: -200% 0;
+    }
+    100% {
+        background-position: 200% 0;
+    }
+}
+
+@keyframes ev-mic-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(255, 77, 46, 0.35);
+    }
+    50% {
+        box-shadow: 0 0 0 10px rgba(255, 77, 46, 0);
+    }
+}
+
+@keyframes ev-float {
+    0%, 100% {
+        transform: translateY(0px);
+    }
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+@keyframes ev-cv-scan {
+    0% {
+        top: 12%;
+        opacity: 0.35;
+    }
+    50% {
+        top: 82%;
+        opacity: 1;
+    }
+    100% {
+        top: 12%;
+        opacity: 0.35;
+    }
+}
+
+@keyframes ev-success-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.7);
+    }
+    65% {
+        opacity: 1;
+        transform: scale(1.08);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes ev-robot-bob {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+    50% {
+        transform: translateY(-4px) rotate(1deg);
+    }
+}
+
+@keyframes ev-ken-burns {
+    from {
+        transform: scale(1);
+    }
+    to {
+        transform: scale(1.07);
+    }
+}
+
+@keyframes ev-indicator-fill {
+    from {
+        transform: scaleX(0);
+    }
+    to {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes ev-sheen-sweep {
+    0% {
+        transform: translateX(-140%) skewX(-22deg);
+    }
+    100% {
+        transform: translateX(240%) skewX(-22deg);
+    }
+}
+
+@keyframes ev-live-ping {
+    0%, 100% {
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    }
+    50% {
+        box-shadow: 0 0 0 6px rgba(16, 185, 129, 0);
+    }
+}
+
+/* 1. Smooth page entrance across all workspaces (opacity-only so fixed modals stay viewport-bound) */
+.ev-page-enter,
+.org-page-transition,
+.page-transition,
+main,
+.org-main,
+.admin-main {
+    animation: ev-page-fade 220ms ease-out;
+}
+
+/* 2. Modals & Dialogs smooth pop-in */
+[role="dialog"] {
+    animation: ev-modal-pop 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 4. Subtle card hover lift across Student, Org, and Admin */
+.ev-card-hover,
+.ev-card,
+.org-card,
+.org-stat-card,
+.admin-card,
+.admin-stat-card,
+.kpi-card,
+.stat-card,
+#org-stat-grid > *,
+#stat-blocks > * {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+.ev-card-hover:hover,
+.ev-card:hover,
+.org-card:hover,
+.org-stat-card:hover,
+.admin-card:hover,
+.admin-stat-card:hover,
+.kpi-card:hover,
+.stat-card:hover,
+#org-stat-grid > *:hover,
+#stat-blocks > *:hover {
+    transform: translateY(-3px);
+}
+
+/* Staggered KPI, Tab Panel & Analytics Chart entrance for Org & Admin dashboards */
+#org-stat-grid > *,
+#stat-blocks > *,
+[data-tab-panel]:not([hidden]) {
+    animation: ev-fade-up 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-tab-panel]:not([hidden]) .panel {
+    animation: ev-fade-up 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+[data-tab-panel]:not([hidden]) .dash-section:nth-child(1) .panel { animation-delay: 30ms; }
+[data-tab-panel]:not([hidden]) .dash-section:nth-child(2) .panel { animation-delay: 90ms; }
+[data-tab-panel]:not([hidden]) .chart-grid .panel:nth-child(2) { animation-delay: 140ms; }
+#org-stat-grid > *:nth-child(1), #stat-blocks > *:nth-child(1) { animation-delay: 20ms; }
+#org-stat-grid > *:nth-child(2), #stat-blocks > *:nth-child(2) { animation-delay: 60ms; }
+#org-stat-grid > *:nth-child(3), #stat-blocks > *:nth-child(3) { animation-delay: 100ms; }
+#org-stat-grid > *:nth-child(4), #stat-blocks > *:nth-child(4) { animation-delay: 140ms; }
+
+/* Subtle table row hover highlight across Org & Admin */
+table tbody tr {
+    transition: background-color 150ms ease;
+}
+
+/* 5. Tactile button press micro-feedback */
+button:not(:disabled):active,
+a[role="button"]:active {
+    transform: scale(0.985);
+}
+
+/* 6. Rafeeq AI chat bubbles & voice mic pulse */
+.rfq-msg-user,
+.rfq-msg-ai {
+    animation: ev-bubble-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ev-mic-pulse,
+.rfq-mic-btn.is-listening {
+    animation: ev-mic-pulse 1.5s ease-in-out infinite;
+}
+
+/* 7. Skeleton shimmer utility */
+.ev-skeleton {
+    background: linear-gradient(90deg, rgba(148, 163, 184, 0.14) 25%, rgba(148, 163, 184, 0.28) 50%, rgba(148, 163, 184, 0.14) 75%);
+    background-size: 200% 100%;
+    animation: ev-shimmer 1.4s ease-in-out infinite;
+}
+
+/* 8. Living / Continuous Graphics (Landing Hero, CV Scanner, Success Badge, Rafeeq Bot) */
+.ev-float {
+    animation: ev-float 4s ease-in-out infinite;
+}
+
+.hero-right .floating-card.card-match {
+    animation: ev-float 4.2s ease-in-out infinite;
+}
+.hero-right .floating-card.card-event {
+    animation: ev-float 3.6s ease-in-out 0.6s infinite;
+}
+.hero-right .floating-card.card-users {
+    animation: ev-float 4.8s ease-in-out 1.2s infinite;
+}
+
+.ev-cv-scan {
+    animation: ev-cv-scan 1.8s ease-in-out infinite;
+}
+
+.ev-success-badge {
+    animation: ev-success-pop 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.rfq-bot-head {
+    animation: ev-robot-bob 3.2s ease-in-out infinite;
+}
+
+/* Landing Hero: Ken Burns slow zoom + active indicator progress */
+.slide.active .slide-bg img {
+    animation: ev-ken-burns 9s ease-out forwards;
+}
+
+.slider-indicators button {
+    position: relative;
+    overflow: hidden;
+}
+
+.slider-indicators button.active::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #ff4d2e;
+    transform-origin: left center;
+    animation: ev-indicator-fill 7s linear forwards;
+}
+
+/* 10. Glass Sheen Sweep on Student, Landing, Org, and Admin cards */
+.ev-card,
+.why-card,
+.cat-card,
+.org-card,
+.org-stat-card,
+.admin-card,
+.admin-stat-card,
+.kpi-card,
+.stat-card,
+#org-stat-grid > *,
+#stat-blocks > * {
+    position: relative;
+    overflow: hidden;
+}
+
+.ev-card::after,
+.why-card::after,
+.cat-card::after,
+.org-card::after,
+.org-stat-card::after,
+.admin-card::after,
+.admin-stat-card::after,
+.kpi-card::after,
+.stat-card::after,
+#org-stat-grid > *::after,
+#stat-blocks > *::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 45%;
+    height: 100%;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
+    transform: translateX(-140%) skewX(-22deg);
+}
+
+.ev-card:hover::after,
+.why-card:hover::after,
+.cat-card:hover::after,
+.org-card:hover::after,
+.org-stat-card:hover::after,
+.admin-card:hover::after,
+.admin-stat-card:hover::after,
+.kpi-card:hover::after,
+.stat-card:hover::after,
+#org-stat-grid > *:hover::after,
+#stat-blocks > *:hover::after {
+    animation: ev-sheen-sweep 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* 11. Live Opportunity Pulse Dot */
+.ev-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #10b981;
+    display: inline-block;
+    animation: ev-live-ping 1.6s ease-in-out infinite;
+}
+
+/* 9. Accessibility: respect user reduced-motion preference */
+@media (prefers-reduced-motion: reduce) {
+    .ev-page-enter,
+    .org-page-transition,
+    .page-transition,
+    main,
+    .org-main,
+    .admin-main,
+    [role="dialog"],
+    .fade-in > *,
+    .rfq-msg-user,
+    .rfq-msg-ai,
+    .ev-mic-pulse,
+    .rfq-mic-btn.is-listening,
+    .ev-skeleton,
+    .ev-float,
+    .hero-right .floating-card,
+    .ev-cv-scan,
+    .ev-success-badge,
+    .rfq-bot-head,
+    .slide.active .slide-bg img,
+    .slider-indicators button.active::after,
+    .ev-card:hover::after,
+    .why-card:hover::after,
+    .cat-card:hover::after,
+    .org-card:hover::after,
+    .org-stat-card:hover::after,
+    .admin-card:hover::after,
+    .admin-stat-card:hover::after,
+    .kpi-card:hover::after,
+    .stat-card:hover::after,
+    #org-stat-grid > *:hover::after,
+    #stat-blocks > *:hover::after,
+    .ev-live-dot,
+    #org-stat-grid > *,
+    #stat-blocks > *,
+    [data-tab-panel]:not([hidden]),
+    [data-tab-panel]:not([hidden]) .panel {
+        animation: none !important;
+    }
+    .ev-card-hover,
+    .ev-card,
+    .org-card,
+    .org-stat-card,
+    .admin-card,
+    .admin-stat-card,
+    .kpi-card,
+    button {
+        transition: none !important;
+        transform: none !important;
+    }
+}

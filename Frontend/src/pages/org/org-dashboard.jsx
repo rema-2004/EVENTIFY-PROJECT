@@ -1,4 +1,4 @@
-﻿import AppPageHead from '../../components/app/AppPageHead'
+import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import LangToggleBtn from '../../components/org/LangToggleBtn'

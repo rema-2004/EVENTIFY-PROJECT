@@ -488,8 +488,10 @@ export default function TeamDashboard() {
                                                 : 'shadow-md active:scale-95 text-white bg-emerald-600 hover:bg-emerald-700'
                                         }`}
                                     >
-                                        <span className="material-symbols-outlined text-[18px]">{submitBlockedReason ? 'lock' : 'send'}</span>
-                                        {ar ? 'إرسال الفريق للمنظمة' : 'Submit Team'}
+                                        <span className={`material-symbols-outlined text-[18px]${busy ? ' animate-spin' : ''}`}>
+                                            {busy ? 'progress_activity' : (submitBlockedReason ? 'lock' : 'send')}
+                                        </span>
+                                        {busy ? (ar ? 'جارٍ الإرسال...' : 'Submitting...') : (ar ? 'إرسال الفريق للمنظمة' : 'Submit Team')}
                                     </button>
                                 )}
                                 <button
@@ -708,11 +710,16 @@ export default function TeamDashboard() {
                                                         {userRole === 'leader' ? (
                                                             <>
                                                                 <button
-                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[color:var(--accent)] disabled:opacity-50"
+                                                                    className="flex-1 md:flex-none px-8 py-2.5 rounded-xl font-label-md text-label-md shadow-sm active:scale-95 transition-all text-white bg-[color:var(--accent)] disabled:opacity-50 inline-flex items-center justify-center gap-1.5"
                                                                     disabled={busy}
                                                                     onClick={() => respondToRequest(req, 'approve')}
                                                                 >
-                                                                    {ar ? 'قبول الطلب' : 'Accept Request'}
+                                                                    {busy ? (
+                                                                        <>
+                                                                            <span className="material-symbols-outlined animate-spin text-[16px]">progress_activity</span>
+                                                                            <span>{ar ? 'جارٍ التنفيذ...' : 'Processing...'}</span>
+                                                                        </>
+                                                                    ) : (ar ? 'قبول الطلب' : 'Accept Request')}
                                                                 </button>
                                                                 <button
                                                                     className="flex-1 md:flex-none px-8 py-2.5 rounded-xl border border-outline text-on-surface-variant font-label-md text-label-md hover:bg-error-container hover:text-error hover:border-error transition-all active:scale-95 disabled:opacity-50"

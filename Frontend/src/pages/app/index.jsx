@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
+import HeroAnimatedShapes from '../../components/app/HeroAnimatedShapes'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
 import WelcomeOnboarding from '../../components/app/onboarding/WelcomeOnboarding'
@@ -179,6 +180,7 @@ export default function AppHome() {
 {/* ── Hero Section ─────────────────────────────────────────── */}
 <section className={`app-hero relative overflow-hidden rounded-xl px-8 py-16 md:px-16 md:py-24 flex flex-col items-start space-y-6 ${ar ? 'text-right items-end' : 'text-left items-start'}`}>
 <div className="absolute inset-0 z-0 app-hero__bg"></div>
+<HeroAnimatedShapes ar={ar} />
 
 <div className="relative z-[3] ev-fade-up ev-stagger-1 space-y-3">
     <span className="app-hero__badge inline-block px-4 py-1 font-label-md rounded-full">

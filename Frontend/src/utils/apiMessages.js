@@ -206,7 +206,6 @@ const EXACT = {
     'This invitation was already answered.': 'تم الرد على هذه الدعوة مسبقاً.',
     'This invitation was already handled.': 'تم التعامل مع هذه الدعوة مسبقاً.',
     'This team is no longer taking members.': 'هذا الفريق لم يعد يستقبل أعضاء.',
-    'Your registration was rejected and you can no longer apply to this event.': 'تم رفض تسجيلك ولم يعد بإمكانك التقديم على هذه الفعالية.',
     'You are already registered for this event. Cancel your registration first to join this team.': 'أنت مسجّل في هذه الفعالية كفرد. ألغِ تسجيلك أولاً لتنضم إلى هذا الفريق.',
     'Send the email of the student, or pick one from the search results.': 'اكتب بريد الطالب، أو اختره من نتائج البحث.',
 

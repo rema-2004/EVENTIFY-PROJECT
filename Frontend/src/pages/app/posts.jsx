@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useState } from 'react'
@@ -264,13 +265,20 @@ export default function Posts() {
                                 key={cat.id}
                                 type="button"
                                 onClick={() => { setSelectedType(cat.id); setPage(1) }}
-                                className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all duration-150 border ${
+                                className={`relative px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-colors border ${
                                     active
-                                        ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.02]'
+                                        ? 'text-white border-transparent'
                                         : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/40 hover:border-outline-variant hover:bg-surface-container-low'
                                 }`}
                             >
-                                {ar ? cat.label.ar : cat.label.en}
+                                {active && (
+                                    <motion.span
+                                        layoutId="posts-category-pill"
+                                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                        className="absolute inset-0 rounded-full bg-primary shadow-sm shadow-primary/25 z-0"
+                                    />
+                                )}
+                                <span className="relative z-10">{ar ? cat.label.ar : cat.label.en}</span>
                             </button>
                         )
                     })}

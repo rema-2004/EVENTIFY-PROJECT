@@ -406,11 +406,11 @@ export default function UploadCV() {
                 <div className="max-w-3xl w-full mx-auto my-auto flex flex-col items-center text-center space-y-6 py-8 fade-in">
                     <div className="relative w-32 h-32 flex items-center justify-center">
                         <div className="absolute inset-0 rounded-full bg-[color:var(--accent)]/20 blur-xl animate-pulse" />
-                        <div className="relative w-28 h-28 rounded-3xl bg-[#ffffff] dark:bg-slate-900/90 border-2 border-[color:var(--accent)] flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_40px_rgb(var(--accent-rgb)/0.4)]">
+                        <div className="relative w-28 h-28 rounded-3xl bg-[#ffffff] dark:bg-slate-900/90 border-2 border-[color:var(--accent)] flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_40px_rgb(var(--accent-rgb)/0.4)] overflow-hidden">
                             <span className="material-symbols-outlined text-6xl animate-pulse">
                                 description
                             </span>
-                            <div className="absolute left-2 right-2 h-1 bg-gradient-to-r from-transparent via-[color:var(--accent)] to-transparent rounded animate-ping top-1/2 -translate-y-1/2" />
+                            <div className="ev-cv-scan absolute left-2 right-2 h-1 bg-gradient-to-r from-transparent via-[color:var(--accent)] to-transparent rounded shadow-[0_0_10px_rgb(var(--accent-rgb)/0.8)]" />
                         </div>
                     </div>
 

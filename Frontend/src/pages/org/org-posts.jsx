@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useState, useRef, useEffect } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useOrgPageControls } from './useOrgPageControls.js'
@@ -442,14 +443,21 @@ export default function OrgPosts() {
                                                         // Bring a half-hidden tab fully into view, so the choice is visible
                                                         e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' })
                                                     }}
-                                                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-all duration-150 border ${
+                                                    className={`relative inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 transition-colors border ${
                                                         active
-                                                            ? 'bg-primary text-white border-primary shadow-sm shadow-primary/25 scale-[1.02]'
+                                                            ? 'text-white border-transparent'
                                                             : 'bg-surface-container-lowest text-on-surface-variant border-outline-variant/40 hover:border-outline-variant hover:bg-surface-container-low'
                                                     }`}
                                                 >
-                                                    {isAr ? cat.label.ar : cat.label.en}
-                                                    <span className={`min-w-5 px-1.5 rounded-full text-[10px] leading-4 text-center ${active ? 'bg-white/25' : 'bg-surface-container-high'}`}>{count}</span>
+                                                    {active && (
+                                                        <motion.span
+                                                            layoutId="org-posts-filter-pill"
+                                                            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                            className="absolute inset-0 rounded-full bg-primary shadow-sm shadow-primary/25 z-0"
+                                                        />
+                                                    )}
+                                                    <span className="relative z-10">{isAr ? cat.label.ar : cat.label.en}</span>
+                                                    <span className={`relative z-10 min-w-5 px-1.5 rounded-full text-[10px] leading-4 text-center ${active ? 'bg-white/25' : 'bg-surface-container-high'}`}>{count}</span>
                                                 </button>
                                             )
                                         })}

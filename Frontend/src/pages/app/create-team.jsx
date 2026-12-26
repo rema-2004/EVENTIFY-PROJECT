@@ -682,21 +682,30 @@ export default function CreateTeam() {
                                     {ar ? '→ رجوع' : '← Back'}
                                 </Link>
                                 <button
-                                    className="px-9 py-3.5 rounded-full font-bold text-sm text-white shadow-xl shadow-[color:var(--accent)]/25 hover:shadow-2xl hover:shadow-[color:var(--accent)]/40 active:scale-95 transition-all flex items-center gap-2 group"
+                                    className="px-9 py-3.5 rounded-full font-bold text-sm text-white shadow-xl shadow-[color:var(--accent)]/25 hover:shadow-2xl hover:shadow-[color:var(--accent)]/40 active:scale-95 transition-all flex items-center gap-2 group disabled:opacity-60"
                                     style={{ backgroundColor: 'var(--accent)' }}
                                     type="submit"
                                     disabled={submitting}
                                 >
-                                    <span>
-                                        {teamMode === 'ready'
-                                            ? (invitedMembers.length > 0
-                                                ? (ar ? 'إنشاء الفريق وإرسال الدعوات' : 'Create Team & Send Invitations')
-                                                : (ar ? 'إنشاء الفريق' : 'Create Team'))
-                                            : (ar ? 'إنشاء الفريق وبدء الاستقطاب' : 'Create & Start Recruiting')}
-                                    </span>
-                                    <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">
-                                        {ar ? 'arrow_back' : 'arrow_forward'}
-                                    </span>
+                                    {submitting ? (
+                                        <>
+                                            <span className="material-symbols-outlined animate-spin text-[18px]">progress_activity</span>
+                                            <span>{ar ? 'جارٍ إنشاء الفريق...' : 'Creating Team...'}</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <span>
+                                                {teamMode === 'ready'
+                                                    ? (invitedMembers.length > 0
+                                                        ? (ar ? 'إنشاء الفريق وإرسال الدعوات' : 'Create Team & Send Invitations')
+                                                        : (ar ? 'إنشاء الفريق' : 'Create Team'))
+                                                    : (ar ? 'إنشاء الفريق وبدء الاستقطاب' : 'Create & Start Recruiting')}
+                                            </span>
+                                            <span className="material-symbols-outlined text-[18px] group-hover:translate-x-1 transition-transform">
+                                                {ar ? 'arrow_back' : 'arrow_forward'}
+                                            </span>
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         </form>

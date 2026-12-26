@@ -96,7 +96,9 @@ export default function AppLayout() {
     return (
         <div onClickCapture={handleLegacyNavigation}>
             {showNavbar && <AppNavbar />}
-            <Outlet />
+            <div key={location.pathname} className="ev-page-enter">
+                <Outlet />
+            </div>
             {shouldShowBottomNav && <AppBottomNav />}
         </div>
     )

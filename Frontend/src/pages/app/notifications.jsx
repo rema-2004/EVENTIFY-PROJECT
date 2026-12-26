@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
@@ -266,20 +267,32 @@ export default function Notifications() {
                     {/* Filter Tabs */}
                     <section className="pt-4 pb-5">
                         <div className={`flex gap-3 overflow-x-auto py-1`} role="group" aria-label={ar ? 'تصفية الإشعارات' : 'Filter notifications'}>
-                            {TABS.map(({ key, label }) => (
-                                <button
-                                    key={key}
-                                    type="button"
-                                    className="flex-shrink-0 px-5 py-2 rounded-full font-label-md text-label-md transition-all"
-                                    style={filter === key
-                                        ? { backgroundColor: 'var(--accent)', color: '#fff', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }
-                                        : { backgroundColor: 'var(--color-surface-container)', color: 'var(--color-on-surface-variant)' }}
-                                    aria-pressed={filter === key}
-                                    onClick={() => setFilter(key)}
-                                >
-                                    {ar ? label.ar : label.en}
-                                </button>
-                            ))}
+                            {TABS.map(({ key, label }) => {
+                                const isActive = filter === key
+                                return (
+                                    <button
+                                        key={key}
+                                        type="button"
+                                        className={`relative flex-shrink-0 px-5 py-2 rounded-full font-label-md text-label-md transition-colors ${
+                                            isActive
+                                                ? 'text-white'
+                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                                        }`}
+                                        aria-pressed={isActive}
+                                        onClick={() => setFilter(key)}
+                                    >
+                                        {isActive && (
+                                            <motion.span
+                                                layoutId="notifications-filter-pill"
+                                                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                className="absolute inset-0 rounded-full z-0"
+                                                style={{ backgroundColor: 'var(--accent)', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }}
+                                            />
+                                        )}
+                                        <span className="relative z-10">{ar ? label.ar : label.en}</span>
+                                    </button>
+                                )
+                            })}
                         </div>
                     </section>
 

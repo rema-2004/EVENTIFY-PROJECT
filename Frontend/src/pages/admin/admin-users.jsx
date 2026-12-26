@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AppPageHead from '../../components/app/AppPageHead'
 import AdminSidebar, { AdminMobileHeader } from '../../components/admin/AdminSidebar'
@@ -239,16 +240,25 @@ export default function AdminUsers() {
                                     <button
                                         key={tab.role}
                                         type="button"
-                                        className={`px-5 py-2 rounded-full font-label-md text-label-md whitespace-nowrap ${
+                                        className={`relative px-5 py-2 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${
                                             active
-                                                ? 'bg-primary text-on-primary'
-                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors'
+                                                ? 'text-on-primary'
+                                                : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
                                         }`}
                                         aria-pressed={active}
                                         onClick={() => changeRole(tab.role)}
                                     >
-                                        {ar ? tab.ar : tab.en}
-                                        {counts && ` (${counts[tab.role]})`}
+                                        {active && (
+                                            <motion.span
+                                                layoutId="admin-users-role-pill"
+                                                transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                                className="absolute inset-0 rounded-full bg-primary shadow-sm z-0"
+                                            />
+                                        )}
+                                        <span className="relative z-10">
+                                            {ar ? tab.ar : tab.en}
+                                            {counts && ` (${counts[tab.role]})`}
+                                        </span>
                                     </button>
                                 )
                             })}
@@ -316,8 +326,14 @@ export default function AdminUsers() {
                                                         className="btn-success"
                                                         disabled={busyId === `${user.role}-${user.id}`}
                                                         onClick={() => reinstate(user)}
+                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                                     >
-                                                        {t('Reinstate', 'إعادة تفعيل')}
+                                                        {busyId === `${user.role}-${user.id}` ? (
+                                                            <>
+                                                                <span className="material-symbols-outlined animate-spin" style={{ fontSize: 16 }}>progress_activity</span>
+                                                                {t('Reinstating...', 'جارٍ التفعيل...')}
+                                                            </>
+                                                        ) : t('Reinstate', 'إعادة تفعيل')}
                                                     </button>
                                                 )}
                                                 <button
@@ -325,8 +341,14 @@ export default function AdminUsers() {
                                                     className="btn-danger-outline"
                                                     disabled={busyId === `${user.role}-${user.id}`}
                                                     onClick={() => deleteUser(user)}
+                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                                                 >
-                                                    {t('Delete', 'حذف')}
+                                                    {busyId === `${user.role}-${user.id}` ? (
+                                                        <>
+                                                            <span className="material-symbols-outlined animate-spin" style={{ fontSize: 16 }}>progress_activity</span>
+                                                            {t('Deleting...', 'جارٍ الحذف...')}
+                                                        </>
+                                                    ) : t('Delete', 'حذف')}
                                                 </button>
                                         </>
                                     </div>
@@ -428,6 +450,17 @@ export default function AdminUsers() {
                     placeholder={t('Write the reason (at least 5 characters)...', 'اكتب السبب (5 أحرف على الأقل)...')}
                     aria-label={t('Suspension reason', 'سبب التعليق')}
                 />
+                {suspendReason.trim().length < 5 && (
+                    <p
+                        className="text-xs mt-1.5"
+                        style={{ color: suspendReason.trim().length > 0 ? 'var(--error, #B3261E)' : 'var(--on-surface-variant)' }}
+                    >
+                        {t(
+                            `Please enter at least 5 characters (${suspendReason.trim().length}/5).`,
+                            `يجب كتابة 5 أحرف على الأقل (${suspendReason.trim().length}/5).`,
+                        )}
+                    </p>
+                )}
                 <div className="confirm-dialog__actions">
                     <button type="button" className="btn-secondary" onClick={closeSuspend} disabled={Boolean(busyId)}>
                         {t('Cancel', 'إلغاء')}
@@ -435,11 +468,16 @@ export default function AdminUsers() {
                     <button
                         type="button"
                         className="btn-primary"
-                        style={{ background: 'var(--error, #B3261E)', opacity: Boolean(busyId) || suspendReason.trim().length < 5 ? 0.5 : 1 }}
+                        style={{ background: 'var(--error, #B3261E)', opacity: Boolean(busyId) || suspendReason.trim().length < 5 ? 0.5 : 1, display: 'inline-flex', alignItems: 'center', gap: 6 }}
                         onClick={confirmSuspend}
                         disabled={Boolean(busyId) || suspendReason.trim().length < 5}
                     >
-                        {t('Suspend', 'تعليق')}
+                        {busyId ? (
+                            <>
+                                <span className="material-symbols-outlined animate-spin" style={{ fontSize: 16 }}>progress_activity</span>
+                                {t('Suspending...', 'جارٍ التعليق...')}
+                            </>
+                        ) : t('Suspend', 'تعليق')}
                     </button>
                 </div>
             </dialog>

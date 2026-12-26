@@ -1,3 +1,4 @@
+import { motion } from 'framer-motion'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useCallback } from 'react'
@@ -389,24 +390,36 @@ export default function MyApplications() {
                 </h1>
 
                 {/* Filter Tabs */}
-                <div className={`flex gap-stack_gap_md overflow-x-auto no-scrollbar`}>
-                    {TABS.map(({ key, labelEn, labelAr }) => (
-                        <button
-                            key={key}
-                            type="button"
-                            className="flex-shrink-0 px-6 py-2 rounded-full font-label-md text-label-md transition-all flex items-center gap-1.5"
-                            style={activeFilter === key
-                                ? { backgroundColor: 'var(--accent)', color: '#fff', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }
-                                : { backgroundColor: 'var(--color-surface-container)', color: 'var(--color-on-surface-variant)' }}
-                            aria-pressed={activeFilter === key}
-                            onClick={() => setActiveFilter(key)}
-                        >
-                            <span>{ar ? labelAr : labelEn}</span>
-                            <span className="opacity-90 text-xs">
-                                (<AnimatedCounter value={counts[key] || 0} duration={400} />)
-                            </span>
-                        </button>
-                    ))}
+                <div className={`flex gap-stack_gap_md overflow-x-auto no-scrollbar py-1`}>
+                    {TABS.map(({ key, labelEn, labelAr }) => {
+                        const isActive = activeFilter === key
+                        return (
+                            <button
+                                key={key}
+                                type="button"
+                                className={`relative flex-shrink-0 px-6 py-2 rounded-full font-label-md text-label-md transition-colors flex items-center gap-1.5 ${
+                                    isActive
+                                        ? 'text-white'
+                                        : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'
+                                }`}
+                                aria-pressed={isActive}
+                                onClick={() => setActiveFilter(key)}
+                            >
+                                {isActive && (
+                                    <motion.span
+                                        layoutId="my-apps-filter-pill"
+                                        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+                                        className="absolute inset-0 rounded-full shadow-sm z-0"
+                                        style={{ backgroundColor: 'var(--accent)', boxShadow: '0 2px 8px rgb(var(--accent-rgb)/.25)' }}
+                                    />
+                                )}
+                                <span className="relative z-10">{ar ? labelAr : labelEn}</span>
+                                <span className="relative z-10 opacity-90 text-xs">
+                                    (<AnimatedCounter value={counts[key] || 0} duration={400} />)
+                                </span>
+                            </button>
+                        )
+                    })}
                 </div>
 
                 {/* Applications List */}
@@ -467,8 +480,10 @@ export default function MyApplications() {
                                         onClick={() => answerInvitation(inv, true)}
                                         className="flex-1 sm:flex-none flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full font-label-md text-label-md text-white bg-[color:var(--accent)] shadow-md active:scale-95 transition-all disabled:opacity-50"
                                     >
-                                        <span className="material-symbols-outlined text-[18px]">check</span>
-                                        {ar ? 'قبول' : 'Accept'}
+                                        <span className={`material-symbols-outlined text-[18px]${busy ? ' animate-spin' : ''}`}>
+                                            {busy ? 'progress_activity' : 'check'}
+                                        </span>
+                                        {busy ? (ar ? 'جارٍ التنفيذ...' : 'Processing...') : (ar ? 'قبول' : 'Accept')}
                                     </button>
                                     <button
                                         type="button"
@@ -729,8 +744,10 @@ export default function MyApplications() {
                                     onClick={() => answer(true)}
                                     className="flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl font-label-md text-label-md text-white bg-[color:var(--accent)] hover:opacity-90 active:scale-95 transition-all disabled:opacity-50"
                                 >
-                                    <span className="material-symbols-outlined text-[18px]">check</span>
-                                    {ar ? 'قبول الدعوة' : 'Accept invitation'}
+                                    <span className={`material-symbols-outlined text-[18px]${busy ? ' animate-spin' : ''}`}>
+                                        {busy ? 'progress_activity' : 'check'}
+                                    </span>
+                                    {busy ? (ar ? 'جارٍ التنفيذ...' : 'Processing...') : (ar ? 'قبول الدعوة' : 'Accept invitation')}
                                 </button>
                             </div>
                         </div>
