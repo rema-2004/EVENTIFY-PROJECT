@@ -327,7 +327,7 @@ export default function Posts() {
                                                     <>
                                                         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-primary text-base shrink-0 shadow-inner overflow-hidden">
                                                             {post.orgLogo
-                                                                ? <img src={post.orgLogo} alt="" className="w-full h-full object-cover" />
+                                                                ? <img src={post.orgLogo} alt="" loading="lazy" className="w-full h-full object-cover" />
                                                                 : orgName.substring(0, 2).toUpperCase()}
                                                         </div>
 

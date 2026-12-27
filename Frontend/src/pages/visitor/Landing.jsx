@@ -601,7 +601,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-2">
               <div className="slide-bg">
-                <img src="/assets/images/event2.jpeg" alt={language === 'ar' ? 'فرق تتنافس في هاكاثون' : 'Teams competing in a hackathon'} />
+                <img src="/assets/images/event2.jpeg" loading="lazy" alt={language === 'ar' ? 'فرق تتنافس في هاكاثون' : 'Teams competing in a hackathon'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -656,7 +656,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-3">
               <div className="slide-bg">
-                <img src="/assets/images/event3.jpeg" alt={language === 'ar' ? 'جلسة ورشة عمل' : 'Workshop session in progress'} />
+                <img src="/assets/images/event3.jpeg" loading="lazy" alt={language === 'ar' ? 'جلسة ورشة عمل' : 'Workshop session in progress'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">
@@ -711,7 +711,7 @@ export default function Landing() {
             </div>
             <div className="slide slide-4">
               <div className="slide-bg">
-                <img src="/assets/images/event4.jpeg" alt={language === 'ar' ? 'طلاب يلتقون بجهات التوظيف' : 'Students meeting hiring organizations'} />
+                <img src="/assets/images/event4.jpeg" loading="lazy" alt={language === 'ar' ? 'طلاب يلتقون بجهات التوظيف' : 'Students meeting hiring organizations'} />
               </div>
               <div className="overlay"></div>
               <div className="container hero-content">

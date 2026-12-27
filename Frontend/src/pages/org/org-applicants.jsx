@@ -674,7 +674,7 @@ export default function OrgApplicants() {
                                                     <div className="applicant-entity">
                                                         <div className="applicant-avatar" style={a.avatarUrl ? { overflow: 'hidden' } : undefined}>
                                                             {a.avatarUrl
-                                                                ? <img src={a.avatarUrl} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                                                ? <img src={a.avatarUrl} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                                                 : a.avatar}
                                                         </div>
                                                         <div>
