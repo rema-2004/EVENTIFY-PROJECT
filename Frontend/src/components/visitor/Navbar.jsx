@@ -7,6 +7,7 @@ import { useLanguage } from '../../hooks/useLanguage'
 export default function Navbar() {
     const { t } = useTranslation()
     const { language } = useLanguage()
+    const linkClass = 'active:text-[#FF4D2E] focus:text-[#FF4D2E] focus:outline-none'
 
     return (
         <nav className="navbar" id="navbar">
@@ -18,12 +19,12 @@ export default function Navbar() {
                     <span className="wordmark">EVENTIFY</span>
                 </Link>
                 <div className="nav-links" id="navLinks">
-                    <Link to="/">{t('nav.home')}</Link>
-                    <Link to="/#opportunities">{t('nav.opportunities')}</Link>
-                    <Link to="/#categories">{t('nav.categories')}</Link>
-                    <Link to="/#rafeeq">{t('nav.rafeeq')}</Link>
-                    <Link to="/#faq">{t('nav.faq')}</Link>
-                    <Link to="/about">{t('nav.about')}</Link>
+                    <Link to="/" className={linkClass}>{t('nav.home')}</Link>
+                    <Link to="/#opportunities" className={linkClass}>{t('nav.opportunities')}</Link>
+                    <Link to="/#categories" className={linkClass}>{t('nav.categories')}</Link>
+                    <Link to="/#rafeeq" className={linkClass}>{t('nav.rafeeq')}</Link>
+                    <Link to="/#faq" className={linkClass}>{t('nav.faq')}</Link>
+                    <Link to="/about" className={linkClass}>{t('nav.about')}</Link>
                 </div>
                 <div className="nav-buttons">
                     <button

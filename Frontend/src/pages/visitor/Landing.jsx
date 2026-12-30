@@ -486,11 +486,6 @@ export default function Landing() {
               <div className="overlay"></div>
               <div className="container hero-content">
                 <div className="hero-left">
-                  <span className="badge">
-                    <i className="fa-solid fa-sparkles"></i>
-                    {' '}
-                    {t('landing.s13')}
-                  </span>
                   <h1>
                     {t('landing.s14')}
                     {' '}
@@ -503,99 +498,6 @@ export default function Landing() {
                   <p>
                     {t('landing.s17')}
                   </p>
-                  <div className="hero-highlights">
-                    <span className="hero-highlight">
-                      <i className="fa-solid fa-bolt"></i>
-                      {' '}
-                      {t('landing.s18')}
-                    </span>
-                    <span className="hero-highlight">
-                      <i className="fa-solid fa-shield-halved"></i>
-                      {' '}
-                      {t('landing.s19')}
-                    </span>
-                    <span className="hero-highlight">
-                      <i className="fa-solid fa-clock"></i>
-                      {' '}
-                      {t('landing.s20')}
-                    </span>
-                  </div>
-                  <div className="hero-buttons">
-                    <Link className="btn btn-primary btn-lg" to="/auth/signup">
-                      {t('landing.s21')}
-                      {' '}
-                      <i className="fa-solid fa-arrow-right"></i>
-                    </Link>
-                    <a className="btn btn-light btn-lg" href="#opportunities">
-                      {t('landing.s22')}
-                    </a>
-                  </div>
-                  <div className="hero-search">
-                    <span className="search-icon">
-                      <i className="fa-solid fa-magnifying-glass"></i>
-                    </span>
-                    <span className="input-wrap">
-                      <span id="rpText">
-                        {t('landing.s23')}
-                      </span>
-                      <input id="heroSearchInput" type="text" aria-label="Search opportunities" />
-                    </span>
-                    <button className="mic-btn" type="button" aria-label="Search by voice">
-                      <i className="fa-solid fa-microphone"></i>
-                    </button>
-                    <span className="ai-badge">
-                      <i className="fa-solid fa-wand-magic-sparkles"></i>
-                      {' '}
-                      {t('landing.s24')}
-                    </span>
-                    <button id="heroSearchButton" type="button">
-                      {t('landing.s25')}
-                    </button>
-                  </div>
-                </div>
-                <div className="hero-right">
-                  <div className="floating-card card-match">
-                    <span className="match-label">
-                      <i className="fa-solid fa-wand-magic-sparkles"></i>
-                      {' '}
-                      {t('landing.s26')}
-                    </span>
-                    <h2>
-                      {t('landing.s27')}
-                    </h2>
-                    <div className="progress">
-                      <div className="progress-bar"></div>
-                    </div>
-                    <strong>
-                      {t('landing.s28')}
-                    </strong>
-                  </div>
-                  <div className="floating-card card-event">
-                    <span className="event-icon">
-                      <i className="fa-solid fa-trophy"></i>
-                    </span>
-                    <div>
-                      <h4>
-                        {t('landing.s29')}
-                      </h4>
-                      <p>
-                        {t('landing.s30')}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="floating-card card-users">
-                    <span className="users-icon">
-                      <i className="fa-solid fa-users"></i>
-                    </span>
-                    <div>
-                      <h4>
-                        12,400+
-                      </h4>
-                      <p>
-                        {t('landing.s31')}
-                      </p>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -606,11 +508,6 @@ export default function Landing() {
               <div className="overlay"></div>
               <div className="container hero-content">
                 <div className="hero-left">
-                  <span className="badge">
-                    <i className="fa-solid fa-trophy"></i>
-                    {' '}
-                    {t('landing.s32')}
-                  </span>
                   <h1>
                     {t('landing.s33')}
                     {' '}
@@ -621,36 +518,6 @@ export default function Landing() {
                   <p>
                     {t('landing.s35')}
                   </p>
-                  <div className="hero-buttons">
-                    <Link className="btn btn-primary btn-lg" to="/auth/signup">
-                      {t('landing.s36')}
-                      {' '}
-                      <i className="fa-solid fa-arrow-right"></i>
-                    </Link>
-                    <a className="btn btn-light btn-lg" href="#opportunities">
-                      {t('landing.s37')}
-                    </a>
-                  </div>
-                </div>
-                <div className="hero-right">
-                  <div className="floating-card card-event">
-                    <span className="event-icon">
-                      <i className="fa-solid fa-trophy"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'هاكاثونات ومسابقات' : 'Hackathons & Contests'}</h4>
-                      <p>{language === 'ar' ? 'جوائز وشهادات معتمدة' : 'Cash prizes & certificates'}</p>
-                    </div>
-                  </div>
-                  <div className="floating-card card-users">
-                    <span className="users-icon">
-                      <i className="fa-solid fa-people-group"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'تشكيل الفرق بالـ AI' : 'AI Team Matching'}</h4>
-                      <p>{language === 'ar' ? 'اعثر على شركاء مشروعك' : 'Find teammates by skill'}</p>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -661,11 +528,6 @@ export default function Landing() {
               <div className="overlay"></div>
               <div className="container hero-content">
                 <div className="hero-left">
-                  <span className="badge">
-                    <i className="fa-solid fa-chalkboard-user"></i>
-                    {' '}
-                    {t('landing.s38')}
-                  </span>
                   <h1>
                     {t('landing.s39')}
                     {' '}
@@ -676,36 +538,6 @@ export default function Landing() {
                   <p>
                     {t('landing.s41')}
                   </p>
-                  <div className="hero-buttons">
-                    <Link className="btn btn-primary btn-lg" to="/auth/signup">
-                      {t('landing.s42')}
-                      {' '}
-                      <i className="fa-solid fa-arrow-right"></i>
-                    </Link>
-                    <a className="btn btn-light btn-lg" href="#categories">
-                      {t('landing.s43')}
-                    </a>
-                  </div>
-                </div>
-                <div className="hero-right">
-                  <div className="floating-card card-event">
-                    <span className="event-icon">
-                      <i className="fa-solid fa-laptop-code"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'ورش عمل تطبيقية' : 'Hands-on Workshops'}</h4>
-                      <p>{language === 'ar' ? 'AI · React · Cybersecurity' : 'AI · React · Cybersecurity'}</p>
-                    </div>
-                  </div>
-                  <div className="floating-card card-users">
-                    <span className="users-icon">
-                      <i className="fa-solid fa-certificate"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'مهارات وشهادات' : 'Verified Skills'}</h4>
-                      <p>{language === 'ar' ? 'طوّر ملفك المهني' : 'Boost your portfolio'}</p>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -716,11 +548,6 @@ export default function Landing() {
               <div className="overlay"></div>
               <div className="container hero-content">
                 <div className="hero-left">
-                  <span className="badge">
-                    <i className="fa-solid fa-briefcase"></i>
-                    {' '}
-                    {t('landing.s44')}
-                  </span>
                   <h1>
                     {t('landing.s45')}
                     {' '}
@@ -733,36 +560,6 @@ export default function Landing() {
                   <p>
                     {t('landing.s48')}
                   </p>
-                  <div className="hero-buttons">
-                    <Link className="btn btn-primary btn-lg" to="/auth/signup">
-                      {t('landing.s49')}
-                      {' '}
-                      <i className="fa-solid fa-arrow-right"></i>
-                    </Link>
-                    <a className="btn btn-light btn-lg" href="#opportunities">
-                      {t('landing.s50')}
-                    </a>
-                  </div>
-                </div>
-                <div className="hero-right">
-                  <div className="floating-card card-event">
-                    <span className="event-icon">
-                      <i className="fa-solid fa-building-check"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'منظمات وشركات موثّقة' : 'Verified Organizations'}</h4>
-                      <p>{language === 'ar' ? 'جامعات وحاضنات أعمال' : 'Universities & Tech Hubs'}</p>
-                    </div>
-                  </div>
-                  <div className="floating-card card-users">
-                    <span className="users-icon">
-                      <i className="fa-solid fa-rocket"></i>
-                    </span>
-                    <div>
-                      <h4>{language === 'ar' ? 'مسارك المهني' : 'Career Launchpad'}</h4>
-                      <p>{language === 'ar' ? 'فرص تدريب وتوظيف' : 'Internships & networking'}</p>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -1582,7 +1379,7 @@ export default function Landing() {
                 </div>
                 <div className="rafeeq-text">
                   <span className="section-tag">
-                    <i className="fa-solid fa-sparkles"></i>
+                    <i className="fa-solid fa-wand-magic-sparkles"></i>
                     {' '}
                     {t('landing.s223')}
                   </span>
