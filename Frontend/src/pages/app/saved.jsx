@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
+import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -210,8 +211,12 @@ export default function Saved() {
                                 <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{postsError}</p>
                             </div>
                         ) : savedPosts.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
-                                <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
+                            <MotionEmptyState className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+                                <motion.span
+                                    animate={{ y: [0, -6, 0] }}
+                                    transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                                    className="material-symbols-outlined text-6xl text-outline"
+                                >bookmark</motion.span>
                                 <h3 className="font-title-lg text-title-lg">
                                     {ar ? 'لا توجد منشورات محفوظة' : 'No saved posts yet'}
                                 </h3>
@@ -227,7 +232,7 @@ export default function Saved() {
                                 >
                                     {ar ? 'تصفح المنشورات' : 'Browse posts'}
                                 </Link>
-                            </div>
+                            </MotionEmptyState>
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
                                 {savedPosts.map((post) => {
@@ -302,8 +307,12 @@ export default function Saved() {
                             <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">{loadError}</p>
                         </div>
                     ) : items.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-24 gap-4 text-center fade-in">
-                            <span className="material-symbols-outlined text-6xl text-outline">bookmark</span>
+                        <MotionEmptyState className="flex flex-col items-center justify-center py-24 gap-4 text-center">
+                            <motion.span
+                                animate={{ y: [0, -6, 0] }}
+                                transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                                className="material-symbols-outlined text-6xl text-outline"
+                            >bookmark</motion.span>
                             <h3 className="font-title-lg text-title-lg">
                                 {ar ? 'لا توجد فرص محفوظة' : 'No saved opportunities yet'}
                             </h3>
@@ -319,7 +328,7 @@ export default function Saved() {
                             >
                                 {ar ? 'تصفح الفرص' : 'Browse opportunities'}
                             </Link>
-                        </div>
+                        </MotionEmptyState>
                     ) : (
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
                             {items.map((item, idx) => (

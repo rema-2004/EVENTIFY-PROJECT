@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
+import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { Link, useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useNotificationFeed } from '../../hooks/useNotificationFeed.js'
@@ -385,9 +386,16 @@ export default function Notifications() {
                         )}
 
                         {!loading && !loadError && NOTIFS.filter(visible).length === 0 && (
-                            <p className="text-center text-on-surface-variant py-10 font-body-md text-body-md">
-                                {ar ? 'لا توجد إشعارات في هذا الفلتر.' : 'No notifications in this filter.'}
-                            </p>
+                            <MotionEmptyState className="py-12 flex flex-col items-center justify-center text-center gap-3">
+                                <motion.span
+                                    animate={{ y: [0, -5, 0] }}
+                                    transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                                    className="material-symbols-outlined text-5xl text-outline"
+                                >notifications_off</motion.span>
+                                <p className="text-on-surface-variant font-body-md text-body-md">
+                                    {ar ? 'لا توجد إشعارات في هذا الفلتر.' : 'No notifications in this filter.'}
+                                </p>
+                            </MotionEmptyState>
                         )}
                     </div>
                 </main>

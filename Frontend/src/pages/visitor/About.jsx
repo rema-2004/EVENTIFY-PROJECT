@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -7,6 +8,26 @@ export default function About() {
     const { t } = useTranslation()
     const { language } = useLanguage()
     const ar = language === 'ar'
+    const mainRef = useRef(null)
+
+    useEffect(() => {
+        const root = mainRef.current
+        if (!root) return
+        const items = [...root.querySelectorAll('.reveal, .reveal-stagger, .section-fade')]
+        if (!items.length) return
+        const observer = new IntersectionObserver(
+            (entries) => {
+                entries.forEach((entry) => {
+                    if (!entry.isIntersecting) return
+                    entry.target.classList.add('in', 'visible')
+                    observer.unobserve(entry.target)
+                })
+            },
+            { threshold: 0.14, rootMargin: '0px 0px -40px' },
+        )
+        items.forEach((el) => observer.observe(el))
+        return () => observer.disconnect()
+    }, [language])
 
     return (
         <>
@@ -18,7 +39,7 @@ export default function About() {
                 </div>
             </header>
 
-            <main id="main">
+            <main id="main" ref={mainRef}>
                 {/* Core Values */}
                 <section className="section-pad">
                     <div className="container">

@@ -1,7 +1,9 @@
+import { motion } from 'framer-motion'
 import AppLangToggle from '../../components/app/AppLangToggle'
 import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import SkillFilter from '../../components/shared/SkillFilter'
+import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -394,15 +396,19 @@ export default function Teams() {
                         )}
 
                         {!loading && !loadError && visible.length === 0 && (
-                            <div className="col-span-full flex flex-col items-center justify-center py-20 gap-4 text-center">
-                                <span className="material-symbols-outlined text-6xl text-outline">group</span>
+                            <MotionEmptyState className="col-span-full flex flex-col items-center justify-center py-20 gap-4 text-center">
+                                <motion.span
+                                    animate={{ y: [0, -6, 0] }}
+                                    transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                                    className="material-symbols-outlined text-6xl text-outline"
+                                >group</motion.span>
                                 <h3 className="font-title-lg text-title-lg">
                                     {ar ? 'لا توجد فرق مطابقة' : 'No matching teams'}
                                 </h3>
                                 <p className="font-body-md text-body-md text-on-surface-variant max-w-sm">
                                     {ar ? 'جرّب تغيير فلتر المهارة أو مصطلح البحث.' : 'Try changing the skill filter or search term.'}
                                 </p>
-                            </div>
+                            </MotionEmptyState>
                         )}
                     </div>
                 </main>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MotionModal } from '../shared/MotionPrimitives';
 import { useLanguage } from '../../hooks/useLanguage';
 
 export default function TeamSettingsModal({
@@ -35,8 +36,6 @@ export default function TeamSettingsModal({
       window.removeEventListener('keydown', onKey);
     };
   }, [isOpen, confirmLeaveOpen, onClose]);
-
-  if (!isOpen) return null;
 
   // Potential new leaders (all members except current user)
   const candidateMembers = members.filter((m) => m.id !== currentUserId);
@@ -82,15 +81,13 @@ export default function TeamSettingsModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      className="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in overflow-y-auto"
+    <MotionModal
+      open={isOpen}
+      onBackdropClick={onClose}
+      overlayClassName="fixed inset-0 z-[99999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
+      panelClassName="relative w-full max-w-xl my-6 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 transition-colors"
+      dir={ar ? 'rtl' : 'ltr'}
     >
-      <div
-        dir={ar ? 'rtl' : 'ltr'}
-        className="relative w-full max-w-xl my-6 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 transition-colors"
-      >
         {/* Header */}
         <div className="flex items-start justify-between pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
@@ -324,43 +321,40 @@ export default function TeamSettingsModal({
             </div>
           </div>
         )}
-      </div>
-
       {/* Solo Unregister Confirmation Modal */}
-      {confirmLeaveOpen && (
-        <div className="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div
-            dir={ar ? 'rtl' : 'ltr'}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center"
-          >
-            <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 flex items-center justify-center mx-auto mb-3">
-              <span className="material-symbols-outlined text-2xl">warning</span>
-            </div>
-            <h3 className="font-bold text-base text-slate-900 dark:text-white mb-2">
-              {ar ? 'تأكيد انسحاب الفريق' : 'Confirm Team Withdrawal'}
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
-              {ar
-                ? 'هل أنت متأكد من رغبتك في الانسحاب؟ سيتم سحب مشاركتك في المسابقة بالكامل.'
-                : 'Are you sure you want to withdraw? Your participation will be withdrawn entirely.'}
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={handleConfirmLeave}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors"
-              >
-                {ar ? 'نعم، انسحب' : 'Yes, withdraw'}
-              </button>
-              <button
-                onClick={() => setConfirmLeaveOpen(false)}
-                className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-100"
-              >
-                {ar ? 'تراجع' : 'Cancel'}
-              </button>
-            </div>
-          </div>
+      <MotionModal
+        open={confirmLeaveOpen}
+        onBackdropClick={() => setConfirmLeaveOpen(false)}
+        overlayClassName="fixed inset-0 z-[100000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        panelClassName="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 max-w-sm w-full shadow-2xl text-center"
+        dir={ar ? 'rtl' : 'ltr'}
+      >
+        <div className="w-12 h-12 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 flex items-center justify-center mx-auto mb-3">
+          <span className="material-symbols-outlined text-2xl">warning</span>
         </div>
-      )}
-    </div>
+        <h3 className="font-bold text-base text-slate-900 dark:text-white mb-2">
+          {ar ? 'تأكيد انسحاب الفريق' : 'Confirm Team Withdrawal'}
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-5 leading-relaxed">
+          {ar
+            ? 'هل أنت متأكد من رغبتك في الانسحاب؟ سيتم سحب مشاركتك في المسابقة بالكامل.'
+            : 'Are you sure you want to withdraw? Your participation will be withdrawn entirely.'}
+        </p>
+        <div className="flex gap-2">
+          <button
+            onClick={handleConfirmLeave}
+            className="flex-1 py-2.5 px-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs transition-colors"
+          >
+            {ar ? 'نعم، انسحب' : 'Yes, withdraw'}
+          </button>
+          <button
+            onClick={() => setConfirmLeaveOpen(false)}
+            className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 font-semibold text-xs hover:bg-slate-100"
+          >
+            {ar ? 'تراجع' : 'Cancel'}
+          </button>
+        </div>
+      </MotionModal>
+    </MotionModal>
   );
 }

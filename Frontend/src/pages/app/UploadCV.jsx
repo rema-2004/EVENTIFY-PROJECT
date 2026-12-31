@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useOnboarding } from '../../context/OnboardingContext'
@@ -488,7 +489,12 @@ export default function UploadCV() {
 
             {/* STAGE 2: Analyzing Resume */}
             {stage === 'analyzing' && (
-                <div className="max-w-3xl w-full mx-auto my-auto flex flex-col items-center text-center space-y-6 py-8 fade-in">
+                <motion.div
+                    initial={{ opacity: 0, scale: 0.96, y: 12 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{ type: 'spring', stiffness: 300, damping: 24 }}
+                    className="max-w-3xl w-full mx-auto my-auto flex flex-col items-center text-center space-y-6 py-8"
+                >
                     <div className="relative w-32 h-32 flex items-center justify-center">
                         <div className="absolute inset-0 rounded-full bg-[color:var(--accent)]/20 blur-xl animate-pulse" />
                         <div className="relative w-28 h-28 rounded-3xl bg-[#ffffff] dark:bg-slate-900/90 border-2 border-[color:var(--accent)] flex items-center justify-center text-[color:var(--accent)] shadow-[0_0_40px_rgb(var(--accent-rgb)/0.4)] overflow-hidden">
@@ -525,7 +531,7 @@ export default function UploadCV() {
                             <span>{analyzingProgress}%</span>
                         </div>
                     </div>
-                </div>
+                </motion.div>
             )}
 
             {/* STAGE 3: Review & Edit Profile (Spacious max-w-5xl) */}

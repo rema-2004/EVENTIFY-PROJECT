@@ -1011,7 +1011,7 @@ export default function Landing() {
                 {t('landing.s122')}
               </button>
             </div>
-            <div className="opp-grid" id="oppGrid">
+            <div className="opp-grid reveal-stagger" id="oppGrid">
               {liveEvents.map((ev) => {
                 const typeLabels = {
                   event: t('landing.s119'),
@@ -1644,7 +1644,7 @@ export default function Landing() {
                 </span>
               </h2>
             </div>
-            <div className="faq-list reveal">
+            <div className="faq-list reveal-stagger">
               <div className="faq-item">
                 <button className="faq-question" type="button">
                   {t('landing.s270')}

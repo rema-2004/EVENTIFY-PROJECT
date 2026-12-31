@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { MotionModal } from '../shared/MotionPrimitives'
 import { useAuth } from '../../hooks/useAuth'
 import { rafeeqService } from '../../services/rafeeqService'
 import {
@@ -39,7 +40,7 @@ function renderScopedContent(text, onClose) {
     })
 }
 
-function EventRafeeqInner({ onClose, eventScope, ar }) {
+function EventRafeeqInner({ open, onClose, eventScope, ar }) {
     const { refresh: refreshAuth } = useAuth()
     const [mode, setMode] = useState(null) // null | 'voice' | 'text'
     const [messages, setMessages] = useState([])
@@ -97,7 +98,7 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
         }
     }, [messages, streamText, loading])
 
-    const title = eventScope.title || (ar ? 'هذه الفعالية' : 'this opportunity')
+    const title = eventScope?.title || (ar ? 'هذه الفعالية' : 'this opportunity')
     const uiLang = ar ? 'ar' : 'en'
 
     const runTurn = async ({ rawMessage, displayUserText = null, selectedMode }) => {
@@ -223,19 +224,14 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
           ]
 
     return (
-        <div
-            className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-3 sm:p-4"
-            onClick={(e) => {
-                if (e.target === e.currentTarget) onClose?.()
-            }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={ar ? `اسأل رفيق عن ${title}` : `Ask Rafeeq about ${title}`}
+        <MotionModal
+            open={open}
+            onBackdropClick={onClose}
+            overlayClassName="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/45 backdrop-blur-[2px] p-3 sm:p-4"
+            panelClassName="w-full max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/40 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            dir={ar ? 'rtl' : 'ltr'}
+            ariaLabel={ar ? `اسأل رفيق عن ${title}` : `Ask Rafeeq about ${title}`}
         >
-            <div
-                dir={ar ? 'rtl' : 'ltr'}
-                className="w-full max-w-md rounded-2xl bg-surface-container-lowest border border-outline-variant/40 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
-            >
                 {/* Header */}
                 <div
                     className="px-4 py-3 text-white flex items-center justify-between gap-3"
@@ -573,12 +569,18 @@ function EventRafeeqInner({ onClose, eventScope, ar }) {
                         </div>
                     </>
                 )}
-            </div>
-        </div>
+        </MotionModal>
     )
 }
 
 export default function EventRafeeqModal({ open, onClose, eventScope, ar = true }) {
-    if (!open || !eventScope) return null
-    return <EventRafeeqInner key={eventScope.slug || eventScope.title || 'event'} onClose={onClose} eventScope={eventScope} ar={ar} />
+    return (
+        <EventRafeeqInner
+            key={eventScope?.slug || eventScope?.title || 'event'}
+            open={Boolean(open && eventScope)}
+            onClose={onClose}
+            eventScope={eventScope}
+            ar={ar}
+        />
+    )
 }

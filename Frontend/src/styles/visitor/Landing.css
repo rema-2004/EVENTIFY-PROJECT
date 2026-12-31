@@ -2545,8 +2545,8 @@ section[id] {
 /* scroll reveal */
 .reveal {
   opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 280ms cubic-bezier(.16, 1, .3, 1), transform 280ms cubic-bezier(.16, 1, .3, 1);
+  transform: translateY(24px);
+  transition: opacity 550ms cubic-bezier(.16, 1, .3, 1), transform 550ms cubic-bezier(.16, 1, .3, 1);
   will-change: opacity, transform;
 }
 
@@ -2558,58 +2558,24 @@ section[id] {
 /* staggered reveal for grids */
 .reveal-stagger>* {
   opacity: 0;
-  transform: translateY(12px);
-  transition: opacity 260ms cubic-bezier(.16, 1, .3, 1), transform 260ms cubic-bezier(.16, 1, .3, 1);
+  transform: translateY(20px);
+  transition: opacity 500ms cubic-bezier(.16, 1, .3, 1), transform 500ms cubic-bezier(.16, 1, .3, 1);
   will-change: opacity, transform;
 }
 
-.reveal-stagger.in>*:nth-child(1) {
-  transition-delay: .03s;
+.reveal-stagger.in>* {
   opacity: 1;
   transform: translateY(0);
 }
 
-.reveal-stagger.in>*:nth-child(2) {
-  transition-delay: .06s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(3) {
-  transition-delay: .09s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(4) {
-  transition-delay: .12s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(5) {
-  transition-delay: .15s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(6) {
-  transition-delay: .18s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(7) {
-  transition-delay: .21s;
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.reveal-stagger.in>*:nth-child(8) {
-  transition-delay: .24s;
-  opacity: 1;
-  transform: translateY(0);
-}
+.reveal-stagger.in>*:nth-child(1) { transition-delay: .05s; }
+.reveal-stagger.in>*:nth-child(2) { transition-delay: .12s; }
+.reveal-stagger.in>*:nth-child(3) { transition-delay: .19s; }
+.reveal-stagger.in>*:nth-child(4) { transition-delay: .26s; }
+.reveal-stagger.in>*:nth-child(5) { transition-delay: .33s; }
+.reveal-stagger.in>*:nth-child(6) { transition-delay: .40s; }
+.reveal-stagger.in>*:nth-child(7) { transition-delay: .47s; }
+.reveal-stagger.in>*:nth-child(8) { transition-delay: .54s; }
 
 @media(prefers-reduced-motion:reduce) {
   * {

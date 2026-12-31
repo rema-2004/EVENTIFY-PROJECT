@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
-import { MotionCard } from '../../components/shared/MotionPrimitives'
+import { MotionCard, MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
@@ -430,8 +430,14 @@ export default function Explore() {
                     )}
 
                     {!loading && !loadError && filteredCards.length === 0 && (
-                        <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3 bg-surface-container-low/40 rounded-2xl border border-dashed border-outline-variant">
-                            <span className="material-symbols-outlined text-5xl text-outline">search_off</span>
+                        <MotionEmptyState className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3 bg-surface-container-low/40 rounded-2xl border border-dashed border-outline-variant">
+                            <motion.span
+                                animate={{ y: [0, -6, 0] }}
+                                transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
+                                className="material-symbols-outlined text-5xl text-outline"
+                            >
+                                search_off
+                            </motion.span>
                             <h3 className="font-title-lg text-title-lg text-on-surface">
                                 {ar ? 'لا توجد نتائج مطابقة' : 'No matching opportunities found'}
                             </h3>
@@ -452,7 +458,7 @@ export default function Explore() {
                             >
                                 {ar ? 'إعادة ضبط الفلاتر' : 'Reset all filters'}
                             </button>
-                        </div>
+                        </MotionEmptyState>
                     )}
                 </div>
             </main>

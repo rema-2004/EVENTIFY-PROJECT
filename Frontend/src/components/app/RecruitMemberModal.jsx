@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { MotionModal } from '../shared/MotionPrimitives';
 import { useLanguage } from '../../hooks/useLanguage';
 import { teamService } from '../../services/user/teamService.js';
 import { apiErrorMessage, initialsAvatar } from '../../pages/app/studentApi.js';
@@ -100,8 +101,6 @@ export default function RecruitMemberModal({
       window.removeEventListener('keydown', onKey);
     };
   }, [isOpen, onClose]);
-
-  if (!isOpen) return null;
 
   const seatsFullWarning = () =>
     showWarning(
@@ -239,11 +238,13 @@ export default function RecruitMemberModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in overflow-y-auto">
-      <div
-        dir={ar ? 'rtl' : 'ltr'}
-        className="relative w-full max-w-xl my-6 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 transition-colors"
-      >
+    <MotionModal
+      open={isOpen}
+      onBackdropClick={onClose}
+      overlayClassName="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm overflow-y-auto"
+      panelClassName="relative w-full max-w-xl my-6 bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 dark:border-slate-800 transition-colors"
+      dir={ar ? 'rtl' : 'ltr'}
+    >
         {/* Header */}
         <div className="flex items-start justify-between pb-5 border-b border-slate-100 dark:border-slate-800">
           <div>
@@ -651,7 +652,6 @@ export default function RecruitMemberModal({
             )}
           </form>
         )}
-      </div>
-    </div>
+    </MotionModal>
   );
 }
