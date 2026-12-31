@@ -79,7 +79,6 @@ export default function AppHome() {
     const [matchMeta, setMatchMeta] = useState(null)
     const [eventsLoading, setEventsLoading] = useState(true)
     const [eventsError, setEventsError] = useState('')
-    const [searchText, setSearchText] = useState('')
 
     // Published events (GET /events) + AI CV/profile matching feed every section of the home page.
     useEffect(() => {
@@ -120,7 +119,6 @@ export default function AppHome() {
     const competitions = cards.filter((c) => c.cat === 'competition').slice(0, 4)
     const featuredEvent = cards.find((c) => c.cat === 'event') || null
     const sideItems = cards.filter((c) => c !== featuredEvent && c.cat !== 'event' && (eventFilter === 'all' || c.cat === eventFilter)).slice(0, 4)
-    const goSearch = (q) => navigate(`/app/explore${q ? `?q=${encodeURIComponent(q)}` : ''}`)
 
     // Dynamic skills & major from parsed CV, AI match analysis, or Wizard
     const profileAnalysis = matchMeta?.profile_analysis || null
@@ -175,14 +173,14 @@ export default function AppHome() {
                     {toast.msg}
                 </div>
             )}
-            <main className="pt-24 pb-12 px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto space-y-12">
+            <main className="pt-16 pb-12 px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto space-y-12">
 
 {/* ── Hero Section ─────────────────────────────────────────── */}
-<section className={`app-hero relative overflow-hidden rounded-xl px-8 py-16 md:px-16 md:py-24 flex flex-col items-start space-y-6 ${ar ? 'text-right items-end' : 'text-left items-start'}`}>
-<div className="absolute inset-0 z-0 app-hero__bg"></div>
+<section className={`app-hero relative overflow-hidden rounded-b-xl px-8 py-16 md:px-16 md:py-24 md:min-h-[700px] flex flex-col justify-center items-start space-y-6 ${ar ? 'text-right items-end' : 'text-left items-start'}`}>
+<div className="absolute inset-0 mb-0 z-0 app-hero__bg"></div>
 <HeroAnimatedShapes ar={ar} />
 
-<div className="relative z-[3] ev-fade-up ev-stagger-1 space-y-3">
+<div className="relative z-[3] ev-fade-up ev-stagger-1 space-y-5">
     <span className="app-hero__badge inline-block px-4 py-1 font-label-md rounded-full">
         {ar ? 'أهلاً بعودتك!' : 'Welcome back!'}
     </span>
@@ -191,7 +189,7 @@ export default function AppHome() {
             ? <>اكتشف <span className="text-primary italic">الفرصة المناسبة</span> بالذكاء الاصطناعي</>
             : <>Discover the Right <span className="text-primary italic">Opportunity</span> with AI</>}
     </h1>
-    <ul className="space-y-1.5 font-body-md text-body-md text-white/75 max-w-xl">
+    <ul className="space-y-2 font-body-md text-body-md text-white/75 max-w-xl">
         {ar ? (
             <>
                 <li className="flex items-start gap-2"><span className="text-green-400 mt-0.5">✔</span> نقرأ سيرتك الذاتية مرة واحدة.</li>
@@ -211,13 +209,13 @@ export default function AppHome() {
 <div className="relative z-[3] ev-fade-up ev-stagger-2 flex flex-wrap items-center gap-3">
     {/* Only a real uploaded CV (account.cv_name) is mentioned; no fake "analysed" claim. */}
     {userProfile?.resumeFileName ? (
-        <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/15 font-label-sm text-label-sm">
+        <span className="inline-flex items-center gap-2 app-hero__action px-4 py-2 rounded-full bg-white/10 border border-white/15">
             <span className="material-symbols-outlined text-green-400 text-[18px]">task_alt</span>
             {ar ? 'سيرتك الذاتية مرفوعة على ملفك' : 'Your CV is on your profile'}
         </span>
     ) : (
         <Link
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/10 border border-white/15 font-label-sm text-label-sm hover:bg-white/15 transition-colors"
+            className="inline-flex items-center gap-2 app-hero__action px-4 py-2 rounded-full bg-white/10 border border-white/15 hover:bg-white/15 transition-colors"
             to="/app/upload-cv"
         >
             <span className="material-symbols-outlined text-amber-300 text-[18px]">upload_file</span>
@@ -225,48 +223,12 @@ export default function AppHome() {
         </Link>
     )}
     <Link
-        className="inline-flex items-center gap-1.5 px-4 py-2 border border-white/20 rounded-lg font-label-sm text-white/80 hover:text-white hover:border-white/40 transition-colors"
+        className="inline-flex items-center gap-2 app-hero__action px-4 py-2 border border-white/20 rounded-lg text-white/80 hover:text-white hover:border-white/40 transition-colors"
         to="/app/profile"
     >
         <span className="material-symbols-outlined text-[16px]">open_in_new</span>
         {ar ? 'تحديث الملف الشخصي' : 'Update Profile'}
     </Link>
-</div>
-
-<div className="relative z-[3] ev-fade-up ev-stagger-3 w-full max-w-3xl mt-6">
-    <div className="relative">
-        <span className={`material-symbols-outlined absolute ${ar ? 'right-5' : 'left-5'} top-1/2 -translate-y-1/2 text-on-surface-variant dark:text-gray-400 pointer-events-none`}>search</span>
-        <input
-            className={`w-full ${ar ? 'pr-14 pl-32' : 'pl-14 pr-32'} py-5 bg-surface text-on-surface dark:bg-slate-900/90 dark:text-white placeholder:text-on-surface-variant dark:placeholder:text-gray-400 border border-outline-variant dark:border-white/15 shadow-lg rounded-xl focus:ring-2 focus:ring-primary focus:border-transparent transition-all text-body-md font-body-md`}
-            placeholder={ar ? 'ابحث عن فرص أو فعاليات أو ورش عمل أو دورات...' : 'Search opportunities, events, workshops, or courses...'}
-            type="text"
-            dir={ar ? 'rtl' : 'ltr'}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') goSearch(searchText.trim()) }}
-        />
-        <button className={`absolute ${ar ? 'left-3' : 'right-3'} top-2.5 bottom-2.5 px-6 font-label-md rounded-lg transition-opacity hover:opacity-90 uppercase tracking-wide`} style={{ backgroundColor: 'var(--accent)', color: '#fff' }} onClick={() => goSearch(searchText.trim())}>
-            {ar ? 'بحث' : 'SEARCH'}
-        </button>
-    </div>
-    <div className={`flex items-center gap-2 mt-3 flex-wrap`}>
-        <span className="font-label-sm text-label-sm text-white/50">
-            {ar ? 'عمليات البحث الشائعة:' : 'Trending Searches'}
-        </span>
-        {/* Same English tags on both sites: event titles are written in English,
-            so an Arabic tag would never match anything. */}
-        {[
-            { tag: '#AI', q: 'AI' },
-            { tag: '#Fullstack', q: 'Fullstack' },
-            { tag: '#Hackathon', q: 'Hackathon' },
-            { tag: '#MachineLearning', q: 'Machine Learning' },
-            { tag: '#Engineering', q: 'Engineering' },
-        ].map(({ tag, q }) => (
-            <button key={tag} dir="ltr" onClick={() => goSearch(q)} className="px-3 py-1 rounded-full bg-white/10 border border-white/15 font-label-sm text-label-sm text-white/70 hover:bg-white/20 hover:text-white transition-colors">
-                {tag}
-            </button>
-        ))}
-    </div>
 </div>
 </section>
 

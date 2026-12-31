@@ -63,7 +63,7 @@ const ORBIT_NODES = [
  * Animated geometric & orbiting wheel background for the Student Home Hero banner.
  */
 export default function HeroAnimatedShapes({ ar = false }) {
-    const sideClass = ar ? 'left-4 md:left-12' : 'right-4 md:right-12'
+    const sideClass = ar ? 'left-4 md:left-12 xl:left-16' : 'right-4 md:right-12 xl:right-16'
     const wheelDuration = 42
     const [activeIdx, setActiveIdx] = useState(0)
 
@@ -77,7 +77,7 @@ export default function HeroAnimatedShapes({ ar = false }) {
     return (
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-[1] overflow-hidden select-none"
+            className="pointer-events-none absolute inset-0 mb-0 z-[1] overflow-hidden select-none"
         >
             {/* Subtle dotted tech mesh */}
             <div
@@ -103,7 +103,7 @@ export default function HeroAnimatedShapes({ ar = false }) {
             />
 
             {/* Slowly Rotating Wheel with Orbiting Circles (desktop/tablet) */}
-            <div className={`hidden md:block absolute top-1/2 -translate-y-1/2 ${sideClass} w-[380px] h-[380px]`}>
+            <div className={`hidden md:block absolute top-1/2 -translate-y-1/2 ${sideClass} w-[380px] h-[380px] xl:scale-125`}>
                 {/* Inner counter-rotating wireframe rings & hexagon */}
                 <motion.svg
                     viewBox="0 0 240 240"
