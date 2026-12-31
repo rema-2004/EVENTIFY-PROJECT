@@ -386,7 +386,6 @@ const LABEL_KEYS = {
     'Total Users': 'totalUsers',
     'Participants and organizations': 'usersDescription',
     'Participants, organizations and admins': 'usersDescription',
-    'Registered on the platform': 'registeredOnPlatform',
     'New Users': 'newUsers',
     'Active Users': 'activeUsers',
     'Registered for an event or competition this period': 'activeUsersHint',

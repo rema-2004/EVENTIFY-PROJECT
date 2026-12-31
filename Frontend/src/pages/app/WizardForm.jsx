@@ -408,15 +408,6 @@ export default function WizardForm() {
         }))
     }
 
-    // Projects handlers (optional)
-    const handleUpdateProject = (index, field, value) => {
-        setFormData((prev) => {
-            const next = [...prev.projects]
-            next[index] = { ...next[index], [field]: value }
-            return { ...prev, projects: next }
-        })
-    }
-
     // Navigation
     const handleNext = () => {
         if (currentStep === 1 && !isStep1Valid) return

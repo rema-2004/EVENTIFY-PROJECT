@@ -125,11 +125,6 @@ export default function Explore() {
             .catch((err) => showToast(apiErrorMessage(err, ar), 'error'))
     }, [ar, toggleSaved])
 
-    const categoryButtonClass = (value) =>
-        `px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-all duration-200 cursor-pointer ${category === value
-            ? 'bg-[color:var(--accent)] text-white shadow-md shadow-[color:var(--accent)]/25 font-bold'
-            : 'bg-surface-container text-on-surface-variant hover:bg-surface-container-high'}`
-
     const handleCategoryChange = (val) => {
         setCategory(val)
         setParticipationFilter('all')
@@ -245,11 +240,10 @@ export default function Explore() {
                                 return (
                                     <button
                                         key={value}
-                                        className={`relative px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${
-                                            isActive
-                                                ? 'text-white'
-                                                : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
-                                        }`}
+                                        className={`relative px-5 py-2.5 rounded-full font-label-md text-label-md whitespace-nowrap transition-colors ${isActive
+                                            ? 'text-white'
+                                            : 'bg-surface-container-low text-on-surface-variant hover:bg-surface-container'
+                                            }`}
                                         aria-pressed={isActive}
                                         onClick={() => handleCategoryChange(value)}
                                     >
@@ -284,19 +278,17 @@ export default function Explore() {
                                             <button
                                                 key={f.value}
                                                 type="button"
-                                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center gap-1.5 border cursor-pointer ${
-                                                    active
-                                                        ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)] shadow-sm shadow-[color:var(--accent)]/25'
-                                                        : 'bg-surface border-outline-variant/60 text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
-                                                }`}
+                                                className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 flex items-center gap-1.5 border cursor-pointer ${active
+                                                    ? 'bg-[color:var(--accent)] text-white border-[color:var(--accent)] shadow-sm shadow-[color:var(--accent)]/25'
+                                                    : 'bg-surface border-outline-variant/60 text-on-surface-variant hover:bg-surface-container hover:text-on-surface'
+                                                    }`}
                                                 onClick={() => setParticipationFilter(f.value)}
                                             >
                                                 <span className="material-symbols-outlined text-[15px]">{f.icon}</span>
                                                 <span>{ar ? f.labelAr : f.labelEn}</span>
                                                 <span
-                                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
-                                                        active ? 'bg-white/20 text-white' : 'bg-surface-container-high text-on-surface-variant'
-                                                    }`}
+                                                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${active ? 'bg-white/20 text-white' : 'bg-surface-container-high text-on-surface-variant'
+                                                        }`}
                                                 >
                                                     {count}
                                                 </span>
@@ -341,13 +333,12 @@ export default function Explore() {
                                         {/* Participation Badge (Solo / Team / Solo & Team) */}
                                         {card.cat === 'competition' && (
                                             <span
-                                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${
-                                                    card.participationType === 'solo'
-                                                        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
-                                                        : card.participationType === 'team'
+                                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border transition-colors ${card.participationType === 'solo'
+                                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+                                                    : card.participationType === 'team'
                                                         ? 'bg-[color:var(--accent)]/10 text-[color:var(--accent)] border-[color:var(--accent)]/30'
                                                         : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
-                                                }`}
+                                                    }`}
                                             >
                                                 <span className="material-symbols-outlined text-[13px]">
                                                     {card.participationType === 'solo' ? 'person' : card.participationType === 'team' ? 'groups' : 'join_inner'}
@@ -355,8 +346,8 @@ export default function Explore() {
                                                 {card.participationType === 'solo'
                                                     ? (ar ? 'فردي فقط' : 'Solo Only')
                                                     : card.participationType === 'team'
-                                                    ? (ar ? 'جماعي فقط' : 'Team Only')
-                                                    : (ar ? 'متاح للإثنين معاً' : 'Solo & Team')}
+                                                        ? (ar ? 'جماعي فقط' : 'Team Only')
+                                                        : (ar ? 'متاح للإثنين معاً' : 'Solo & Team')}
                                             </span>
                                         )}
                                     </div>
@@ -372,30 +363,29 @@ export default function Explore() {
                                     {closedReasonOf(card) && (() => {
                                         const reason = closedReasonOf(card)
                                         return (
-                                            <div className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                                                reason === 'not_open_yet'
-                                                    ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
-                                                    : reason === 'full'
+                                            <div className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${reason === 'not_open_yet'
+                                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
+                                                : reason === 'full'
                                                     ? 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20'
                                                     : 'bg-slate-500/10 text-slate-700 dark:text-slate-400 border border-slate-500/20'
-                                            }`}>
+                                                }`}>
                                                 <span className="material-symbols-outlined text-[13px]">
                                                     {reason === 'not_open_yet'
                                                         ? 'hourglass_top'
                                                         : reason === 'full'
-                                                        ? 'group_off'
-                                                        : 'event_busy'}
+                                                            ? 'group_off'
+                                                            : 'event_busy'}
                                                 </span>
                                                 <span>
                                                     {reason === 'not_open_yet'
                                                         ? (ar ? 'لم يبدأ التسجيل بعد' : 'Not open yet')
                                                         : reason === 'full'
-                                                        ? (ar ? 'اكتملت المقاعد' : 'Fully booked')
-                                                        : reason === 'event_started'
-                                                        ? (ar ? 'الفعالية بدأت' : 'In progress')
-                                                        : reason === 'event_ended'
-                                                        ? (ar ? 'فعالية منتهية' : 'Ended')
-                                                        : (ar ? 'انتهى موعد التسجيل' : 'Deadline passed')}
+                                                            ? (ar ? 'اكتملت المقاعد' : 'Fully booked')
+                                                            : reason === 'event_started'
+                                                                ? (ar ? 'الفعالية بدأت' : 'In progress')
+                                                                : reason === 'event_ended'
+                                                                    ? (ar ? 'فعالية منتهية' : 'Ended')
+                                                                    : (ar ? 'انتهى موعد التسجيل' : 'Deadline passed')}
                                                 </span>
                                             </div>
                                         )

@@ -416,7 +416,7 @@ export function initAdminAuditLog(isAr) {
         const btn = $('#btn-export');
         if (btn) btn.disabled = true;
         try {
-            const { page, per_page, sort, direction, ...filters } = listParams();
+            const { page: _page, per_page: _per_page, sort: _sort, direction: _direction, ...filters } = listParams();
             const blob = await adminAuditLogService.exportCsv(filters);
             if (disposed) return;
             const url = URL.createObjectURL(blob);

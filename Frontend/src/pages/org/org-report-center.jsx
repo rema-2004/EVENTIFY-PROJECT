@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 // Chart with the app's language plugin registered (loaded only by chart pages)
 import Chart from '../../i18n/chartLocalization'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
 import { toast } from '../../utils/toast.js'
 import { downloadReport } from '../../utils/reportDownload.js'

@@ -321,14 +321,12 @@ function OrgEventForm({ editId, activeEditEvent }) {
         && activeEditEvent.registrationStartDate > localTodayIso()
     const isRegistrationClosed = isUpcoming && activeEditEvent && (!activeEditEvent.isRegistrationOpen || isRegistrationNotOpenYet)
 
-    const applicantsCount = activeEditEvent ? (Number(activeEditEvent.applicantsCount) || 0) : 0
     // The capacity can never go below the number of accepted participants.
     const minCapacity = Number(policy?.min_capacity) || 0
 
     // Students already registered on a published event: title / type / start date
     // (and the competition rules) are locked; end date and deadline can only be extended.
     const hasApplicantLocks = isEditMode && Boolean(policy?.has_registrations)
-    const isLiveWithApplicants = hasApplicantLocks && isLive
     const lockedFields = policy?.locked_fields || []
     // With registrations the opening date may move earlier, never later.
     const noDelayRegistrationStart = isEditMode && Boolean(activeEditEvent?.registrationStartDate)
