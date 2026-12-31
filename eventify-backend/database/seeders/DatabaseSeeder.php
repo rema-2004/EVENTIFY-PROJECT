@@ -2,7 +2,7 @@
 
 namespace Database\Seeders;
 
-use App\Models\User;
+use Database\Seeders\Dataset\DatasetSeeder;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -12,20 +12,23 @@ class DatabaseSeeder extends Seeder
 
     /**
      * Seed the application's database.
+     *
+     * The unified Dataset (used by the whole team for testing and demos)
+     * lives under Database\Seeders\Dataset\DatasetSeeder.
+     *
+     * Old seeders (EventSeeder, ProfileDataSeeder, SavedOpportunitySeeder,
+     * NotificationSeeder, AiSeedSeeder, DemoSeeder) are kept in this folder
+     * as reference / for tests, but are no longer invoked from here.
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        // Safety net: don't wipe/seed a production database accidentally.
+        if (! app()->environment(['local', 'testing'])) {
+            $this->command?->warn('DatabaseSeeder skipped — current environment is not local/testing.');
 
-        // User::factory()->create([
-        //     'name' => 'Test User',
-        //     'email' => 'test@example.com',
-        // ]);
+            return;
+        }
 
-        $this->call(EventSeeder::class);
-        $this->call(ProfileDataSeeder::class);
-        $this->call(SavedOpportunitySeeder::class);
-        $this->call(NotificationSeeder::class);
-        $this->call(AiSeedSeeder::class);
+        $this->call(DatasetSeeder::class);
     }
 }
