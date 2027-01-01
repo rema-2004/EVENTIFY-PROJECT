@@ -18,6 +18,7 @@ from agent.rafeeq_agent import (  # noqa: E402
     _infer_user_gender,
     _is_off_topic_query,
     _is_on_topic_for_scoped_fallback,
+    _is_outside_allowed_scope,
     _is_private_platform_query,
     _is_repeat_refusal_insistence,
     _norm_ar,
@@ -492,6 +493,146 @@ class RafeeqRegressionTests(unittest.TestCase):
         self.assertTrue(res["used_ai"])
         self.assertEqual(res["extracted"]["name"], "Lujain")
         self.assertTrue(mocked.await_count >= 1)
+
+    def test_strict_allowlist_and_scoped_guardrails(self) -> None:
+        # Arbitrary out-of-scope trivia/life questions must be blocked by allowlist even without explicit blacklist words
+        for off_q in (
+            "من هو مخترع المصباح الكهربائي؟",
+            "كم عدد سكان البرازيل؟",
+            "أعطيني وصفة كبسة عشان أسويها في فعالية",
+            "احكيلي نكتة عن البرمجة",
+            "How do I train a stray cat at home?",
+        ):
+            self.assertTrue(_is_outside_allowed_scope(_norm_ar(off_q)), msg=f"Expected block for: {off_q}")
+            res = asyncio.run(
+                self.agent.run(
+                    message=off_q,
+                    history=[],
+                    long_term_memories=[],
+                    student_context={"id": 11, "name": "لجين"},
+                    platform_events=[],
+                    reply_to=None,
+                    language="ar",
+                    provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+                )
+            )
+            self.assertEqual(res["tools_used"], ["scope_guard"], msg=f"Expected scope_guard for: {off_q}")
+
+        # Legitimate greetings, tech, career, and event questions remain allowed
+        for ok_q in (
+            "مرحبا كيفك",
+            "أهلاً رفيق شو أخبارك",
+            "بدي أطور من حالي شو تنصحني؟",
+            "شو الفرق بين Docker و Kubernetes؟",
+            "كيف أستعد لمقابلة عمل كمطور باك اند؟",
+            "ما هي لغة Rust؟",
+            "بدي دورة برمجة تطبيق وصفات طبخ",
+        ):
+            self.assertFalse(_is_outside_allowed_scope(_norm_ar(ok_q)), msg=f"False positive block on: {ok_q}")
+
+        # Scoped event popup blocks unrelated questions BEFORE calling LLM
+        scoped_off = asyncio.run(
+            self.agent.run(
+                message="اقترح لي وصفة قهوة أو احكيلي نكتة",
+                history=[],
+                long_term_memories=[],
+                student_context={"id": 11, "name": "لجين"},
+                platform_events=[],
+                event_scope={"slug": "ai-rag-hackathon", "title": "AI & RAG Hackathon"},
+                reply_to=None,
+                language="ar",
+                provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+            )
+        )
+        self.assertEqual(scoped_off["mode"], "fast-path")
+        self.assertEqual(scoped_off["tools_used"], ["scope_guard"])
+        self.assertIn("AI & RAG Hackathon", scoped_off["reply"])
+
+    def test_translator_detection_static_map_and_cache(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from agent.translator import TranslateCache, needs_translation, translate_batch
+
+        self.assertTrue(needs_translation("مؤتمر الذكاء الاصطناعي الأردني", "en"))
+        self.assertTrue(needs_translation("دورة Machine Learning التطبيقية", "en"))
+        self.assertFalse(needs_translation("AI & RAG Hackathon 2027", "en"))
+        self.assertFalse(needs_translation("EVENTIFY", "ar"))
+        self.assertTrue(needs_translation("Online", "ar"))
+
+        with tempfile.TemporaryDirectory() as td:
+            tmp_cache = TranslateCache(db_path=Path(td) / "tr_test.sqlite")
+            tmp_cache.put_many({"هاكاثون تجريبي": "Test Hackathon"}, "en")
+            self.assertEqual(tmp_cache.get_many(["هاكاثون تجريبي"], "en"), {"هاكاثون تجريبي": "Test Hackathon"})
+
+        res = asyncio.run(
+            translate_batch(
+                ["عمّان، الأردن", "AI & RAG Hackathon", "EVENTIFY"],
+                target_lang="en",
+            )
+        )
+        self.assertEqual(res["عمّان، الأردن"], "Amman, Jordan")
+        self.assertEqual(res["AI & RAG Hackathon"], "AI & RAG Hackathon")
+        self.assertEqual(res["EVENTIFY"], "EVENTIFY")
+
+    def test_adaptive_tool_selection_for_speed(self) -> None:
+        from agent.tools import build_rafeeq_tools
+
+        all_tools = build_rafeeq_tools(
+            rag_store=self.rag,
+            rank_items_fn=self.agent._rank_items_semantically,
+            student_context={"id": 1},
+            platform_events=[],
+            site_context={},
+            cv_preview="",
+            collected_memories=[],
+            collected_actions=[],
+        )
+        qa_tools = self.agent._select_tools_for_turn(
+            all_tools,
+            message="ما هي أفضل المسابقات المناسبة لتخصصي؟",
+            history=[],
+            scoped_event=None,
+        )
+        action_tools = self.agent._select_tools_for_turn(
+            all_tools,
+            message="سجلني في مسابقة الذكاء الاصطناعي",
+            history=[],
+            scoped_event=None,
+        )
+        self.assertEqual(len(qa_tools), 7)
+        self.assertEqual(len(action_tools), 31)
+        self.assertFalse(self.agent._needs_tools_for_turn(message="اقترح لي ورشة مناسبة للباك إند", history=[]))
+        self.assertFalse(self.agent._needs_tools_for_turn(message="كيف اسجل في مسابقة؟", history=[]))
+        self.assertTrue(self.agent._needs_tools_for_turn(message="سجلني في مسابقة الذكاء الاصطناعي", history=[]))
+
+        greet_res = asyncio.run(
+            self.agent.run(
+                message="مرحبا",
+                history=[],
+                long_term_memories=[],
+                student_context={"id": 1, "name": "لجين"},
+                platform_events=[],
+                reply_to=None,
+                language="ar",
+                provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+            )
+        )
+        self.assertEqual(greet_res["mode"], "fast-path")
+
+        list_res = asyncio.run(
+            self.agent.run(
+                message="شو الفعاليات المتاحة؟",
+                history=[],
+                long_term_memories=[],
+                student_context={"id": 1, "name": "لجين"},
+                platform_events=[{"slug": "ev-1", "title": "هاكاثون الذكاء الاصطناعي", "type": "competition"}],
+                reply_to=None,
+                language="ar",
+                provider={"id": "gemini", "model": "gemini-flash-lite-latest"},
+            )
+        )
+        self.assertEqual(list_res["mode"], "fast-path")
+        self.assertIn("هاكاثون الذكاء الاصطناعي", list_res["reply"])
 
 
 if __name__ == "__main__":

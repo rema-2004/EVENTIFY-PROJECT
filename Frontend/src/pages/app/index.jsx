@@ -4,6 +4,7 @@ import AppPageHead from '../../components/app/AppPageHead'
 import AppFooter from '../../components/app/AppFooter'
 import HeroAnimatedShapes from '../../components/app/HeroAnimatedShapes'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { useOnboarding } from '../../context/OnboardingContext'
 import WelcomeOnboarding from '../../components/app/onboarding/WelcomeOnboarding'
 import { useSavedSlugs } from './savedItems'
@@ -119,6 +120,11 @@ export default function AppHome() {
     const competitions = cards.filter((c) => c.cat === 'competition').slice(0, 4)
     const featuredEvent = cards.find((c) => c.cat === 'event') || null
     const sideItems = cards.filter((c) => c !== featuredEvent && c.cat !== 'event' && (eventFilter === 'all' || c.cat === eventFilter)).slice(0, 4)
+    const visibleCards = [...recommended, ...competitions, ...(featuredEvent ? [featuredEvent] : []), ...sideItems]
+    const tr = useAutoTranslate(
+        visibleCards.flatMap((c) => [c.title, c.org, c.location, c.prize, c === featuredEvent ? c.description : '']),
+        language,
+    )
 
     // Dynamic skills & major from parsed CV, AI match analysis, or Wizard
     const profileAnalysis = matchMeta?.profile_analysis || null
@@ -156,7 +162,6 @@ export default function AppHome() {
                 <main className="pt-20 pb-16 px-container-margin-mobile md:px-container-margin-desktop max-w-[1280px] mx-auto">
                     <WelcomeOnboarding />
                 </main>
-                <AppFooter />
             </>
         )
     }
@@ -285,14 +290,14 @@ export default function AppHome() {
                 )}
             </div>
             <h3 className="font-title-md text-title-md text-on-background dark:text-white line-clamp-1 mt-1 hover:text-primary transition-colors">
-                {card.title}
+                {tr(card.title)}
             </h3>
             <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-gray-300">{card.org ? (
                 <>
                     {ar ? 'بواسطة ' : 'By '}
                     {card.orgSlug ? (
-                        <Link className="font-semibold hover:text-primary hover:underline" to={organizationUrl(card.orgSlug)} onClick={(e) => e.stopPropagation()}>{card.org}</Link>
-                    ) : card.org}
+                        <Link className="font-semibold hover:text-primary hover:underline" to={organizationUrl(card.orgSlug)} onClick={(e) => e.stopPropagation()}>{tr(card.org)}</Link>
+                    ) : tr(card.org)}
                 </>
             ) : ''}</p>
             <div className="flex flex-wrap gap-1.5 pt-2">
@@ -300,13 +305,13 @@ export default function AppHome() {
                     {ar ? `مهارات مطابقة: ${matchedSkillLabel}` : `Matched skills: ${matchedSkillLabel}`}
                 </span>
                 {card.prize && (
-                    <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{card.prize}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-surface-container dark:bg-slate-800 font-label-sm text-label-sm text-on-surface-variant dark:text-gray-300">{tr(card.prize)}</span>
                 )}
             </div>
         </div>
         <div className="flex items-center gap-4 text-outline dark:text-gray-400 font-label-sm">
             <div className="flex items-center gap-1"><span className="material-symbols-outlined text-[18px]">calendar_month</span> {formatDate(card.startIso, ar, { month: 'short', day: '2-digit' })}</div>
-            <div className="flex items-center gap-1"><span className="material-symbols-outlined text-[18px]">location_on</span> {card.location || (ar ? 'عن بُعد' : 'Remote')}</div>
+            <div className="flex items-center gap-1"><span className="material-symbols-outlined text-[18px]">location_on</span> {card.location ? tr(card.location) : (ar ? 'عن بُعد' : 'Remote')}</div>
         </div>
         <div className="flex gap-2 pt-2 home-card-actions">
             <button type="button" className="btn-primary flex-1 text-center py-2.5 rounded-lg bg-[color:var(--accent)] hover:bg-[color:var(--accent-deep)] text-white font-semibold cursor-pointer">{card.cat === 'competition' && card.participationType === 'team' ? (ar ? 'انضم الآن' : 'Join Now') : (ar ? 'التقديم' : 'Apply')}</button>
@@ -358,7 +363,7 @@ export default function AppHome() {
         <div className="space-y-1">
             <span className="font-label-sm text-label-sm uppercase text-secondary">{card.type}</span>
             <div className="flex justify-between items-start">
-                <h4 className="font-title-md text-title-md text-on-background dark:text-white leading-tight">{card.title}</h4>
+                <h4 className="font-title-md text-title-md text-on-background dark:text-white leading-tight">{tr(card.title)}</h4>
                 <span className="material-symbols-outlined text-outline dark:text-gray-400">more_vert</span>
             </div>
         </div>
@@ -372,9 +377,9 @@ export default function AppHome() {
         </div>
         <div className="pt-2 flex flex-wrap items-start justify-between gap-2">
             <span className="max-w-full px-3 py-1 bg-primary/5 text-primary font-label-sm text-label-sm rounded">
-                {card.location || (ar ? 'عن بُعد' : 'Remote')}
+                {card.location ? tr(card.location) : (ar ? 'عن بُعد' : 'Remote')}
             </span>
-            <span className={`min-w-0 text-tertiary font-bold break-words ${ar ? 'text-left' : 'text-right'}`}>{card.prize}</span>
+            <span className={`min-w-0 text-tertiary font-bold break-words ${ar ? 'text-left' : 'text-right'}`}>{tr(card.prize)}</span>
         </div>
     </div>
     )
@@ -417,10 +422,10 @@ export default function AppHome() {
                     )}
                 </div>
                 <h3 className="font-title-md text-title-md text-on-background dark:text-white leading-tight">
-                    {featuredEvent.title}
+                    {tr(featuredEvent.title)}
                 </h3>
                 <p className="font-body-sm text-body-sm text-on-surface-variant dark:text-gray-300 line-clamp-2">
-                    {featuredEvent.description}
+                    {tr(featuredEvent.description)}
                 </p>
             </div>
             <div className="flex items-center justify-between pt-4">
@@ -445,8 +450,8 @@ export default function AppHome() {
             </div>
             <div>
                 <span className="font-label-sm text-label-sm uppercase text-primary">{card.type}</span>
-                <h4 className="font-title-md text-title-md text-on-background dark:text-white line-clamp-1">{card.title}</h4>
-                <p className="text-on-surface-variant dark:text-gray-300 text-body-sm">{card.sub}</p>
+                <h4 className="font-title-md text-title-md text-on-background dark:text-white line-clamp-1">{tr(card.title)}</h4>
+                <p className="text-on-surface-variant dark:text-gray-300 text-body-sm">{[tr(card.org), tr(card.location)].filter(Boolean).join(' · ')}</p>
             </div>
         </div>
     ))}

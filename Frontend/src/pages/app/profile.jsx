@@ -1,5 +1,4 @@
 import AppPageHead from '../../components/app/AppPageHead'
-import AppFooter from '../../components/app/AppFooter'
 import AppSidebar from '../../components/app/AppSidebar'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
@@ -1836,7 +1835,6 @@ export default function Profile() {
                     </div>
                 </aside>
             </div>
-            <AppFooter />
         </>
     )
 }

@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 from agent.cv_analyzer import analyze_cv_and_gaps, complete_profile_gaps
 from agent.field_matcher import match_student_feed
 from agent.rafeeq_agent import RafeeqLangChainAgent
+from agent.translator import translate_batch
 from config import AI_SERVICE_PORT, AI_SERVICE_SECRET, CORS_ORIGINS, UPLOADS_DIR
 from providers.hub import (
     AiHubStore,
@@ -55,6 +56,26 @@ rafeeq_agent = RafeeqLangChainAgent(rag_store, hub_store=hub_store)
 _logger = logging.getLogger("eventify.ai")
 if not AI_SERVICE_SECRET:
     _logger.warning("AI_SERVICE_SECRET is empty; internal AI endpoints accept local requests without x-ai-secret.")
+
+
+@app.on_event("startup")
+async def _prewarm_rag_embeddings():
+    """Warm up RAG embeddings and LangChain Google imports on boot so the first user turn is instant."""
+    import asyncio
+
+    async def _warm():
+        try:
+            import langchain_google_genai  # noqa: F401
+        except Exception:
+            pass
+        try:
+            kwargs = _rag_embed_kwargs()
+            if kwargs:
+                await rag_store._ensure_chunk_embeddings(**kwargs)
+        except Exception:
+            pass
+
+    asyncio.create_task(_warm())
 
 
 def _rag_embed_kwargs(preferred: Optional[dict] = None) -> dict:
@@ -124,6 +145,12 @@ class AgentChatRequest(BaseModel):
     provider_id: Optional[str] = None
     provider_override: Optional[dict] = None
     top_k: int = Field(default=3, ge=1, le=8)
+
+
+class TranslateBatchRequest(BaseModel):
+    texts: list[str] = Field(default_factory=list, max_length=100)
+    target: str = Field(default="en")
+    provider_override: Optional[dict] = None
 
 
 @app.get("/health")
@@ -303,6 +330,21 @@ async def agent_chat_stream(payload: AgentChatRequest):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.post("/api/translate/batch")
+async def translate_text_batch(payload: TranslateBatchRequest):
+    provider = hub_store.get_provider(override=payload.provider_override)
+    backups = hub_store.get_failover_candidates(provider) if provider else [
+        p for p in hub_store.state.get("providers", []) if p.get("on")
+    ]
+    translations = await translate_batch(
+        texts=payload.texts,
+        target_lang=payload.target,
+        provider=provider,
+        fallback_providers=backups,
+    )
+    return {"target": payload.target, "translations": translations}
 
 
 @app.post("/api/cv/analyze")

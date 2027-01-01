@@ -1,16 +1,13 @@
 import { apiFetch } from './api.js'
 import { http } from './http.js'
 
-const AI_DIRECT_URL = (import.meta.env.VITE_AI_SERVICE_URL || 'http://127.0.0.1:8001').replace(/\/$/, '')
-
 function aiBase() {
     return '/ai'
 }
 
 /**
  * Rafeeq AI Service:
- * Primary: Laravel API (/api/v1/ai/*) backed by DB + Python LangChain/RAG/Pipecat.
- * Fallback: Direct Python ai-service (HTTP/SSE/WebSocket) when running unauthenticated/offline preview.
+ * Uses Laravel API (/api/v1/ai/*) backed by DB + Python ai-service.
  */
 export const rafeeqService = {
     async loadState() {
@@ -80,75 +77,14 @@ export const rafeeqService = {
             const res = await http.post(`${aiBase()}/voice/transcribe`, form)
             return res?.data || null
         } catch {
-            try {
-                const res = await fetch(`${AI_DIRECT_URL}/api/voice/transcribe`, {
-                    method: 'POST',
-                    body: form,
-                })
-                if (res.ok) return await res.json()
-            } catch {
-                // ignore offline
-            }
             return null
         }
-    },
-
-    async sendVoiceTurnViaWs({
-        message,
-        history = [],
-        longTermMemories = [],
-        eventScope = null,
-        language = 'ar',
-    }) {
-        const wsUrl = AI_DIRECT_URL.replace(/^http/i, 'ws') + '/ws/voice'
-        return new Promise((resolve) => {
-            try {
-                const ws = new WebSocket(wsUrl)
-                const timer = window.setTimeout(() => {
-                    try { ws.close() } catch { /* ignore */ }
-                    resolve(null)
-                }, 25000)
-
-                ws.onopen = () => {
-                    ws.send(JSON.stringify({
-                        message,
-                        history: history.map((m) => ({
-                            role: m.role === 'ai' ? 'assistant' : 'user',
-                            content: typeof m.content === 'string'
-                                ? m.content
-                                : (language === 'ar' ? (m.text?.ar || m.text?.en || '') : (m.text?.en || m.text?.ar || '')),
-                        })),
-                        long_term_memories: longTermMemories,
-                        ...(eventScope ? { event_scope: eventScope } : {}),
-                        language,
-                    }))
-                }
-                ws.onmessage = (ev) => {
-                    window.clearTimeout(timer)
-                    try {
-                        const parsed = JSON.parse(ev.data)
-                        ws.close()
-                        resolve(parsed?.reply ? parsed : null)
-                    } catch {
-                        ws.close()
-                        resolve(null)
-                    }
-                }
-                ws.onerror = () => {
-                    window.clearTimeout(timer)
-                    resolve(null)
-                }
-            } catch {
-                resolve(null)
-            }
-        })
     },
 
     async sendTurn({
         message,
         conversationId = null,
         history = [],
-        longTermMemories = [],
         replyTo = null,
         imageB64 = null,
         imageMime = null,
@@ -176,40 +112,8 @@ export const rafeeqService = {
                 ...(imageB64 ? { image_b64: imageB64, image_mime: imageMime || 'image/png' } : {}),
             })
             return { ...(res?.data || {}), fromServer: true }
-        } catch (err) {
-            if (err?.status && err.status >= 500) {
-                return null
-            }
-            if (voiceMode) {
-                const wsRes = await this.sendVoiceTurnViaWs({ message, history, longTermMemories, eventScope, language })
-                if (wsRes) return wsRes
-            }
-            const controller = new AbortController()
-            const timeoutId = window.setTimeout(() => controller.abort(), 60000)
-            try {
-                const directPath = voiceMode ? '/api/voice/chat' : '/api/agent/chat'
-                const res = await fetch(`${AI_DIRECT_URL}${directPath}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    signal: controller.signal,
-                    body: JSON.stringify({
-                        message,
-                        history: formattedHistory,
-                        long_term_memories: longTermMemories,
-                        ...(eventScope ? { event_scope: eventScope } : {}),
-                        reply_to: replyTo ? { role: replyTo.role, snippet: replyTo.snippet } : null,
-                        ...(imageB64 ? { image_b64: imageB64, image_mime: imageMime || 'image/png' } : {}),
-                        language,
-                        top_k: 3,
-                    }),
-                })
-                if (!res.ok) return null
-                return await res.json()
-            } catch {
-                return null
-            } finally {
-                window.clearTimeout(timeoutId)
-            }
+        } catch {
+            return null
         }
     },
 
@@ -217,7 +121,6 @@ export const rafeeqService = {
         message,
         conversationId = null,
         history = [],
-        longTermMemories = [],
         replyTo = null,
         imageB64 = null,
         imageMime = null,
@@ -232,7 +135,6 @@ export const rafeeqService = {
                 message,
                 conversationId,
                 history,
-                longTermMemories,
                 replyTo,
                 imageB64,
                 imageMime,
@@ -316,35 +218,13 @@ export const rafeeqService = {
                 return null
             }
         } catch {
-            // Fall through to direct Python SSE when unauthenticated/offline
-        }
-
-        try {
-            const directResp = await fetch(`${AI_DIRECT_URL}/api/agent/chat/stream`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-                body: JSON.stringify({
-                    message,
-                    history: formattedHistory,
-                    long_term_memories: longTermMemories,
-                    ...(eventScope ? { event_scope: eventScope } : {}),
-                    reply_to: replyTo ? { role: replyTo.role, snippet: replyTo.snippet } : null,
-                    ...(imageB64 ? { image_b64: imageB64, image_mime: imageMime || 'image/png' } : {}),
-                    language,
-                    top_k: 3,
-                }),
-            })
-            const streamed = await consumeSse(directResp, false)
-            if (streamed) return streamed
-        } catch {
-            // Fall through to standard turn
+            // Fall through to standard authenticated turn
         }
 
         return this.sendTurn({
             message,
             conversationId,
             history,
-            longTermMemories,
             replyTo,
             imageB64,
             imageMime,

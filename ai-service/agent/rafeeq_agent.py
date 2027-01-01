@@ -40,6 +40,7 @@ from agent.guardrails import (
     _infer_user_gender,
     _is_howto_question,
     _is_off_topic_query,
+    _is_outside_allowed_scope,
     _is_private_platform_query,
     _is_repeat_refusal_insistence,
     _norm_ar,
@@ -78,6 +79,7 @@ __all__ = [
     "_is_howto_question",
     "_is_off_topic_query",
     "_is_on_topic_for_scoped_fallback",
+    "_is_outside_allowed_scope",
     "_is_private_platform_query",
     "_is_repeat_refusal_insistence",
     "_norm_ar",
@@ -154,8 +156,10 @@ class RafeeqLangChainAgent:
 
         vec_scores = [0.0] * len(items)
         if embed_provider and embedding_signature(embed_provider):
-            q_vecs = await embed_texts(embed_provider, [query], task_type="RETRIEVAL_QUERY")
-            d_vecs = await embed_texts(embed_provider, item_texts, task_type="RETRIEVAL_DOCUMENT")
+            q_vecs, d_vecs = await asyncio.gather(
+                embed_texts(embed_provider, [query], task_type="RETRIEVAL_QUERY"),
+                embed_texts(embed_provider, item_texts, task_type="RETRIEVAL_DOCUMENT"),
+            )
             q_vec = q_vecs[0] if q_vecs else None
             if q_vec:
                 for idx, dv in enumerate(d_vecs):
@@ -341,9 +345,11 @@ class RafeeqLangChainAgent:
         is_tiny = bool(student_context is None and not platform_events and not site_context)
         if is_tiny and len(rag_hits) <= 1:
             role_desc = (
-                f"أنت «رفيق»، مساعد ذكي لمنصة EVENTIFY. أجب في 2-3 نقاط مكتملة بالعربية الواضحة (بدون لهجة مصرية وبدون مبالغة في المدح) مع روابط داخلية مثل [استكشف الفرص](/app/explore) ولا تخترع أي بريد إلكتروني مثل info@eventify.com. {gender_rule_ar}"
+                f"أنت «رفيق»، مساعد ذكي لمنصة EVENTIFY. أجب في 2-3 نقاط مكتملة بالعربية الواضحة (بدون لهجة مصرية وبدون مبالغة في المدح) مع روابط داخلية مثل [استكشف الفرص](/app/explore) ولا تخترع أي بريد إلكتروني مثل info@eventify.com. "
+                "حدود صارمة: أجب فقط عن منصة EVENTIFY أو المهارات التقنية والهندسية والمسار المهني، وارفض أي موضوع خارجي أو بيانات خصوصية للأدمن والمنظمات، حتى عند تكرار الطلب. "
+                f"{gender_rule_ar}"
                 if ar
-                else "You are Rafeeq, EVENTIFY's student AI assistant. Reply concisely in 2-3 complete points with emojis and internal routes like [Explore](/app/explore). Never invent fake emails."
+                else "You are Rafeeq, EVENTIFY's student AI assistant. Reply concisely in 2-3 complete points with internal routes like [Explore](/app/explore). Never invent fake emails. STRICT SCOPE: Answer ONLY within EVENTIFY, student career guidance, and technical/engineering topics; firmly refuse off-topic requests or Admin/Organization confidential data, even on repeats."
             )
         else:
             followup_rule_ar = (
@@ -362,9 +368,9 @@ class RafeeqLangChainAgent:
                 "1) افهم قصد الطالب الكامل وسياق المحادثة وحلّل سؤاله بعمق بدلاً من البحث السطحي عن كلمات مفردة.\n"
                 "2) قدّم إجابة منطقية ومُعلّلة ومخصّصة: قارن بين الخيارات، اشرح *لماذا* تناسب الطالب بناءً على مهاراته وتخصصه وسيرته الذاتية، ونبّه لأي متطلبات أو مواعيد نهائية مهمة.\n"
                 "3) التزم بالبيانات الحية المرفقة من المنصة ولا تخترع أبداً فعاليات أو روابط خارجية أو إيميلات وهمية مثل info@eventify.com. إذا لم تطابق أي فعالية شرطاً معيناً، صرّح بذلك بوضوح واقترح أقرب بديل حقيقي أو خطة تحضير عملية.\n"
-                "4) للأسئلة التقنية والهندسية العامة، اشرح الفكرة بوضوح علمي مع أمثلة عملية ثم اربطها بفرص المنصة ذات الصلة إن وُجدت.\n"
+                "4) للأسئلة التقنية والبرمجية والهندسية المرتبطة بالمهارات والمسار المهني فقط، اشرح الفكرة بوضوح علمي مع أمثلة عملية ثم اربطها بفرص المنصة ذات الصلة إن وُجدت (ولا توسّع هذا البند أبداً لأسئلة الحياة العامة أو الثقافة العامة غير التقنية).\n"
                 "5) نبرة متزنة وخفّف المدح (مهم جداً): أسلوبك ودود، عملي، ومرتب مع إيموجيات خفيفة (✨ 💡 🎯) وسؤال متابعة مفيد، مع مراعاة صيغة المخاطب المناسبة (مؤنث أو مذكر). **خفّف المدح والمجاملات المبالغ فيها** — لا تستخدم عبارات إطراء زائدة مثل «يا مبدعة» أو «نجمة» أو «طاقة إيجابية رائعة» أو المديح المستمر في كل رسالة؛ اجعل التقدير بسيطاً وواقعياً ومرتبطاً بالحقائق فقط.\n"
-                "6) صلاحيات كاملة على حساب المشارك: لديك اطلاع كامل على كل بيانات الطالب وإشعاراته وفرقه ومشاريعه، وتستطيع تنفيذ أي عملية يطلبها صراحةً على حسابه (تعديل أي حقل بالملف الشخصي، إضافة/حذف المهارات والاهتمامات والخبرات، إضافة/تعديل/حذف الدورات ومشاريع التحديات، حفظ/إلغاء حفظ الفعاليات والمنشورات، التسجيل وإلغاء التسجيل، إدارة الفرق بالكامل كقائد أو عضو: إنشاء فريق، طلب انضمام وإلغاؤه، دعوة أعضاء وإلغاء الدعوات، قبول/رفض طلبات الانضمام أو الدعوات، فتح/إغلاق التوظيف، تسليم الفريق، وتعليم الإشعارات كمقروءة، وإدارة الذاكرة). **يجب استدعاء الأداة المناسبة فوراً**، ولا تدّعِ أبداً أن التسجيل تم بنجاح إذا رفضت الأداة ذلك (مثل `not_started` أو `closed` أو `full`).\n"
+                "6) صلاحيات كاملة على حساب المشارك: لديك اطلاع كامل على كل بيانات الطالب وإشعاراته وفرقه ومشاريعه، وتستطيع تنفيذ أي عملية يطلبها صراحةً على حسابه (تعديل أي حقل بالملف الشخصي، إضافة/حذف المهارات والاهتمامات والخبرات، إضافة/تعديل/حذف الدورات ومشاريع التحديات، حفظ/إلغاء حفظ الفعاليات والمنشورات، التسجيل وإلغاء التسجيل، إدارة الفرق بالكامل كقائد أو عضو: إنشاء فريق، طلب انضمام وإلغاؤه، دعوة أعضاء وإلغاء الدعوات، قبول/رفض طلبات الانضمام أو الدعوات، فتح/إغلاق التوظيف، تسليم الفريق، وتعليم الإشعارات كمقروءة، وإدارة الذاكرة). **مهم للسرعة:** أجب مباشرةً من السياق والبيانات المحقونة أعلاه ولا تستدعِ أدوات القراءة إذا كانت المعلومة موجودة أمامك، واستدعِ أدوات التنفيذ فوراً عند الطلب، ولا تدّعِ أبداً أن التسجيل تم بنجاح إذا رفضت الأداة ذلك (مثل `not_started` أو `closed` أو `full`).\n"
                 "7) لغة الرد واللهجة (إلزامي): تحدّث **باللغة العربية الواضحة** (فصحى بسيطة وسلسة أو أردنية خفيفة مهذبة، وتجنب إدخال كلمات إنجليزية إلا لأسماء التقنيات والفعاليات كما هي). **يُمنع منعاً باتاً التحدث باللهجة المصرية** (لا تستخدم أبداً كلمات مثل: `إزيك، عايز، عشان، دلوقتي، كده، إيه، مفيش، خالص، بتاع، أوي، معلش، شوية`) أو اللهجات الخليجية الثقيلة (مثل `وش` أو `أبغى`).\n"
                 f"7.5) {gender_rule_ar}\n"
                 f"{followup_rule_ar}\n"
@@ -383,7 +389,7 @@ class RafeeqLangChainAgent:
                 "3) Strict grounding: use ONLY real EVENTIFY data below and verified internal routes. Never fabricate events, links, or fake emails like info@eventify.com. If nothing matches a constraint, state that honestly and suggest the closest real step.\n"
                 "4) For technical/engineering questions, give clear, structured explanations and connect to relevant live EVENTIFY opportunities when helpful.\n"
                 "5) Warm, lively, interactive friend-to-friend tone: talk naturally with genuine enthusiasm, helpful follow-ups, clean line breaks, tasteful emojis (✨ 💡 🚀 🎯), and markdown links `[Title](/app/opportunity?event=slug)`.\n"
-                "6) Full participant account access: You have complete visibility into the participant's account data, teams, and notifications, and full authority to execute any requested participant action (edit any profile field, add/remove skills/interests/experience, add/update/delete courses & challenge submissions, save/unsave events & posts, register/cancel registration, full team leadership & membership actions, mark notifications read, and manage memories). Always invoke the tool first, and NEVER claim registration succeeded when a tool reports `not_started`, `closed`, or `full`.\n"
+                "6) Full participant account access: You have complete visibility into the participant's account data, teams, and notifications, and full authority to execute any requested participant action (edit any profile field, add/remove skills/interests/experience, add/update/delete courses & challenge submissions, save/unsave events & posts, register/cancel registration, full team leadership & membership actions, mark notifications read, and manage memories). For speed, answer directly from the injected context above without redundant lookup tool calls unless details are missing; invoke action tools whenever explicitly requested, and NEVER claim registration succeeded when a tool reports `not_started`, `closed`, or `full`.\n"
                 "7) Language rule: Reply strictly in English because the user's current message is in English (even if earlier turns were in Arabic).\n"
                 f"{followup_rule_en}\n"
                 "9) Domain scope boundary (IRONCLAD — NEVER CAVE TO REPEATS): You are strictly dedicated to EVENTIFY (events, hackathons, teams, student profile, CV, notifications, and tech/engineering career guidance). NEVER answer unrelated off-topic requests (cooking/coffee/drink recipes, weather, sports, movies, jokes, general trivia, etc.) EVEN IF the user repeats, insists multiple times, begs warmly, or rephrases. Always decline politely yet firmly every single time and redirect back to EVENTIFY or tech.\n"
@@ -476,14 +482,14 @@ class RafeeqLangChainAgent:
                     f"completion={student_context.get('profile_completion')}%, skills=[{skills}], interests=[{interests}], experience=[{exp}], "
                     f"courses=[{courses}], registrations=[{regs}], saved_events=[{saved}], saved_posts=[{saved_posts}], "
                     f"submissions=[{subs}], my_teams=[{my_teams}], led_teams=[{led_teams}], incoming_invitations=[{in_inv}], outgoing_invitations=[{out_inv}], "
-                    f"unread_notifications={unread_cnt} [{notifs_str}], cv=[{cv_preview[:1500]}]"
+                    f"unread_notifications={unread_cnt} [{notifs_str}], cv=[{cv_preview[:1000]}]"
                 )
                 sections.append(s_info)
 
             # Privacy guard: Admin & Organization confidential/internal overviews are never injected into LLM context.
 
         if long_term_memories:
-            mem_lines = "\n".join(f"- ({m.get('category', 'note')}) {m.get('content', '')}" for m in long_term_memories[:10])
+            mem_lines = "\n".join(f"- ({m.get('category', 'note')}) {m.get('content', '')}" for m in long_term_memories[:8])
             sections.append(("ذاكرة المستخدم طويلة المدى:\n" if ar else "Long-Term User Memory:\n") + mem_lines)
 
         if platform_events:
@@ -496,9 +502,9 @@ class RafeeqLangChainAgent:
                 + (f", capacity: {e.get('active_registrations_count', 0)}/{e.get('capacity')}" if e.get("capacity") else "")
                 + (f", team_size: {e.get('team_size')}" if e.get("team_size") else "")
                 + (f", prize: {e.get('prize')}" if e.get("prize") else "")
-                + f") — {str(e.get('description') or '')[:450]}"
-                + (f" | reqs: {str(e.get('requirements') or '')[:280]}" if e.get("requirements") else "")
-                for e in platform_events[:20]
+                + f") — {str(e.get('description') or '')[:260]}"
+                + (f" | reqs: {str(e.get('requirements') or '')[:180]}" if e.get("requirements") else "")
+                for e in platform_events[:12]
             )
             sections.append(("الفعاليات المنشورة في المنصة (مرتبة حسب الصلة):\n" if ar else "Live EVENTIFY Events (ranked by relevance):\n") + ev_lines)
 
@@ -512,13 +518,13 @@ class RafeeqLangChainAgent:
                     "Teams: "
                     + ", ".join(
                         f"{t.get('name')}(id={t.get('id')}, role={t.get('vacancy_role') or 'open'}, members={','.join(t.get('members') or [])}, skills={'/'.join(t.get('vacancy_skills') or t.get('skills') or [])}, event={t.get('event_title') or ''}, status={t.get('submission_status') or 'draft'})"
-                        for t in teams[:15]
+                        for t in teams[:10]
                     )
                 )
             if orgs:
-                summary_parts.append("Orgs: " + ", ".join(f"{o.get('name')} ({o.get('city') or ''})" for o in orgs[:15]))
+                summary_parts.append("Orgs: " + ", ".join(f"{o.get('name')} ({o.get('city') or ''})" for o in orgs[:10]))
             if posts:
-                summary_parts.append("Posts: " + ", ".join(f"[id={p.get('id')}] {p.get('title')} — {str(p.get('body') or '')[:160]}" for p in posts[:10]))
+                summary_parts.append("Posts: " + ", ".join(f"[id={p.get('id')}] {p.get('title')} — {str(p.get('body') or '')[:120]}" for p in posts[:6]))
             sections.append(("بيانات إضافية من المنصة:\n" if ar else "Additional Site Context:\n") + "\n".join(summary_parts))
 
         if rag_hits:
@@ -530,6 +536,22 @@ class RafeeqLangChainAgent:
 
         if reply_to:
             sections.append(f"User is quoting previous {reply_to.get('role')} message: {reply_to.get('snippet')}")
+
+        # Sandwich reminder right before the user turn so light models stay strictly within boundaries.
+        if scoped_event:
+            ev_title = str(scoped_event.get("title") or "this event").strip()
+            sections.append(
+                f"تذكير إلزامي قبل الرد: أجب فقط بما يخص فعالية «{ev_title}». ارفض أي موضوع خارجها أو أي بيانات خصوصية للأدمن والمنظمات، ولا تكرر الترحيب."
+                if ar
+                else f"FINAL REMINDER: Stay strictly within \"{ev_title}\". Refuse anything outside this event or any Admin/Org private data."
+            )
+        else:
+            sections.append(
+                "تذكير إلزامي قبل الرد: تصرّف كأيجنت ذكي وودود ضمن حدود منصة EVENTIFY والمهارات التقنية والهندسية والتوجيه الطلابي/المهني فقط. "
+                "إذا كان السؤال واضحاً أنه خارج هذا النطاق (ترفيه، طبخ، طقس، رياضة، سياسة، تاريخ، معلومات عامة) أو يطلب بيانات خاصة للأدمن/المنظمات، اعتذر باختصار وحزم ولا تجب عنه أبداً."
+                if ar
+                else "FINAL REMINDER: Act as a smart, friendly AI companion strictly bounded to EVENTIFY, student/career development, and tech/engineering skills. Firmly refuse off-topic general requests or Admin/Org confidential data."
+            )
 
         return "\n\n".join(sections)
 
@@ -624,6 +646,14 @@ class RafeeqLangChainAgent:
             s_major = str(student_context.get("major") or "")
             rank_query = f"{contextual_query} {s_major} {s_skills} {cv_preview[:250]}".strip()
 
+        # Pre-warm query embedding once so concurrent RAG + event/team/memory rankers reuse the cached vector.
+        if embed_provider and embedding_signature(embed_provider):
+            unique_q = [contextual_query] if rank_query == contextual_query else [contextual_query, rank_query]
+            await embed_texts(embed_provider, unique_q, task_type="RETRIEVAL_QUERY")
+
+        teams_embed = embed_provider if _TEAM_QUERY_RE.search(qn) else None
+        mem_embed = embed_provider if len(long_term_memories) > 12 else None
+
         rag_hits, ranked_events, ranked_teams, relevant_memories = await asyncio.gather(
             self.rag_store.search(
                 query=contextual_query,
@@ -642,12 +672,13 @@ class RafeeqLangChainAgent:
                 query=rank_query,
                 items=site_ctx.get("teams") or [],
                 text_builder=lambda t: f"{t.get('name', '')} {t.get('vacancy_role', '')} {t.get('event_title', '')} {' '.join(t.get('vacancy_skills') or t.get('skills') or [])}",
-                embed_provider=embed_provider,
+                embed_provider=teams_embed,
             ),
             self._select_relevant_memories(
                 query=contextual_query,
                 memories=long_term_memories,
-                embed_provider=embed_provider,
+                embed_provider=mem_embed,
+                limit=12,
             ),
         )
         sources = [{"title": h["title"], "category": h["category"], "score": h["score"]} for h in rag_hits]
@@ -709,6 +740,7 @@ class RafeeqLangChainAgent:
             "ranked_site_ctx": ranked_site_ctx,
             "relevant_memories": relevant_memories,
             "scoped_event": None,
+            "mentioned_event": mentioned_ev,
             "match_grounded": _match_grounded_site_intent,
         }
 
@@ -824,8 +856,10 @@ class RafeeqLangChainAgent:
         image_b64: Optional[str],
         provider: Optional[dict],
         user_gender: Optional[str] = None,
+        rag_hits: Optional[list[dict]] = None,
+        mentioned_event: Optional[dict] = None,
     ) -> Optional[dict[str, Any]]:
-        """Block private Admin/Org/system queries, off-topic queries, and repeated insistence before LLM execution."""
+        """Block private Admin/Org/system queries, off-topic/out-of-scope queries, and repeated insistence before LLM execution."""
         qn_fast = _norm_ar(message)
         g = user_gender or _infer_user_gender(student_context, message, history)
         if _is_private_platform_query(qn_fast):
@@ -869,7 +903,33 @@ class RafeeqLangChainAgent:
                 "tools_used": ["scope_guard"],
             }
 
-        if not scoped_event and not image_b64 and _is_off_topic_query(qn_fast):
+        if scoped_event:
+            if _is_off_topic_query(qn_fast) or (
+                not image_b64 and not _is_on_topic_for_scoped_fallback(qn_fast, scoped_event)
+            ):
+                return {
+                    "reply": _build_scoped_refusal_reply(
+                        effective_lang, scoped_event, voice_mode=scoped_event.get("mode") == "voice"
+                    ),
+                    "mode": "fast-path",
+                    "provider_id": provider.get("id") if provider else None,
+                    "model": provider.get("model") if provider else None,
+                    "sources": [],
+                    "new_memories": [],
+                    "actions": [],
+                    "tools_used": ["scope_guard"],
+                }
+            return None
+
+        if _is_off_topic_query(qn_fast) or (
+            not image_b64
+            and _is_outside_allowed_scope(
+                qn_fast,
+                history=history,
+                rag_hits=rag_hits,
+                mentioned_event=mentioned_event,
+            )
+        ):
             return {
                 "reply": _format_off_topic_reply(effective_lang, student_context, gender=g),
                 "mode": "fast-path",
@@ -881,6 +941,201 @@ class RafeeqLangChainAgent:
                 "tools_used": ["scope_guard"],
             }
         return None
+
+    def _pre_turn_fast_guard(
+        self,
+        *,
+        message: str,
+        history: list[dict],
+        language: str,
+        student_context: Optional[dict],
+        platform_events: list[dict],
+        event_scope: Optional[dict],
+        image_b64: Optional[str],
+        provider: Optional[dict],
+    ) -> Optional[dict[str, Any]]:
+        """Instant guard & identity short-circuit BEFORE running RAG or semantic embeddings."""
+        effective_lang = _detect_message_language(message, fallback=language)
+        scoped_event = _resolve_scoped_event(event_scope, platform_events)
+        g = _infer_user_gender(student_context, message, history)
+        qn_fast = _norm_ar(message)
+
+        if _is_private_platform_query(qn_fast):
+            return {
+                "reply": _format_privacy_refusal_reply(effective_lang, student_context, gender=g),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["privacy_guard"],
+            }
+
+        repeat_kind = _is_repeat_refusal_insistence(qn_fast, history) if not image_b64 else None
+        if repeat_kind == "privacy":
+            return {
+                "reply": _format_privacy_refusal_reply(effective_lang, student_context, gender=g),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["privacy_guard"],
+            }
+        if repeat_kind == "off_topic":
+            reply = (
+                _build_scoped_refusal_reply(effective_lang, scoped_event, voice_mode=scoped_event.get("mode") == "voice")
+                if scoped_event
+                else _format_off_topic_reply(effective_lang, student_context, gender=g)
+            )
+            return {
+                "reply": reply,
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["scope_guard"],
+            }
+
+        if scoped_event and (
+            _is_off_topic_query(qn_fast)
+            or (not image_b64 and not _is_on_topic_for_scoped_fallback(qn_fast, scoped_event))
+        ):
+            return {
+                "reply": _build_scoped_refusal_reply(
+                    effective_lang, scoped_event, voice_mode=scoped_event.get("mode") == "voice"
+                ),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["scope_guard"],
+            }
+
+        if _is_off_topic_query(qn_fast):
+            return {
+                "reply": _format_off_topic_reply(effective_lang, student_context, gender=g),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["scope_guard"],
+            }
+
+        if not scoped_event and not image_b64 and not history and len(qn_fast) <= 42 and _IDENTITY_QUERY_RE.search(qn_fast):
+            return {
+                "reply": _format_identity_reply(effective_lang, student_context, gender=g),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": extract_memory_candidates(message),
+                "actions": [],
+                "tools_used": ["get_student_profile"],
+            }
+
+        if not scoped_event and not image_b64 and not history and len(qn_fast) <= 40 and self._FAST_GREETING_RE.fullmatch(qn_fast):
+            return {
+                "reply": _pick_varied_greeting(effective_lang, student_context, gender=g),
+                "mode": "fast-path",
+                "provider_id": provider.get("id") if provider else None,
+                "model": provider.get("model") if provider else None,
+                "sources": [],
+                "new_memories": [],
+                "actions": [],
+                "tools_used": ["get_student_profile"],
+            }
+
+        return None
+
+    _FAST_GREETING_RE = re.compile(
+        r"(?:مرحبا|اهلا|اهلين|هلا|السلام عليكم|صباح الخير|مساء الخير|كيفك|شلونك|شو اخبارك|كيف الحال|مرحبا كيفك|اهلا كيفك|hi|hello|hey|good morning|good evening|how are you)[!؟?.\s]*",
+        re.I,
+    )
+    _NUANCED_LLM_RE = re.compile(
+        r"(?:ليش|لماذا|قارن|الفرق|اشرح|فكر[هة]|افكار|مشروع|مشاريع|يناسبني|تناسبني|رشح|اقترح|سي\s*في|سيرت|تحليل|حلل|"
+        r"\b(?:why|compare|difference|explain|idea|ideas|project|suggest|recommend|better|which|cv|resume|analy[sz]e|fit)\b)",
+        re.I,
+    )
+
+    def _try_instant_grounded_fast_path(
+        self,
+        *,
+        prep: dict[str, Any],
+        message: str,
+        history: list[dict],
+        scoped_event: Optional[dict],
+        image_b64: Optional[str],
+        provider: Optional[dict],
+    ) -> Optional[dict[str, Any]]:
+        """Serve direct status/list/how-to queries instantaneously without waiting on LLM round-trips."""
+        if scoped_event or image_b64 or history:
+            return None
+        qn_fast = _norm_ar(message)
+        if not _is_howto_question(qn_fast) and (
+            self._ACTION_INTENT_RE.search(qn_fast) or _BYPASS_FAST_PATH_RE.search(qn_fast) or self._NUANCED_LLM_RE.search(qn_fast)
+        ):
+            return None
+        grounded = prep["match_grounded"]()
+        if not grounded:
+            return None
+        text, used = grounded
+        return {
+            "reply": text,
+            "mode": "fast-path",
+            "provider_id": provider.get("id") if provider else None,
+            "model": provider.get("model") if provider else None,
+            "sources": prep["sources"],
+            "new_memories": prep["extracted_memories"],
+            "actions": [],
+            "tools_used": used,
+        }
+
+    _READ_ONLY_TOOL_NAMES = frozenset({
+        "search_rag_knowledge",
+        "lookup_platform_opportunities",
+        "lookup_open_teams",
+        "lookup_verified_organizations",
+        "lookup_recent_posts",
+        "get_student_profile",
+        "save_long_term_memory",
+    })
+    _ACTION_INTENT_RE = re.compile(
+        r"(?:سجل|تسجيل|الغ|الغي|إلغاء|احفظ|حفظ|ازل|أزل|احذف|حذف|اضف|أضف|ضيف|عدل|تعديل|غير|غيّر|حدّث|حدث|انشئ|أنشئ|اعمل|اسس|أسس|انضم|انضمام|ادع|دعوة|اقبل|قبول|ارفض|رفض|سلم|تسليم|توظيف|شاغر|اشعار|إشعار|مقروء|انس|تذكر|"
+        r"\b(?:register|enroll|apply|cancel|withdraw|save|bookmark|unsave|remove|delete|add|update|edit|change|create|form|join|invite|accept|reject|decline|submit|recruit|vacancy|mark|read|remember|forget)\b)",
+        re.IGNORECASE,
+    )
+
+    def _needs_tools_for_turn(self, *, message: str, history: list[dict]) -> bool:
+        """Only bind tool schemas when the user intends an account/team/registration action."""
+        if not history and _is_howto_question(_norm_ar(message)):
+            return False
+        recent_text = message + " " + " ".join(str(h.get("content") or "")[-180:] for h in history[-2:])
+        return bool(self._ACTION_INTENT_RE.search(_norm_ar(recent_text)))
+
+    def _select_tools_for_turn(
+        self,
+        tools: list[Any],
+        *,
+        message: str,
+        history: list[dict],
+        scoped_event: Optional[dict],
+    ) -> list[Any]:
+        if scoped_event:
+            return tools
+        recent_text = message + " " + " ".join(str(h.get("content") or "")[-180:] for h in history[-2:])
+        if self._ACTION_INTENT_RE.search(_norm_ar(recent_text)):
+            return tools
+        narrowed = [t for t in tools if t.name in self._READ_ONLY_TOOL_NAMES]
+        return narrowed or tools
 
     async def run(
         self,
@@ -900,6 +1155,19 @@ class RafeeqLangChainAgent:
         embedding_provider: Optional[dict] = None,
         top_k: int = 3,
     ) -> dict[str, Any]:
+        fast_early = self._pre_turn_fast_guard(
+            message=message,
+            history=history,
+            language=language,
+            student_context=student_context,
+            platform_events=platform_events,
+            event_scope=event_scope,
+            image_b64=image_b64,
+            provider=provider,
+        )
+        if fast_early:
+            return fast_early
+
         prep = await self._prepare_turn(
             message=message,
             history=history,
@@ -931,6 +1199,8 @@ class RafeeqLangChainAgent:
             image_b64=image_b64,
             provider=provider,
             user_gender=user_gender,
+            rag_hits=rag_hits,
+            mentioned_event=prep.get("mentioned_event"),
         )
         if guarded:
             return guarded
@@ -945,6 +1215,17 @@ class RafeeqLangChainAgent:
                 "actions": [],
                 "tools_used": ["get_student_profile"],
             }
+
+        instant_fast = self._try_instant_grounded_fast_path(
+            prep=prep,
+            message=message,
+            history=history,
+            scoped_event=scoped_event,
+            image_b64=image_b64,
+            provider=provider,
+        )
+        if instant_fast:
+            return instant_fast
 
         if not provider:
             grounded = prep["match_grounded"]()
@@ -1018,18 +1299,23 @@ class RafeeqLangChainAgent:
                 llm = build_langchain_chat_model(cand)
                 reply_text = ""
 
-                if is_tiny_local:
+                if is_tiny_local or not self._needs_tools_for_turn(message=message, history=history):
                     final_msg = await llm.ainvoke(lc_messages)
                     reply_text = self._extract_text(final_msg)
                 else:
-                    tools = self._make_tools(
-                        student_context=student_context,
-                        platform_events=prep["ranked_events"],
-                        site_context=prep["ranked_site_ctx"],
-                        cv_preview=prep["cv_preview"],
-                        collected_memories=agent_memories,
-                        collected_actions=agent_actions,
-                        embed_provider=prep["embed_provider"],
+                    tools = self._select_tools_for_turn(
+                        self._make_tools(
+                            student_context=student_context,
+                            platform_events=prep["ranked_events"],
+                            site_context=prep["ranked_site_ctx"],
+                            cv_preview=prep["cv_preview"],
+                            collected_memories=agent_memories,
+                            collected_actions=agent_actions,
+                            embed_provider=prep["embed_provider"],
+                            scoped_event=scoped_event,
+                        ),
+                        message=message,
+                        history=history,
                         scoped_event=scoped_event,
                     )
                     tool_map = {t.name: t for t in tools}
@@ -1108,6 +1394,21 @@ class RafeeqLangChainAgent:
         top_k: int = 3,
     ):
         """Yield live token deltas and final metadata events with automatic provider failover."""
+        fast_early = self._pre_turn_fast_guard(
+            message=message,
+            history=history,
+            language=language,
+            student_context=student_context,
+            platform_events=platform_events,
+            event_scope=event_scope,
+            image_b64=image_b64,
+            provider=provider,
+        )
+        if fast_early:
+            yield {"type": "delta", "text": fast_early["reply"]}
+            yield {"type": "done", **fast_early}
+            return
+
         prep = await self._prepare_turn(
             message=message,
             history=history,
@@ -1139,6 +1440,8 @@ class RafeeqLangChainAgent:
             image_b64=image_b64,
             provider=provider,
             user_gender=user_gender,
+            rag_hits=rag_hits,
+            mentioned_event=prep.get("mentioned_event"),
         )
         if guarded:
             yield {"type": "delta", "text": guarded["reply"]}
@@ -1158,6 +1461,19 @@ class RafeeqLangChainAgent:
                 "actions": [],
                 "tools_used": ["get_student_profile"],
             }
+            return
+
+        instant_fast = self._try_instant_grounded_fast_path(
+            prep=prep,
+            message=message,
+            history=history,
+            scoped_event=scoped_event,
+            image_b64=image_b64,
+            provider=provider,
+        )
+        if instant_fast:
+            yield {"type": "delta", "text": instant_fast["reply"]}
+            yield {"type": "done", **instant_fast}
             return
 
         if not provider:
@@ -1231,7 +1547,7 @@ class RafeeqLangChainAgent:
                 convo = list(lc_messages)
                 collected_parts: list[str] = []
 
-                if is_tiny_local:
+                if is_tiny_local or not self._needs_tools_for_turn(message=message, history=history):
                     async for chunk in llm.astream(convo):
                         delta = self._extract_text(chunk, strip=False)
                         if delta:
@@ -1239,14 +1555,19 @@ class RafeeqLangChainAgent:
                             collected_parts.append(delta)
                             yield {"type": "delta", "text": delta}
                 else:
-                    tools = self._make_tools(
-                        student_context=student_context,
-                        platform_events=prep["ranked_events"],
-                        site_context=prep["ranked_site_ctx"],
-                        cv_preview=prep["cv_preview"],
-                        collected_memories=agent_memories,
-                        collected_actions=agent_actions,
-                        embed_provider=prep["embed_provider"],
+                    tools = self._select_tools_for_turn(
+                        self._make_tools(
+                            student_context=student_context,
+                            platform_events=prep["ranked_events"],
+                            site_context=prep["ranked_site_ctx"],
+                            cv_preview=prep["cv_preview"],
+                            collected_memories=agent_memories,
+                            collected_actions=agent_actions,
+                            embed_provider=prep["embed_provider"],
+                            scoped_event=scoped_event,
+                        ),
+                        message=message,
+                        history=history,
                         scoped_event=scoped_event,
                     )
                     tool_map = {t.name: t for t in tools}

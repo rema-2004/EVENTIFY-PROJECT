@@ -1,108 +1,10 @@
-import { useState, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../../../hooks/useLanguage'
-import { useOnboarding } from '../../../context/OnboardingContext'
-import { useAuth } from '../../../hooks/useAuth'
-import { MAJORS, CITIES } from '../../../utils/studentOptions.js'
-import RafeeqOnboardingAssistant from './RafeeqOnboardingAssistant'
-
-function buildMissingQuestionsFromProfile(profile, ar) {
-    const qs = []
-    if (!String(profile?.headline || '').trim()) {
-        qs.push({
-            field: 'headline',
-            label: ar ? 'المسمى المهني / التخصص' : 'Professional Headline',
-            type: 'text',
-            prompt: ar
-                ? 'ما هو مسماك المهني أو تخصصك الجامعي الحالي؟ (مثال: هندسة برمجيات / طالب ذكاء اصطناعي)'
-                : 'What is your current study track or professional headline?',
-        })
-    }
-    if (!Array.isArray(profile?.skills) || profile.skills.length === 0) {
-        qs.push({
-            field: 'skills',
-            label: ar ? 'المهارات' : 'Skills',
-            type: 'tags',
-            prompt: ar
-                ? 'اذكر أهم مهاراتك والأدوات التي تتقنها (مثل Python, React, Figma).'
-                : 'What technical or creative skills do you have (e.g., Python, React, Figma)?',
-        })
-    }
-    if (!profile?.major) {
-        qs.push({
-            field: 'major',
-            label: ar ? 'المجال / التخصص الرئيسي' : 'Primary Major',
-            type: 'select',
-            prompt: ar ? 'أي مجال من التخصصات التالية يعبّر عنك أكثر؟' : 'Which primary major category fits you best?',
-            options: MAJORS.map((m) => ({ key: m.key, label: ar ? m.ar : m.en })),
-        })
-    }
-    if (!profile?.city) {
-        qs.push({
-            field: 'city',
-            label: ar ? 'المدينة' : 'City',
-            type: 'select',
-            prompt: ar ? 'في أي مدينة تقيم حالياً؟' : 'Which city are you based in?',
-            options: CITIES.map((c) => ({ key: c.key, label: ar ? c.ar : c.en })),
-        })
-    }
-    if (!String(profile?.about || '').trim()) {
-        qs.push({
-            field: 'about',
-            label: ar ? 'نبذة تعريفية' : 'About / Bio',
-            type: 'text',
-            prompt: ar ? 'اكتب جملة أو جملتين عن نفسك وأهدافك في المنصة.' : 'Tell me 1–2 sentences about yourself and your goals.',
-        })
-    }
-    if (!Array.isArray(profile?.interests) || profile.interests.length === 0) {
-        qs.push({
-            field: 'interests',
-            label: ar ? 'الاهتمامات' : 'Interests',
-            type: 'tags',
-            prompt: ar ? 'ما المجالات التي تهمّك أكثر (مثل: الهاكاثونات، الذكاء الاصطناعي، الأمن السيبراني)؟' : 'What areas interest you most (e.g., Hackathons, AI, Cybersecurity)?',
-        })
-    }
-    return qs
-}
 
 export default function WelcomeOnboarding() {
     const navigate = useNavigate()
     const { language } = useLanguage()
     const ar = language === 'ar'
-    const { userProfile, setIsProfileComplete } = useOnboarding()
-    const { refresh } = useAuth()
-    const [rafeeqChatOpen, setRafeeqChatOpen] = useState(false)
-    const [draftOverrides, setDraftOverrides] = useState({})
-
-    const mergedDraft = useMemo(() => ({
-        name: userProfile?.fullName || '',
-        headline: userProfile?.headline || '',
-        major: userProfile?.major || '',
-        city: userProfile?.city || '',
-        location: userProfile?.location || '',
-        about: userProfile?.about || '',
-        skills: userProfile?.skills || [],
-        interests: userProfile?.interests || [],
-        ...draftOverrides,
-    }), [userProfile, draftOverrides])
-
-    const initialQuestions = useMemo(
-        () => buildMissingQuestionsFromProfile(mergedDraft, ar),
-        [mergedDraft, ar],
-    )
-    const firstGreeting = useMemo(() => {
-        if (initialQuestions.length === 0) {
-            return ar
-                ? 'أهلاً بك! 🎉 بيانات ملفك مكتملة — يمكنك دخول المنصة الآن!'
-                : 'Welcome! 🎉 Your profile looks complete — ready to enter EVENTIFY!'
-        }
-        const names = initialQuestions.slice(0, 4).map((q) => q.label).join(ar ? '، ' : ', ')
-        return ar
-            ? `أهلاً بك يا ${mergedDraft.name || 'صديقي'} في إيفينتيفاي! ✨ بما أن هذه أول مرة تدخل حسابك، أستطيع تعبئة ملفك معك فوراً.\n\nلاحظت أن هذه المعلومات غير مكتملة بعد: **${names}**.\n💬 ${initialQuestions[0].prompt}`
-            : `Welcome ${mergedDraft.name || 'friend'} to EVENTIFY! ✨ Since this is your first login, I can help fill your profile right here.\n\nMissing details: **${names}**.\n💬 ${initialQuestions[0].prompt}`
-    }, [initialQuestions, mergedDraft.name, ar])
-
-    const canUnlockNow = Boolean(String(mergedDraft.headline || '').trim() && (mergedDraft.skills || []).length > 0)
 
     const handleUploadClick = () => {
         navigate('/app/upload-cv')
@@ -110,16 +12,6 @@ export default function WelcomeOnboarding() {
 
     const handleWizardClick = () => {
         navigate('/app/wizard-form')
-    }
-
-    const handleEnterPlatform = async () => {
-        try {
-            await refresh()
-        } catch {
-            // ignore
-        }
-        setIsProfileComplete(true)
-        navigate('/app')
     }
 
     return (
@@ -156,14 +48,6 @@ export default function WelcomeOnboarding() {
                             ? 'أنشئ ملفك الآن لفتح المسابقات، الدورات، ورش العمل، والفعاليات المطابقة لك خصيصاً باستخدام الذكاء الاصطناعي.'
                             : 'Setup your profile to unlock competitions, courses, workshops, and events matched specifically for you using AI.'}
                     </p>
-                </div>
-
-                {/* Micro Stats Bar */}
-                <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 pt-2 text-xs text-slate-700 dark:text-gray-300">
-                    <div className="flex items-center gap-1.5 bg-white dark:bg-white/5 border border-slate-200 dark:border-white/10 px-3.5 py-1.5 rounded-full shadow-sm backdrop-blur-sm">
-                        <span className="material-symbols-outlined text-purple-600 dark:text-purple-400 text-[16px]">timer</span>
-                        <span className="font-medium">{ar ? 'إعداد فوري خلال أقل من دقيقة' : 'Under 1-min Setup'}</span>
-                    </div>
                 </div>
             </div>
 
@@ -286,63 +170,6 @@ export default function WelcomeOnboarding() {
                         <span>{ar ? 'ابدأ بالأسئلة السريعة' : 'Start Quick Questions'}</span>
                     </button>
                 </div>
-            </div>
-
-            {/* First-time login: Quick Rafeeq Conversational Setup */}
-            <div className="max-w-3xl mx-auto w-full space-y-3">
-                {!rafeeqChatOpen ? (
-                    <button
-                        type="button"
-                        onClick={() => setRafeeqChatOpen(true)}
-                        className="w-full py-3.5 px-5 rounded-2xl border border-[color:var(--accent)]/35 bg-[#FFF5F2] dark:bg-[color:var(--accent)]/10 hover:bg-[#FFEBE4] dark:hover:bg-[color:var(--accent)]/20 flex items-center justify-between gap-3 transition-all cursor-pointer"
-                    >
-                        <div className="flex items-center gap-3 text-start">
-                            <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0 shadow-sm"
-                                style={{ background: 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)' }}
-                            >
-                                <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: '"FILL" 1' }}>smart_toy</span>
-                            </div>
-                            <div>
-                                <div className="text-sm font-bold text-slate-900 dark:text-white">
-                                    {ar ? 'تجهيز الحساب وتعبئة النواقص مع رفيق بالمحادثة أو الصوت' : 'Complete missing details via chat or voice with Rafeeq'}
-                                </div>
-                                <div className="text-xs text-slate-600 dark:text-gray-300">
-                                    {ar ? 'يسألك رفيق عن أي معلومة غير موجودة ويعبّئها تلقائياً في حسابك' : 'Rafeeq asks only for what is missing and saves it automatically'}
-                                </div>
-                            </div>
-                        </div>
-                        <span className="material-symbols-outlined text-[color:var(--accent)]">
-                            {ar ? 'chevron_left' : 'chevron_right'}
-                        </span>
-                    </button>
-                ) : (
-                    <div className="space-y-3">
-                        <RafeeqOnboardingAssistant
-                            ar={ar}
-                            profileDraft={mergedDraft}
-                            initialGreeting={firstGreeting}
-                            questions={initialQuestions}
-                            autoApply={true}
-                            onFieldsUpdated={(updatedFields) => {
-                                setDraftOverrides((prev) => ({ ...prev, ...updatedFields }))
-                            }}
-                            onAllComplete={() => {
-                                handleEnterPlatform()
-                            }}
-                        />
-                        {canUnlockNow && (
-                            <button
-                                type="button"
-                                onClick={handleEnterPlatform}
-                                className="w-full py-3 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-md flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                            >
-                                <span className="material-symbols-outlined text-[18px]">check_circle</span>
-                                <span>{ar ? 'دخول المنصة وتصفح الفرص الآن' : 'Enter Platform & Explore Opportunities'}</span>
-                            </button>
-                        )}
-                    </div>
-                )}
             </div>
         </div>
     )

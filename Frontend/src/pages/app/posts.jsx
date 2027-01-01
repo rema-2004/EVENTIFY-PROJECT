@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { postService } from '../../services/user/postService.js'
 import { rafeeqService } from '../../services/rafeeqService.js'
 import { POST_TYPES, mergePostMatchMeta, postToView } from './postsApi.js'
@@ -120,6 +120,17 @@ export default function Posts() {
     const pagePosts = useAiRankedFeed
         ? filteredMatchedPosts.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
         : mergePostMatchMeta(posts, matchRawPosts)
+    const tr = useAutoTranslate(
+        pagePosts.flatMap((p) => [
+            typeof p.org === 'object' ? p.org.en : p.org,
+            p.title?.en,
+            p.text?.en,
+            p.details?.en,
+            p.attachedEvent?.title?.en,
+            p.attachedEvent?.prize?.en,
+        ]),
+        language,
+    )
     const goToPage = (n) => {
         setPage(n)
         window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -322,7 +333,7 @@ export default function Posts() {
                                         <div className="flex items-center gap-3.5 min-w-0">
                                             {/* Organization Avatar */}
                                             {(() => {
-                                                const orgName = typeof post.org === 'object' ? (ar ? post.org.ar : post.org.en) : post.org
+                                                const orgName = tr(typeof post.org === 'object' ? (ar ? post.org.ar : post.org.en) : post.org)
                                                 return (
                                                     <>
                                                         <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-primary/15 to-primary/5 border border-primary/20 flex items-center justify-center font-bold text-primary text-base shrink-0 shadow-inner overflow-hidden">
@@ -372,14 +383,14 @@ export default function Posts() {
                                     {/* Announcement Title & Content */}
                                     <div className="space-y-2">
                                         <h2 className="text-base sm:text-lg font-bold text-on-surface leading-snug">
-                                            {ar ? post.title.ar : post.title.en}
+                                            {tr(ar ? post.title.ar : post.title.en)}
                                         </h2>
                                         <p className="text-sm text-on-surface-variant leading-relaxed font-normal">
-                                            {ar ? post.text.ar : post.text.en}
+                                            {tr(ar ? post.text.ar : post.text.en)}
                                         </p>
                                         {post.details && isExpanded && (
                                             <p className="text-sm text-on-surface-variant/90 leading-relaxed pt-2 border-t border-outline-variant/30 animate-fadeIn">
-                                                {ar ? post.details.ar : post.details.en}
+                                                {tr(ar ? post.details.ar : post.details.en)}
                                             </p>
                                         )}
                                     </div>
@@ -405,12 +416,12 @@ export default function Posts() {
                                                     <span>{ar ? 'الفرصة المرتبطة بهذا الإعلان:' : 'Linked Opportunity:'}</span>
                                                 </div>
                                                 <h4 className="font-bold text-sm text-on-surface">
-                                                    {ar ? post.attachedEvent.title.ar : post.attachedEvent.title.en}
+                                                    {tr(ar ? post.attachedEvent.title.ar : post.attachedEvent.title.en)}
                                                 </h4>
                                                 {(post.attachedEvent.date || post.attachedEvent.prize) && (
                                                     <div className="flex items-center gap-3 text-xs text-on-surface-variant">
                                                         {post.attachedEvent.date && <span>📅 {ar ? post.attachedEvent.date.ar : post.attachedEvent.date.en}</span>}
-                                                        {post.attachedEvent.prize && <span>🎁 {ar ? post.attachedEvent.prize.ar : post.attachedEvent.prize.en}</span>}
+                                                        {post.attachedEvent.prize && <span>🎁 {tr(ar ? post.attachedEvent.prize.ar : post.attachedEvent.prize.en)}</span>}
                                                     </div>
                                                 )}
                                             </div>
@@ -523,7 +534,6 @@ export default function Posts() {
                     </nav>
                 )}
             </main>
-            <AppFooter />
         </>
     )
 }

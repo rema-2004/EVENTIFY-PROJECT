@@ -1,12 +1,12 @@
 import { motion } from 'framer-motion'
 import AppLangToggle from '../../components/app/AppLangToggle'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import SkillFilter from '../../components/shared/SkillFilter'
 import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { teamService } from '../../services/user/teamService.js'
 import { eventService } from '../../services/user/eventService.js'
 import { useAuth } from '../../hooks/useAuth'
@@ -60,6 +60,7 @@ export default function Teams() {
     const [loading, setLoading] = useState(Boolean(eventSlug))
     const [loadError, setLoadError] = useState('')
     const [joiningId, setJoiningId] = useState(null)
+    const tr = useAutoTranslate(TEAMS.flatMap((t) => [t.desc?.en]), language)
 
     useEffect(() => {
         if (!eventSlug) return undefined
@@ -365,7 +366,7 @@ export default function Teams() {
                                         {ar ? `القائد: ${team.leader.ar}` : `Leader: ${team.leader.en}`}
                                     </p>
                                     <p className="text-body-md text-on-surface-variant mb-6 flex-grow">
-                                        {ar ? team.desc.ar : team.desc.en}
+                                        {tr(ar ? team.desc.ar : team.desc.en)}
                                     </p>
                                     <div className="flex flex-wrap gap-2 mb-8">
                                         {team.skills.map((s) => (
@@ -412,7 +413,6 @@ export default function Teams() {
                         )}
                     </div>
                 </main>
-                <AppFooter />
             </div>
 
             {details.open && (() => {

@@ -294,39 +294,45 @@ async def test_provider_connection(provider: dict) -> dict:
     return {"ok": True, **result}
 
 
+_LLM_CACHE: dict[tuple[str, str, str, str], object] = {}
+
+
 def build_langchain_chat_model(provider: dict):
-    """Instantiate a LangChain BaseChatModel for OpenAI, Gemini, or Ollama."""
+    """Instantiate (or reuse cached) LangChain BaseChatModel for OpenAI, Gemini, or Ollama."""
     pid = provider.get("id")
     model = str(provider.get("model") or "").strip()
+    key = str(provider.get("key") or "").strip()
+    url = str(provider.get("url") or "http://localhost:11434").strip().rstrip("/")
+    key_sig = hashlib.sha256(key.encode("utf-8")).hexdigest()[:16] if key else ""
+    cache_key = (str(pid or ""), model, key_sig, url)
+    cached = _LLM_CACHE.get(cache_key)
+    if cached is not None:
+        return cached
 
     if pid == "openai":
         from langchain_openai import ChatOpenAI
 
-        key = str(provider.get("key") or "").strip()
         if not key or "•" in key:
             raise ProviderCallError("OpenAI API key is missing.")
-        return ChatOpenAI(api_key=key, model=model or "gpt-4o", temperature=0.35, timeout=60)
-
-    if pid == "gemini":
+        inst = ChatOpenAI(api_key=key, model=model or "gpt-4o", temperature=0.35, timeout=60)
+    elif pid == "gemini":
         from langchain_google_genai import ChatGoogleGenerativeAI
 
-        key = str(provider.get("key") or "").strip()
         if not key or "•" in key:
             raise ProviderCallError("Google Gemini API key is missing.")
-        return ChatGoogleGenerativeAI(
+        inst = ChatGoogleGenerativeAI(
             google_api_key=key,
             model=model or "gemini-flash-lite-latest",
             temperature=0.35,
             timeout=30,
             max_retries=1,
+            max_output_tokens=1024,
         )
-
-    if pid == "ollama":
+    elif pid == "ollama":
         from langchain_ollama import ChatOllama
 
-        url = str(provider.get("url") or "http://localhost:11434").strip().rstrip("/")
         is_tiny = any(tag in model for tag in ("0.5b", "1b", "1.5b"))
-        return ChatOllama(
+        inst = ChatOllama(
             base_url=url,
             model=model or "qwen2.5:0.5b",
             temperature=0.3,
@@ -334,8 +340,13 @@ def build_langchain_chat_model(provider: dict):
             repeat_penalty=1.22,
             keep_alive="15m",
         )
+    else:
+        raise ProviderCallError(f"Unsupported provider '{pid}'.")
 
-    raise ProviderCallError(f"Unsupported provider '{pid}'.")
+    if len(_LLM_CACHE) >= 16:
+        _LLM_CACHE.pop(next(iter(_LLM_CACHE)), None)
+    _LLM_CACHE[cache_key] = inst
+    return inst
 
 
 EMBED_DIM = 768
@@ -430,6 +441,9 @@ def _cache_key(sig: str, task_type: str, text: str) -> str:
     return f"{sig}:{task_type}:{digest}"
 
 
+_GEMINI_EMBED_CLIENTS: dict[str, object] = {}
+
+
 async def embed_texts(
     provider: Optional[dict],
     texts: list[str],
@@ -476,7 +490,10 @@ async def embed_texts(
         if pid == "gemini":
             from google import genai
 
-            client = genai.Client(api_key=key, http_options={"timeout": 20000})
+            client = _GEMINI_EMBED_CLIENTS.get(key)
+            if client is None:
+                client = genai.Client(api_key=key, http_options={"timeout": 20000})
+                _GEMINI_EMBED_CLIENTS[key] = client
 
             async def _run_gemini_batch(start_idx: int, batch: list[str]) -> tuple[int, list[Optional[list[float]]]]:
                 resp = await client.aio.models.embed_content(

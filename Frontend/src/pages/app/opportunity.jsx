@@ -1,9 +1,9 @@
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import EventRafeeqModal from '../../components/app/EventRafeeqModal'
 import { useState, useEffect } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
 import {
@@ -11,95 +11,6 @@ import {
     formatDateRange, apiErrorMessage, typeMeta, fetchAllPages, daysUntil,
 } from './studentApi.js'
 import { resolveFallbackCover } from '../../utils/eventCovers.js'
-
-// Fallback detail content by category — about/requirements text is a function of
-// (cat, title); everything else is a static template keyed by category.
-const FALLBACK_DETAILS_BY_CATEGORY = {
-    course: {
-        about: {
-            ar: (title) => `برنامج تعليمي متكامل في "${title}" صُمم لتمكينك من إتقان المفاهيم الأساسية والتطبيقات العملية عبر وحدات تعليمية تفاعلية واختبارات قياس مستوى.`,
-            en: (title) => `A structured training course in "${title}" designed to equip you with fundamental concepts and practical skills through interactive modules and exercises.`,
-        },
-        requirements: [
-            { en: 'Curiosity and commitment to complete the modules', ar: 'الرغبة والشغف بإكمال الوحدات التعليمية' },
-            { en: 'Laptop or tablet with internet access', ar: 'جهاز حاسوب أو لوحي مع اتصال إنترنت مستقر' },
-            { en: 'Completion of self-paced assignments', ar: 'تسليم التطبيقات والتمارين الذاتية المقررة' },
-        ],
-        skills: [
-            { label: { en: 'Self Learning', ar: 'تعلّم ذاتي' }, matched: true },
-            { label: { en: 'Practical Labs', ar: 'مختبرات عملية' }, matched: true },
-            { label: { en: 'Domain Foundations', ar: 'أساسيات المجال' }, matched: true },
-        ],
-        dates: { ar: 'دراسة ذاتية (متاحة فوراً)', en: 'Self-Paced (Instant Access)' },
-        location: { ar: 'المنصة التعليمية أونلاين', en: 'Online Learning Platform' },
-        reward: { ar: 'شهادة إتمام معتمدة قابلة للمشاركة', en: 'Verified Completion Certificate' },
-    },
-    workshop: {
-        about: {
-            ar: (title) => `ورشة عمل تفاعلية وتطبيقية تركز على التطبيق المباشر وبناء نماذج حقيقية في "${title}" بمساعدة وتوجيه مدربين متخصصين.`,
-            en: (title) => `A hands-on practical workshop focusing on live experimentation and real-world implementation in "${title}" with expert guidance.`,
-        },
-        requirements: [
-            { en: 'Familiarity with foundational principles', ar: 'معرفة أولية بالمبادئ العامة للمجال' },
-            { en: 'Pre-installed required development tools', ar: 'تجهيز بيئة وأدوات العمل الموصى بها قبل بدء الجلسة' },
-            { en: 'Active participation during live labs', ar: 'المشاركة الفعالة والتطبيق المباشر أثناء الورشة' },
-        ],
-        skills: [
-            { label: { en: 'Hands-on Labs', ar: 'تطبيق عملي مباشر' }, matched: true },
-            { label: { en: 'Interactive Building', ar: 'بناء تفاعلي' }, matched: true },
-            { label: { en: 'Problem Solving', ar: 'حل المشكلات' }, matched: true },
-        ],
-        dates: { ar: 'ورشة مكثفة (نهاية الأسبوع)', en: 'Intensive Weekend Workshop' },
-        location: { ar: 'قاعة افتراضية تفاعلية', en: 'Interactive Virtual Room' },
-        reward: { ar: 'شهادة حضور ومشاريع تطبيقية', en: 'Attendance Certificate & Project Code' },
-    },
-    event: {
-        about: {
-            ar: (title) => `لقاء وفعالية مميزة تجمع المهتمين والخبراء لمناقشة أحدث المستجدات والفرص في "${title}" مع فقرات حوارية وفرص تواصل مهني.`,
-            en: (title) => `An engaging event connecting community members and experts to discuss key insights and upcoming trends in "${title}".`,
-        },
-        requirements: [
-            { en: 'Confirmed online registration ticket', ar: 'تأكيد التسجيل الإلكتروني المسبق' },
-            { en: 'Timely attendance to scheduled sessions', ar: 'الحضور في الوقت المحدد لبدء الجلسات' },
-            { en: 'Active engagement in Q&A segments', ar: 'التفاعل الإيجابي في فقرات الأسئلة والنقاش' },
-        ],
-        skills: [
-            { label: { en: 'Networking', ar: 'بناء العلاقات المهنية' }, matched: true },
-            { label: { en: 'Industry Insights', ar: 'رؤى من الصناعة' }, matched: true },
-            { label: { en: 'Community Exchange', ar: 'تبادل الخبرات المجتمعية' }, matched: true },
-        ],
-        dates: { ar: 'جلسة مسائية (مباشرة)', en: 'Evening Live Session' },
-        location: { ar: 'بث حي عالي الدقة وتجمع افتراضي', en: 'HD Livestream & Virtual Lounge' },
-        reward: { ar: 'تذكرة حضور مجانية بالكامل', en: 'Free Digital Pass' },
-    },
-    competition: {
-        about: {
-            ar: (title) => `تحدٍّ تنافسي ملهم في "${title}" يهدف إلى تحفيز الابتكار وتطوير حلول برمجية وتقنية ذات أثر حقيقي للمراكز الفائزة.`,
-            en: (title) => `An exciting competitive challenge in "${title}" driving tech innovation and prototype creation for awards and recognition.`,
-        },
-        requirements: [
-            { en: 'Relevant technical and analytical problem solving skills', ar: 'مهارات تقنية وتحليلية مناسبة لحل التحدي' },
-            { en: 'Deliver a working prototype before deadline', ar: 'تسليم نموذج أولي عامل قبل انتهاء الموعد المحدد' },
-            { en: 'Adherence to code of conduct and rules', ar: 'الالتزام بقواعد المنافسة وميثاق الأخلاقيات' },
-        ],
-        skills: [
-            { label: { en: 'Software Development', ar: 'تطوير البرمجيات' }, matched: true },
-            { label: { en: 'Innovation', ar: 'الابتكار' }, matched: true },
-            { label: { en: 'Rapid Prototyping', ar: 'النماذج الأولية السريعة' }, matched: true },
-        ],
-        dates: { ar: 'تحدي لمدة 48 ساعة', en: '48-Hour Sprint Challenge' },
-        location: { ar: 'عن بُعد (Remote)', en: 'Remote' },
-        reward: { ar: 'جوائز نقدية وشهادات تقديرية', en: 'Cash Prizes & Certificates' },
-    },
-}
-
-const getCategoryFallbackDetails = (cat, title) => {
-    const template = FALLBACK_DETAILS_BY_CATEGORY[cat] || FALLBACK_DETAILS_BY_CATEGORY.competition
-    return {
-        ...template,
-        about: { ar: template.about.ar(title), en: template.about.en(title) },
-    }
-}
 
 // Category-dependent copy/icons repeated across the page's badges, headings and CTA button.
 // Competition (the default) has no entry here because its participation label/icon
@@ -196,19 +107,35 @@ export default function Opportunity() {
     }, [slug])
 
     const comp = (event && eventToCard(event, ar)) || initial || {
-        id: slug, slug, title: '', cat: 'event', participationType: 'both', match: 90, sub: '',
+        id: slug, slug, title: '', cat: 'event', participationType: 'both', match: null, sub: '',
     }
 
-    const fallbackInfo = getCategoryFallbackDetails(comp.cat, comp.title)
     const realRequirements = splitRequirements(comp.requirements).map((r) => ({ en: r, ar: r }))
+    const tr = useAutoTranslate(
+        [
+            comp.title,
+            comp.org,
+            comp.location,
+            comp.prize,
+            comp.description,
+            ...realRequirements.map((r) => r.en),
+            ...similar.flatMap((ev) => [ev.title, ev.location]),
+        ],
+        language,
+    )
     const dateText = formatDateRange(comp.startIso, comp.endIso, ar)
+    const realSkills = Array.isArray(comp.matchedSkills) && comp.matchedSkills.length > 0
+        ? comp.matchedSkills.map((s) => ({ label: s, matched: true }))
+        : (comp.inferredFieldLabel ? [{ label: comp.inferredFieldLabel, matched: Boolean(comp.sameField) }] : [])
     const info = {
-        ...fallbackInfo,
-        about: comp.description ? { ar: comp.description, en: comp.description } : fallbackInfo.about,
-        requirements: realRequirements.length > 0 ? realRequirements : fallbackInfo.requirements,
-        dates: dateText ? { ar: dateText, en: dateText } : fallbackInfo.dates,
-        location: comp.location ? { ar: comp.location, en: comp.location } : fallbackInfo.location,
-        reward: comp.prize ? { ar: comp.prize, en: comp.prize } : fallbackInfo.reward,
+        about: comp.description
+            ? { ar: tr(comp.description), en: tr(comp.description) }
+            : { ar: 'لا يوجد وصف متاح لهذه الفرصة.', en: 'No description available for this opportunity.' },
+        requirements: realRequirements.map((r) => ({ en: tr(r.en), ar: tr(r.ar) })),
+        skills: realSkills,
+        dates: dateText ? { ar: dateText, en: dateText } : { ar: 'غير محدد', en: 'Not specified' },
+        location: comp.location ? { ar: tr(comp.location), en: tr(comp.location) } : { ar: 'غير محدد', en: 'Not specified' },
+        reward: comp.prize ? { ar: tr(comp.prize), en: tr(comp.prize) } : { ar: 'غير محدد', en: 'Not specified' },
     }
     const catLabels = CATEGORY_LABELS[comp.cat] || DEFAULT_CATEGORY_LABELS
     // Competition is the only category where participation icon/label vary by team vs solo.
@@ -355,14 +282,13 @@ export default function Opportunity() {
                         </Link>
                     </div>
                 </main>
-                <AppFooter />
             </>
         )
     }
 
     return (
         <>
-            <AppPageHead title={`${comp.title} | EVENTIFY`} />
+            <AppPageHead title={`${tr(comp.title)} | EVENTIFY`} />
 
             {/* Toast */}
             {toast && (
@@ -383,7 +309,7 @@ export default function Opportunity() {
                     </Link>
                     <span>/</span>
                     <span className="text-on-surface">
-                        {comp.title}
+                        {tr(comp.title)}
                     </span>
                 </div>
 
@@ -452,17 +378,17 @@ export default function Opportunity() {
                             </div>
 
                             <h1 className="font-headline-xl text-headline-xl mt-1">
-                                {comp.title}
+                                {tr(comp.title)}
                             </h1>
                             <p className="font-body-md text-body-md text-on-surface-variant mt-2">
                                 {comp.org ? (
                                     <>
                                         {ar ? 'بواسطة ' : 'By '}
                                         {comp.orgSlug ? (
-                                            <Link className="font-semibold text-on-surface hover:text-primary hover:underline" to={organizationUrl(comp.orgSlug)}>{comp.org}</Link>
-                                        ) : comp.org}
+                                            <Link className="font-semibold text-on-surface hover:text-primary hover:underline" to={organizationUrl(comp.orgSlug)}>{tr(comp.org)}</Link>
+                                        ) : tr(comp.org)}
                                     </>
-                                ) : comp.sub}
+                                ) : [tr(comp.org), tr(comp.location)].filter(Boolean).join(' · ') || comp.sub}
                             </p>
                             <div className={`flex flex-wrap items-center gap-4 mt-4 text-on-surface-variant font-label-sm`}>
                                 <span className="flex items-center gap-1">
@@ -503,14 +429,20 @@ export default function Opportunity() {
                             <h2 className="font-headline-md text-headline-md">
                                 {ar ? catLabels.requirementsTitle.ar : catLabels.requirementsTitle.en}
                             </h2>
-                            <ul className="space-y-2 font-body-md text-body-md text-on-surface-variant">
-                                {info.requirements.map((req, i) => (
-                                    <li key={req.en} className={`row-animated flex items-start gap-2 ${ar ? 'text-right' : ''} hover:translate-x-1 transition-transform duration-200`} style={{ '--stagger-idx': i }}>
-                                        <span className="material-symbols-outlined text-tertiary text-[20px] shrink-0" style={{ fontVariationSettings: '"FILL" 1' }}>check_circle</span>
-                                        {ar ? req.ar : req.en}
-                                    </li>
-                                ))}
-                            </ul>
+                            {info.requirements.length > 0 ? (
+                                <ul className="space-y-2 font-body-md text-body-md text-on-surface-variant">
+                                    {info.requirements.map((req, i) => (
+                                        <li key={req.en} className={`row-animated flex items-start gap-2 ${ar ? 'text-right' : ''} hover:translate-x-1 transition-transform duration-200`} style={{ '--stagger-idx': i }}>
+                                            <span className="material-symbols-outlined text-tertiary text-[20px] shrink-0" style={{ fontVariationSettings: '"FILL" 1' }}>check_circle</span>
+                                            {ar ? req.ar : req.en}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="font-body-md text-body-md text-on-surface-variant">
+                                    {ar ? 'لا توجد متطلبات محددة.' : 'No specific requirements listed.'}
+                                </p>
+                            )}
                         </div>
 
                         {/* Skills */}
@@ -519,7 +451,7 @@ export default function Opportunity() {
                                 {ar ? 'المهارات والمجالات المستفادة' : 'Skills & Topics Covered'}
                             </h2>
                             <div className={`flex flex-wrap gap-2`}>
-                                {info.skills.map((skill, i) => {
+                                {info.skills.length > 0 ? info.skills.map((skill, i) => {
                                     const label = typeof skill.label === 'string' ? skill.label : (ar ? skill.label.ar : skill.label.en)
                                     return (
                                         <span
@@ -532,7 +464,11 @@ export default function Opportunity() {
                                             {label}
                                         </span>
                                     )
-                                })}
+                                }) : (
+                                    <span className="font-body-md text-body-md text-on-surface-variant">
+                                        {ar ? 'لم تُحدد مهارات مرتبطة بعد.' : 'No linked skills listed yet.'}
+                                    </span>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -857,8 +793,8 @@ export default function Opportunity() {
                                             <span className={`material-symbols-outlined ${meta.iconColor}`}>{meta.icon}</span>
                                         </div>
                                         <div className={ar ? 'text-right' : ''}>
-                                            <p className="font-label-md text-label-md group-hover:text-primary transition-colors">{ev.title}</p>
-                                            <p className="font-label-sm text-label-sm text-on-surface-variant">{card.type}{card.location ? ` · ${card.location}` : ''}</p>
+                                            <p className="font-label-md text-label-md group-hover:text-primary transition-colors">{tr(ev.title)}</p>
+                                            <p className="font-label-sm text-label-sm text-on-surface-variant">{card.type}{card.location ? ` · ${tr(card.location)}` : ''}</p>
                                         </div>
                                     </Link>
                                 )
@@ -877,8 +813,6 @@ export default function Opportunity() {
                 eventScope={rafeeqEventScope}
                 ar={ar}
             />
-
-            <AppFooter />
         </>
     )
 }

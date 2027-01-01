@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion'
 import AppLangToggle from '../../components/app/AppLangToggle'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { Link, useNavigate } from 'react-router-dom'
@@ -399,7 +398,6 @@ export default function Notifications() {
                         )}
                     </div>
                 </main>
-                <AppFooter />
             </div>
         </>
     )

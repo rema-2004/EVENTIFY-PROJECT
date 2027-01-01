@@ -1,5 +1,4 @@
 import AppLangToggle from '../../components/app/AppLangToggle'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { Link, useLocation } from 'react-router-dom'
 import SuccessConfetti from '../../components/shared/SuccessConfetti'
@@ -328,8 +327,6 @@ export default function RegistrationSuccess() {
                         </div>
                     </div>
                 </main>
-
-                <AppFooter />
             </div>
         </>
     )

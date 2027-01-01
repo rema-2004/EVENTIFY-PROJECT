@@ -383,15 +383,7 @@ export default function UploadCV() {
                     <span>EVENTIFY</span>
                 </div>
 
-                <button
-                    type="button"
-                    onClick={() => navigate('/app/wizard-form')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-black/[0.03] dark:bg-white/5 hover:bg-[color:var(--accent)]/20 text-xs text-gray-700 dark:text-gray-300 hover:text-[color:var(--accent-light)] transition-all border border-black/10 dark:border-white/10 font-semibold cursor-pointer"
-                    title={ar ? 'تخطي الرفع وتعبئة البيانات يدوياً' : 'Skip upload and fill manually instead'}
-                >
-                    <span className="material-symbols-outlined text-[15px]">edit_note</span>
-                    <span>{ar ? 'تعبئة يدوياً' : 'Fill Manually Instead'}</span>
-                </button>
+                <div className="w-[72px]" aria-hidden="true" />
             </div>
 
             {/* STAGE 1: Dropzone / Select File (Spacious max-w-4xl) */}
@@ -465,25 +457,6 @@ export default function UploadCV() {
                             {saveError}
                         </div>
                     )}
-
-                    {/* Quick Demo & Alt Options */}
-                    <div className="text-center space-y-3">
-                        <div className="pt-2 border-t border-black/5 dark:border-white/5">
-                            <button
-                                type="button"
-                                onClick={() => navigate('/app/wizard-form')}
-                                className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-gray-500 dark:text-gray-400 hover:text-[color:var(--accent-light)] transition-colors group cursor-pointer"
-                            >
-                                <span>{ar ? 'ليس لديك سيرة ذاتية جاهزة؟' : "Don't have a resume ready?"}</span>
-                                <span className="text-[color:var(--accent)] underline underline-offset-4 group-hover:text-[color:var(--accent-light)] inline-flex items-center gap-0.5">
-                                    {ar ? 'تعبئة البيانات يدوياً بدلاً من ذلك' : 'Fill manually instead'}
-                                    <span className="material-symbols-outlined text-[14px]">
-                                        {ar ? 'arrow_back' : 'arrow_forward'}
-                                    </span>
-                                </span>
-                            </button>
-                        </div>
-                    </div>
                 </div>
             )}
 

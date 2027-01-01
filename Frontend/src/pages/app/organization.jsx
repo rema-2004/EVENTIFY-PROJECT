@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import OrgProfileView from '../../components/org/OrgProfileView'
 import { sortPrograms } from '../../components/org/programOrder.js'
 import '../../styles/org/org-profile.css'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { organizationService } from '../../services/user/organizationService.js'
 import { ammanYear } from '../../utils/dateTime'
 import { opportunityUrl, typeMeta } from './studentApi.js'
@@ -44,7 +44,17 @@ export default function OrganizationProfile() {
     const notFound = current && !orgInfo
 
     // Arabic comma only between Arabic place names ("Amman, Jordan" stays Latin).
-    const placeParts = [orgInfo?.city, orgInfo?.country].filter(Boolean)
+    const trDb = useAutoTranslate(
+        [
+            orgInfo?.name,
+            orgInfo?.description,
+            orgInfo?.city,
+            orgInfo?.country,
+            ...(events || []).flatMap((ev) => [ev.title, ev.location]),
+        ],
+        language,
+    )
+    const placeParts = [trDb(orgInfo?.city), trDb(orgInfo?.country)].filter(Boolean)
     const location = placeParts.join(placeParts.some(x => /[\u0600-\u06FF]/.test(x)) ? '، ' : ', ')
     const typeLabel = orgInfo?.type ? (ar ? ORG_TYPE_AR[orgInfo.type] || orgInfo.type : orgInfo.type) : ''
 
@@ -53,8 +63,8 @@ export default function OrganizationProfile() {
         const typeLabel = typeMeta(ev.type).label[ar ? 'ar' : 'en']
         return {
             key: ev.slug,
-            name: ev.title,
-            meta: [ar ? typeLabel : typeLabel.charAt(0) + typeLabel.slice(1).toLowerCase(), ev.location].filter(Boolean).join(' · '),
+            name: trDb(ev.title),
+            meta: [ar ? typeLabel : typeLabel.charAt(0) + typeLabel.slice(1).toLowerCase(), trDb(ev.location)].filter(Boolean).join(' · '),
             type: ev.type,
             href: opportunityUrl(ev.slug),
         }
@@ -112,13 +122,13 @@ export default function OrganizationProfile() {
                         <OrgProfileView
                             ar={ar}
                             org={{
-                                name: orgInfo.name,
+                                name: trDb(orgInfo.name),
                                 logo: orgInfo.logo,
                                 verified: Boolean(orgInfo.is_verified),
                                 typeLabel,
                                 location,
                                 joinedYear: orgInfo.joined_at ? ammanYear(orgInfo.joined_at) : null,
-                                description: orgInfo.description,
+                                description: trDb(orgInfo.description),
                                 website: orgInfo.website,
                             }}
                             hideEmail
@@ -149,7 +159,6 @@ export default function OrganizationProfile() {
                         />
                     )}
                 </main>
-                <AppFooter />
             </div>
         </>
     )

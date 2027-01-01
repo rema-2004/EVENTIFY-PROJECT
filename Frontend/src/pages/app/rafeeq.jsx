@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { useLanguage } from '../../hooks/useLanguage'
-import { getSession, getToken } from '../../services/api'
+import { getSession } from '../../services/api'
 import { rafeeqService } from '../../services/rafeeqService'
 import {
     detectTextLanguage,
@@ -14,54 +14,19 @@ import {
 } from '../../services/rafeeqSpeech'
 
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
-const CHATS_STORAGE_PREFIX = 'eventify_rafeeq_chats_v2_'
-const MEMORIES_STORAGE_PREFIX = 'eventify_rafeeq_memories_v2_'
 const CHAT_RETENTION_DAYS = 30
 const CHAT_RETENTION_MS = CHAT_RETENTION_DAYS * 24 * 60 * 60 * 1000
 const SESSION_SEED = Date.now().toString(36)
 
-function storageScopeSuffix() {
-    const token = getToken() || ''
-    const participant = (() => {
-        try { return localStorage.getItem('eventify_current_participant') || '' } catch { return '' }
-    })()
-    const acct = getSession()?.accountType || 'guest'
-    const tokenTail = token ? token.slice(-12) : 'anon'
-    return `${acct}_${participant || tokenTail}`
-}
-
-function getChatsStorageKey() {
-    return `${CHATS_STORAGE_PREFIX}${storageScopeSuffix()}`
-}
-
-function getMemoriesStorageKey() {
-    return `${MEMORIES_STORAGE_PREFIX}${storageScopeSuffix()}`
-}
-
-// Drop legacy unscoped keys from older builds so no previous user's cache ever leaks.
+// Drop any legacy localStorage caches so conversations & memories live strictly in the database.
 try {
-    localStorage.removeItem('eventify_rafeeq_chats_v1')
-    localStorage.removeItem('eventify_rafeeq_memories_v1')
+    for (let i = localStorage.length - 1; i >= 0; i -= 1) {
+        const k = localStorage.key(i)
+        if (k && k.startsWith('eventify_rafeeq_')) {
+            localStorage.removeItem(k)
+        }
+    }
 } catch { /* ignore */ }
-
-function loadMemories() {
-    try {
-        const raw = localStorage.getItem(getMemoriesStorageKey())
-        if (!raw) return []
-        const parsed = JSON.parse(raw)
-        return Array.isArray(parsed) ? parsed : []
-    } catch {
-        return []
-    }
-}
-
-function saveMemories(memories) {
-    try {
-        localStorage.setItem(getMemoriesStorageKey(), JSON.stringify(memories))
-    } catch {
-        // Ignore storage quota errors
-    }
-}
 
 function sortChats(list) {
     return [...list].sort((a, b) => {
@@ -102,25 +67,6 @@ function formatChatRetention(chat, ar, nowMs = Date.now()) {
     return {
         label: ar ? `متبقي ${hours} ساعة` : `${hours}h left`,
         isSoon: true,
-    }
-}
-
-function loadChats() {
-    try {
-        const raw = localStorage.getItem(getChatsStorageKey())
-        if (!raw) return []
-        const parsed = JSON.parse(raw)
-        return pruneExpiredChats(parsed)
-    } catch {
-        return []
-    }
-}
-
-function saveChats(chats) {
-    try {
-        localStorage.setItem(getChatsStorageKey(), JSON.stringify(chats))
-    } catch {
-        // Ignore storage quota errors
     }
 }
 
@@ -290,29 +236,6 @@ function RichMessageContent({ text }) {
     )
 }
 
-function buildDemoReply(promptText, ar) {
-    const q = promptText.toLowerCase()
-    if (q.includes('cv') || q.includes('سير')) {
-        return {
-            text: ar
-                ? 'اطّلعت على ملفك: مهاراتك في الذكاء الاصطناعي وتطوير الويب قوية جداً، وإضافة مشروع تطبيقي حديث سترفع نسبة تطابقك في الفرص التقنية إلى أكثر من 92%.'
-                : 'I checked your profile: your AI and web development skills are strong. Adding one recent applied project can boost your match score past 92%.',
-        }
-    }
-    if (q.includes('team') || q.includes('فريق')) {
-        return {
-            text: ar
-                ? 'يوجد حالياً 3 فرق تبحث عن أعضاء بمهارات برمجية وتحليل بيانات للمشاركة في تحديات هذا الشهر. يمكنك استعراضها وطلب الانضمام فوراً.'
-                : 'There are currently 3 active teams looking for software and data members for this month’s challenges. You can review them and send a join request right away.',
-        }
-    }
-    return {
-        text: ar
-            ? 'بناءً على اهتماماتك، أنصحك باستكشاف تحدي الابتكار العالمي وورش العمل التفاعلية القادمة هذا الأسبوع.'
-            : 'Based on your interests, I recommend checking out the Global AI Innovation Challenge and this week’s interactive workshops.',
-    }
-}
-
 function PeekingRobot({ phase, typingLength, ar }) {
     const scanOffset = ((typingLength % 12) - 6) * 0.45
     const pupilX = phase === 'watching'
@@ -433,8 +356,8 @@ export default function Rafeeq() {
     const { refresh: refreshAuth } = useAuth()
     const ar = language === 'ar'
 
-    const [chats, setChats] = useState(loadChats)
-    const [memories, setMemories] = useState(loadMemories)
+    const [chats, setChats] = useState([])
+    const [memories, setMemories] = useState([])
     const [activeChatId, setActiveChatId] = useState(null)
     const [sidebarOpen, setSidebarOpen] = useState(() => (
         typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
@@ -495,10 +418,6 @@ export default function Rafeeq() {
     }, [])
 
     useEffect(() => {
-        saveChats(chats)
-    }, [chats])
-
-    useEffect(() => {
         const timer = window.setInterval(() => {
             setChats((prev) => {
                 const next = pruneExpiredChats(prev)
@@ -507,10 +426,6 @@ export default function Rafeeq() {
         }, 60 * 1000)
         return () => window.clearInterval(timer)
     }, [])
-
-    useEffect(() => {
-        saveMemories(memories)
-    }, [memories])
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -752,7 +667,11 @@ export default function Rafeeq() {
 
         if (requestEpochRef.current !== myEpoch) return
 
-        const replyText = apiRes?.reply || buildDemoReply(clean, ar).text
+        const replyText = apiRes?.reply || (
+            ar
+                ? 'تعذّر الاتصال بخادم رفيق أو قاعدة البيانات حالياً. تأكد من تشغيل الخادم وأعد المحاولة.'
+                : 'Could not reach Rafeeq server or database right now. Please ensure the backend is running and try again.'
+        )
         setIsThinking(false)
 
         if (apiRes?.fromServer && Array.isArray(apiRes?.actions) && apiRes.actions.some((a) => a.ok)) {

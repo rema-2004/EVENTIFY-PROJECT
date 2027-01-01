@@ -2,7 +2,12 @@
 import re
 from typing import Any, Optional
 
-from agent.guardrails import _AUTO_EVENT_SUMMARY_MARKER, _norm_ar
+from agent.guardrails import (
+    _AUTO_EVENT_SUMMARY_MARKER,
+    _SHORT_ACK_OR_GREETING_RE,
+    _is_off_topic_query,
+    _norm_ar,
+)
 from rag.text_utils import tokenize
 
 
@@ -157,11 +162,15 @@ def _build_scoped_refusal_reply(language: str, ev: dict, voice_mode: bool = Fals
 def _is_on_topic_for_scoped_fallback(qn: str, ev: dict) -> bool:
     if not qn or _AUTO_EVENT_SUMMARY_MARKER.lower() in qn:
         return True
+    if _is_off_topic_query(qn):
+        return False
+    if _SHORT_ACK_OR_GREETING_RE.match(qn):
+        return True
     other_ev_cue = re.search(r"(?:فعاليات\s*ثاني|فرص\s*ثاني|مسابقات\s*غيرها|غير\s*ه[ذد]ه|other\s+event|other\s+opportunit|another\s+event)", qn)
     if other_ev_cue:
         return False
     event_cues = re.compile(
-        r"(?:ملخص|لخص|خلاصه|فكره|فكر|افكار|اقترح|مقترح|مشروع|مشاريع|تطبيق|استعد|تحضير|خطه|تفاصيل|موعد|متى|تاريخ|تنتهي|تبدأ|مكان|موقع|اونلاين|حضور|شروط|متطلب|تحتاج|تطلب|مناسب|تناسب|يناسب|مهارات|سي\s*في|سيره|تخصص|خبرات|جائزه|جوائز|شهاده|شهادات|مزايا|سجل|تسجيل|انضم|فريق|فرق|افرقه|تيم|تشكيل|اعضاء|شواغر|كم|منظم|جهه|حفظ|احفظ|ممكن\s*اسال|وضح|فهم|اشرح|اكثر|هذي|هذه|هادي|هاي|summar|detail|when|date|deadline|where|location|online|require|skill|cv|resume|fit|match|idea|brainstorm|suggest|project|prep|prepare|prize|certif|register|apply|team|teammate|join|who|host|save|more|this\s+event)",
+        r"(?:ملخص|لخص|خلاصه|فكره|فكر|افكار|مقترح|مشروع|مشاريع|تطبيق|استعد|تحضير|خطه|تفاصيل|موعد|متى|تاريخ|تنتهي|تبدأ|مكان|موقع|اونلاين|حضور|شروط|متطلب|تحتاج|تطلب|مناسب|تناسب|يناسب|مهارات|سي\s*في|سيره|تخصص|خبرات|جائزه|جوائز|شهاده|شهادات|مزايا|سجل|تسجيل|انضم|فريق|فرق|افرقه|تيم|تشكيل|اعضاء|شواغر|منظم|جهه|حفظ|احفظ|هذي|هذه|هادي|هاي|عنها|فيها|بها|الفعالي[هة]|المسابق[هة]|الدور[هة]|الورش[هة]|summar|detail|when|date|deadline|where|location|online|require|skill|cv|resume|fit|match|idea|brainstorm|suggest|project|prep|prepare|prize|certif|register|apply|team|teammate|join|who|host|save|this\s+event|about\s+it)",
         re.I,
     )
     if event_cues.search(qn):

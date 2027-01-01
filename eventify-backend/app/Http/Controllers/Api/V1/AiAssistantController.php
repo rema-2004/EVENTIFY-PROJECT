@@ -183,6 +183,57 @@ class AiAssistantController extends Controller
     }
 
     /**
+     * POST /api/v1/translate — Cached batch translation for dynamic DB strings.
+     */
+    public function translate(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'target' => ['required', 'string', 'in:ar,en'],
+            'texts' => ['required', 'array', 'max:80'],
+            'texts.*' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $target = $data['target'];
+        $unique = collect($data['texts'])
+            ->map(fn ($t) => trim((string) $t))
+            ->filter(fn ($t) => $t !== '')
+            ->unique()
+            ->values();
+
+        $translations = [];
+        $missing = [];
+        foreach ($unique as $text) {
+            $cacheKey = 'tr:' . $target . ':' . sha1($text);
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                $translations[$text] = $cached;
+            } else {
+                $missing[] = $text;
+            }
+        }
+
+        if (!empty($missing)) {
+            try {
+                $remote = $this->ai->translateBatch($missing, $target);
+                foreach ($missing as $src) {
+                    $tr = trim((string) ($remote[$src] ?? ''));
+                    if ($tr !== '') {
+                        $translations[$src] = $tr;
+                        // Only persist actual translations so a transient AI timeout never poisons cache with source text.
+                        if ($tr !== $src) {
+                            Cache::put('tr:' . $target . ':' . sha1($src), $tr, now()->addDays(30));
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                // Keep UI non-blocking if ai-service is temporarily down.
+            }
+        }
+
+        return $this->success(['target' => $target, 'translations' => $translations], 'Translated');
+    }
+
+    /**
      * POST /api/v1/ai/chat
      */
     public function chat(Request $request): JsonResponse

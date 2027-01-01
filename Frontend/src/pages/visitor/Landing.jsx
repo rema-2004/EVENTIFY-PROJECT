@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { eventService } from '../../services/user/eventService'
 import { resolveFallbackCover } from '../../utils/eventCovers.js'
 import '../../styles/visitor/Landing.css'
@@ -20,6 +21,10 @@ export default function Landing() {
   const rootRef = useRef(null)
   const hashHandledRef = useRef(false) // the effect re-runs on language change; jump to /#section only on arrival
   const [liveEvents, setLiveEvents] = useState([])
+  const trDb = useAutoTranslate(
+    liveEvents.flatMap((ev) => [ev.title, ev.organization?.name, ev.location, ev.prize, ev.description]),
+    language,
+  )
 
   useEffect(() => {
     let active = true
@@ -1020,16 +1025,18 @@ export default function Landing() {
                   course: t('landing.s122'),
                 }
                 const tagLabel = typeLabels[ev.type] || ev.type
-                const orgName = ev.organization?.name || 'EVENTIFY'
-                const locLabel = ev.location || (language === 'ar' ? 'عن بُعد' : 'Online')
+                const orgName = trDb(ev.organization?.name || 'EVENTIFY')
+                const locLabel = ev.location ? trDb(ev.location) : (language === 'ar' ? 'عن بُعد' : 'Online')
                 const dateRaw = ev.registration_deadline || ev.start_date
                 const dateLabel = dateRaw
                   ? new Date(dateRaw).toLocaleDateString(language === 'ar' ? 'ar-JO' : 'en-US', { month: 'short', day: 'numeric', year: 'numeric' })
                   : (language === 'ar' ? 'مفتوح الآن' : 'Open now')
-                const perkLabel = ev.prize
+                const perkLabel = (ev.prize ? trDb(ev.prize) : '')
                   || (ev.is_registration_open
                     ? (language === 'ar' ? 'التسجيل متاح' : 'Registration Open')
                     : (language === 'ar' ? 'مغلق / مكتمل' : 'Closed / Full'))
+                const dispTitle = trDb(ev.title)
+                const dispDesc = trDb(ev.description || '')
                 const fallbackCover = resolveFallbackCover(ev)
                 const coverSrc = ev.cover_image || fallbackCover
                 const iconCls = TYPE_ICONS[ev.type] || 'fa-calendar-days'
@@ -1040,19 +1047,19 @@ export default function Landing() {
                     className="opp-card spotlight"
                     data-type={ev.type}
                     data-id={ev.id}
-                    data-title={ev.title}
+                    data-title={dispTitle}
                     data-org={orgName}
                     data-tag={tagLabel}
                     data-loc={locLabel}
                     data-deadline={dateLabel}
                     data-perk={perkLabel}
-                    data-desc={ev.description || ''}
-                    data-desc-ar={ev.description || ''}
+                    data-desc={dispDesc}
+                    data-desc-ar={dispDesc}
                   >
                     <div className="opp-thumb">
                       <img
                         src={coverSrc}
-                        alt={ev.title}
+                        alt={dispTitle}
                         loading="lazy"
                         onError={(e) => {
                           if (e.currentTarget.dataset.fallbackApplied) return
@@ -1069,7 +1076,7 @@ export default function Landing() {
                         {' '}
                         {perkLabel}
                       </span>
-                      <h2>{ev.title}</h2>
+                      <h2>{dispTitle}</h2>
                       <div className="opp-meta">
                         <span>
                           <i className="fa-solid fa-building"></i>

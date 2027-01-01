@@ -19,6 +19,7 @@ use App\Models\User;
 use App\Support\ProfileOptions;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -85,11 +86,18 @@ class AiServiceClient
         ]);
 
         $cvB64 = null;
-        if ($user->cv_path && Storage::disk('local')->exists($user->cv_path)) {
-            $raw = Storage::disk('local')->get($user->cv_path);
-            if ($raw !== null && strlen($raw) <= 2 * 1024 * 1024) {
-                $cvB64 = base64_encode($raw);
-            }
+        if ($user->cv_path) {
+            $cvCacheKey = 'ai:cv_b64:' . $user->id . ':' . md5((string) $user->cv_path);
+            $cvB64 = Cache::remember($cvCacheKey, 600, function () use ($user) {
+                if (!Storage::disk('local')->exists($user->cv_path)) {
+                    return null;
+                }
+                $raw = Storage::disk('local')->get($user->cv_path);
+                if ($raw === null || strlen($raw) > 2 * 1024 * 1024) {
+                    return null;
+                }
+                return base64_encode($raw);
+            });
         }
 
         $notifications = $user->notifications()
@@ -269,119 +277,123 @@ class AiServiceClient
         ];
     }
 
-    public function buildPlatformEventsContext(int $limit = 150): array
+    public function buildPlatformEventsContext(int $limit = 60): array
     {
-        return Event::query()
-            ->where('status', Event::STATUS_PUBLISHED)
-            ->with(['organization:id,name,slug', 'competition:id,team_size,prize,participation_type'])
-            ->withCount([
-                'registrations as active_registrations_count' => fn ($q) => $q->whereIn('status', [
-                    EventRegistration::STATUS_PENDING,
-                    EventRegistration::STATUS_CONFIRMED,
-                ]),
-            ])
-            ->orderByDesc('start_date')
-            ->limit($limit)
-            ->get(['id', 'organization_id', 'slug', 'title', 'type', 'location', 'description', 'requirements', 'start_date', 'end_date', 'registration_start_date', 'registration_deadline', 'capacity'])
-            ->map(fn (Event $e) => [
-                'id' => $e->id,
-                'slug' => $e->slug,
-                'title' => $e->title,
-                'type' => $e->type,
-                'location' => $e->location,
-                'organization' => $e->organization?->name,
-                'organization_slug' => $e->organization?->slug,
-                'description' => Str::limit((string) $e->description, 800),
-                'requirements' => Str::limit((string) $e->requirements, 500),
-                'start_date' => optional($e->start_date)->toDateString(),
-                'end_date' => optional($e->end_date)->toDateString(),
-                'registration_start_date' => optional($e->registration_start_date)->toDateString(),
-                'registration_deadline' => optional($e->registration_deadline)->toDateString(),
-                'registration_status' => $e->registrationStatus(),
-                'is_registration_open' => $e->isRegistrationOpen(),
-                'display_status' => $e->displayStatus(),
-                'is_full' => $e->isFull(),
-                'capacity' => $e->capacity,
-                'active_registrations_count' => $e->active_registrations_count,
-                'prize' => $e->competition?->prize,
-                'team_size' => $e->competition?->team_size,
-                'participation_type' => $e->competition?->participation_type,
-            ])
-            ->all();
+        return Cache::remember("ai:platform_events:{$limit}", 45, function () use ($limit) {
+            return Event::query()
+                ->where('status', Event::STATUS_PUBLISHED)
+                ->with(['organization:id,name,slug', 'competition:id,team_size,prize,participation_type'])
+                ->withCount([
+                    'registrations as active_registrations_count' => fn ($q) => $q->whereIn('status', [
+                        EventRegistration::STATUS_PENDING,
+                        EventRegistration::STATUS_CONFIRMED,
+                    ]),
+                ])
+                ->orderByDesc('start_date')
+                ->limit($limit)
+                ->get(['id', 'organization_id', 'slug', 'title', 'type', 'location', 'description', 'requirements', 'start_date', 'end_date', 'registration_start_date', 'registration_deadline', 'capacity'])
+                ->map(fn (Event $e) => [
+                    'id' => $e->id,
+                    'slug' => $e->slug,
+                    'title' => $e->title,
+                    'type' => $e->type,
+                    'location' => $e->location,
+                    'organization' => $e->organization?->name,
+                    'organization_slug' => $e->organization?->slug,
+                    'description' => Str::limit((string) $e->description, 500),
+                    'requirements' => Str::limit((string) $e->requirements, 350),
+                    'start_date' => optional($e->start_date)->toDateString(),
+                    'end_date' => optional($e->end_date)->toDateString(),
+                    'registration_start_date' => optional($e->registration_start_date)->toDateString(),
+                    'registration_deadline' => optional($e->registration_deadline)->toDateString(),
+                    'registration_status' => $e->registrationStatus(),
+                    'is_registration_open' => $e->isRegistrationOpen(),
+                    'display_status' => $e->displayStatus(),
+                    'is_full' => $e->isFull(),
+                    'capacity' => $e->capacity,
+                    'active_registrations_count' => $e->active_registrations_count,
+                    'prize' => $e->competition?->prize,
+                    'team_size' => $e->competition?->team_size,
+                    'participation_type' => $e->competition?->participation_type,
+                ])
+                ->all();
+        });
     }
 
     public function buildSiteContext(): array
     {
-        $teams = Team::query()
-            ->where('status', Team::STATUS_OPEN)
-            ->with([
-                'event:id,slug,title',
-                'skills:id,name',
-                'leader:id,name',
-                'approvedMembers.user:id,name',
-            ])
-            ->withCount('approvedMembers')
-            ->orderByDesc('is_recruiting')
-            ->orderByDesc('id')
-            ->limit(50)
-            ->get()
-            ->map(fn (Team $t) => [
-                'id' => $t->id,
-                'name' => $t->name,
-                'leader_name' => $t->leader?->name,
-                'members' => $t->approvedMembers->map(fn (TeamMember $m) => $m->user?->name)->filter()->values()->all(),
-                'description' => Str::limit((string) $t->description, 250),
-                'is_recruiting' => (bool) $t->is_recruiting,
-                'submission_status' => $t->submission_status,
-                'vacancy_role' => $t->vacancy_role,
-                'vacancy_skills' => $t->vacancy_skills ?? [],
-                'skills' => $t->skills->pluck('name')->values()->all(),
-                'members_count' => $t->approved_members_count,
-                'max_members' => $t->max_members,
-                'event_title' => $t->event?->title,
-                'event_slug' => $t->event?->slug,
-            ])
-            ->all();
+        return Cache::remember('ai:site_context', 45, function () {
+            $teams = Team::query()
+                ->where('status', Team::STATUS_OPEN)
+                ->with([
+                    'event:id,slug,title',
+                    'skills:id,name',
+                    'leader:id,name',
+                    'approvedMembers.user:id,name',
+                ])
+                ->withCount('approvedMembers')
+                ->orderByDesc('is_recruiting')
+                ->orderByDesc('id')
+                ->limit(30)
+                ->get()
+                ->map(fn (Team $t) => [
+                    'id' => $t->id,
+                    'name' => $t->name,
+                    'leader_name' => $t->leader?->name,
+                    'members' => $t->approvedMembers->map(fn (TeamMember $m) => $m->user?->name)->filter()->values()->all(),
+                    'description' => Str::limit((string) $t->description, 200),
+                    'is_recruiting' => (bool) $t->is_recruiting,
+                    'submission_status' => $t->submission_status,
+                    'vacancy_role' => $t->vacancy_role,
+                    'vacancy_skills' => $t->vacancy_skills ?? [],
+                    'skills' => $t->skills->pluck('name')->values()->all(),
+                    'members_count' => $t->approved_members_count,
+                    'max_members' => $t->max_members,
+                    'event_title' => $t->event?->title,
+                    'event_slug' => $t->event?->slug,
+                ])
+                ->all();
 
-        $organizations = Organization::query()
-            ->where('status', Organization::STATUS_APPROVED)
-            ->orderByDesc('id')
-            ->limit(50)
-            ->get(['id', 'name', 'slug', 'type', 'city', 'country', 'description', 'website'])
-            ->map(fn (Organization $o) => [
-                'name' => $o->name,
-                'slug' => $o->slug,
-                'type' => $o->type,
-                'city' => $o->city,
-                'country' => $o->country,
-                'website' => $o->website,
-                'description' => Str::limit((string) $o->description, 250),
-            ])
-            ->all();
+            $organizations = Organization::query()
+                ->where('status', Organization::STATUS_APPROVED)
+                ->orderByDesc('id')
+                ->limit(30)
+                ->get(['id', 'name', 'slug', 'type', 'city', 'country', 'description', 'website'])
+                ->map(fn (Organization $o) => [
+                    'name' => $o->name,
+                    'slug' => $o->slug,
+                    'type' => $o->type,
+                    'city' => $o->city,
+                    'country' => $o->country,
+                    'website' => $o->website,
+                    'description' => Str::limit((string) $o->description, 200),
+                ])
+                ->all();
 
-        $posts = Post::query()
-            ->whereHas('organization', fn ($q) => $q->where('status', Organization::STATUS_APPROVED))
-            ->with(['organization:id,name,slug', 'event:id,slug,title'])
-            ->latest()
-            ->limit(30)
-            ->get(['id', 'organization_id', 'event_id', 'type', 'title', 'body', 'created_at'])
-            ->map(fn (Post $p) => [
-                'id' => $p->id,
-                'title' => $p->title,
-                'type' => $p->type,
-                'body' => Str::limit((string) $p->body, 400),
-                'organization' => $p->organization?->name,
-                'event_title' => $p->event?->title,
-                'event_slug' => $p->event?->slug,
-                'created_at' => optional($p->created_at)->toDateString(),
-            ])
-            ->all();
+            $posts = Post::query()
+                ->whereHas('organization', fn ($q) => $q->where('status', Organization::STATUS_APPROVED))
+                ->with(['organization:id,name,slug', 'event:id,slug,title'])
+                ->latest()
+                ->limit(15)
+                ->get(['id', 'organization_id', 'event_id', 'type', 'title', 'body', 'created_at'])
+                ->map(fn (Post $p) => [
+                    'id' => $p->id,
+                    'title' => $p->title,
+                    'type' => $p->type,
+                    'body' => Str::limit((string) $p->body, 280),
+                    'organization' => $p->organization?->name,
+                    'event_title' => $p->event?->title,
+                    'event_slug' => $p->event?->slug,
+                    'created_at' => optional($p->created_at)->toDateString(),
+                ])
+                ->all();
 
-        return [
-            'teams' => $teams,
-            'organizations' => $organizations,
-            'posts' => $posts,
-        ];
+            return [
+                'teams' => $teams,
+                'organizations' => $organizations,
+                'posts' => $posts,
+            ];
+        });
     }
 
     public function buildLongTermMemories(User $user, int $limit = 30): array
@@ -562,6 +574,17 @@ class AiServiceClient
         $res = $this->http(35)->post('/api/match/feed', $payload);
         $res->throw();
         return $res->json();
+    }
+
+    public function translateBatch(array $texts, string $target = 'en'): array
+    {
+        $res = $this->http(25)->post('/api/translate/batch', [
+            'texts' => array_values($texts),
+            'target' => $target,
+            'provider_override' => $this->activeProviderOverride(),
+        ]);
+        $res->throw();
+        return (array) ($res->json('translations') ?? []);
     }
 
     public function pushProviders(array $providers, ?string $activeId = null): void

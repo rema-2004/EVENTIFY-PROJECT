@@ -1,5 +1,4 @@
 import AppLangToggle from '../../components/app/AppLangToggle'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useRef } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -388,8 +387,6 @@ export default function TeamDashboard() {
                         </Link>
                     </div>
                 </main>
-
-                <AppFooter />
             </div>
         )
     }
@@ -932,8 +929,6 @@ export default function TeamDashboard() {
                     </div>
                 </div>
             )}
-
-            <AppFooter />
         </>
     )
 }

@@ -1,9 +1,9 @@
 import { motion } from 'framer-motion'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import AnimatedCounter from '../../components/shared/AnimatedCounter'
 import { toast } from '../../utils/toast.js'
 import { useAuth } from '../../hooks/useAuth'
@@ -255,6 +255,13 @@ export default function MyApplications() {
         loading: false,
     })
     const [detailsModal, setDetailsModal] = useState({ open: false, app: null })
+    const tr = useAutoTranslate(
+        [
+            ...applications.flatMap((a) => [a.title?.en, a.rejectionReason]),
+            ...invitations.map((inv) => inv.team?.event?.title),
+        ],
+        language,
+    )
 
     // While any of this page's modals is open, the page behind it must not
     // scroll, and Escape closes whichever one is open.
@@ -451,11 +458,11 @@ export default function MyApplications() {
                                                 to={opportunityUrl(inv.team.event.slug)}
                                                 className="inline-flex items-center gap-1 max-w-full text-sm text-on-surface-variant hover:text-[color:var(--accent)] hover:underline"
                                             >
-                                                <span dir="auto" translate="no" className="truncate">{inv.team.event.title}</span>
+                                                <span dir="auto" className="truncate">{tr(inv.team.event.title)}</span>
                                                 <span className="material-symbols-outlined text-[16px] flex-shrink-0">open_in_new</span>
                                             </Link>
                                         ) : (
-                                            <p translate="no" className="text-sm text-on-surface-variant truncate">{inv.team.event.title}</p>
+                                            <p className="text-sm text-on-surface-variant truncate">{tr(inv.team.event.title)}</p>
                                         )
                                     )}
                                     <p className="text-xs text-on-surface-variant mt-1">
@@ -520,7 +527,7 @@ export default function MyApplications() {
                                 <div className={`flex-1 min-w-0 ${ar ? 'text-right' : ''}`}>
                                     <div className={`flex items-center gap-2 flex-wrap mb-1`}>
                                         <p className="font-title-md text-title-md font-bold truncate">
-                                            {ar ? app.title.ar : app.title.en}
+                                            {tr(ar ? app.title.ar : app.title.en)}
                                         </p>
                                         <span className={`ev-badge whitespace-nowrap inline-flex items-center gap-1 ${app.badgeCls}`} style={{ fontSize: 12.5, padding: '4px 12px' }}>
                                             {app.badgeIcon && <span className="material-symbols-outlined text-[15px]" aria-hidden="true">{app.badgeIcon}</span>}
@@ -540,7 +547,7 @@ export default function MyApplications() {
                                     )}
 
                                     {app.rejectionReason && (
-                                        <p className="font-label-sm text-label-sm text-outline">{app.rejectionReason}</p>
+                                        <p className="font-label-sm text-label-sm text-outline">{tr(app.rejectionReason)}</p>
                                     )}
                                 </div>
 
@@ -1055,8 +1062,6 @@ export default function MyApplications() {
                     </div>
                 </div>
             )}
-
-            <AppFooter />
         </>
     )
 }

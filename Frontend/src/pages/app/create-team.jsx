@@ -1,5 +1,4 @@
 import AppLangToggle from '../../components/app/AppLangToggle'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
@@ -724,8 +723,6 @@ export default function CreateTeam() {
                         </span>
                     </div>
                 </main>
-
-                <AppFooter />
             </div>
         </>
     )

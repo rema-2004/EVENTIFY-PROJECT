@@ -173,20 +173,6 @@ export default function AuthGate({ initialMode = 'login' }) {
                     ),
                 })
 
-            if (userRole === 'organization') {
-                localStorage.setItem('eventify_org_name', idValue.split('@')[0])
-            }
-
-            if (userRole === 'participant') {
-                localStorage.setItem('eventify_current_participant', idValue)
-                try {
-                    const completedUsers = JSON.parse(localStorage.getItem('eventify_completed_participants') || '[]')
-                    setIsProfileComplete(completedUsers.includes(idValue))
-                } catch {
-                    setIsProfileComplete(false)
-                }
-            }
-
             navigate(ROLE_HOME[userRole] ?? '/app', { replace: true })
         } catch (error) {
             setPassword('')
@@ -220,8 +206,6 @@ export default function AuthGate({ initialMode = 'login' }) {
             })
 
             if (userRole === 'participant' && user?.email) {
-                const emailKey = user.email.trim().toLowerCase()
-                localStorage.setItem('eventify_current_participant', emailKey)
                 setIsProfileComplete(Boolean(user.profile_complete))
             }
 
@@ -334,12 +318,7 @@ export default function AuthGate({ initialMode = 'login' }) {
             } else {
                 const cleanPhone = phone.replace(/[\s\-()]/g, '')
                 await registerUser({ ...payload, phone: cleanPhone || undefined })
-                localStorage.setItem('eventify_current_participant', idValue)
                 setIsProfileComplete(false)
-                try {
-                    const existing = JSON.parse(localStorage.getItem('eventify_userProfile') || '{}')
-                    localStorage.setItem('eventify_userProfile', JSON.stringify({ ...existing, fullName: fullName.trim() }))
-                } catch { /* storage blocked */ }
             }
             navigate(isOrg ? '/auth/organization-verification' : '/app', { replace: true })
         } catch (error) {

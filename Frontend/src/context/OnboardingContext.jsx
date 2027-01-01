@@ -1,26 +1,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { readJSON, writeJSON, removeKeys } from '../utils/storage'
+import { removeKeys } from '../utils/storage'
 import { useAuth } from '../hooks/useAuth'
 import { profileService } from '../services/user/profileService.js'
 import { challengeService } from '../services/user/challengeService.js'
 import { toast } from '../utils/toast'
 
 const OnboardingContext = createContext(null)
-const PROFILE_KEY = 'eventify:participant-profile'
-const USER_PROFILE_KEY = 'eventify_userProfile'
-const CURRENT_PARTICIPANT_KEY = 'eventify_current_participant'
-const COMPLETED_PARTICIPANTS_KEY = 'eventify_completed_participants'
 
-// UI-only preferences the API has no field for (kept in this browser).
+// Clean up legacy local-only profile/onboarding keys from older builds.
+removeKeys(
+    'eventify:participant-profile',
+    'eventify_userProfile',
+    'eventify_current_participant',
+    'eventify_completed_participants',
+    'eventify_org_name',
+)
+
+// Transient in-memory onboarding preferences during this session.
 const INITIAL_PREFS = {
     experienceLevel: 'junior',
     participationPreference: 'Both',
     setupMethod: 'resume', // 'resume' | 'wizard'
-}
-
-function completedList() {
-    const list = readJSON(COMPLETED_PARTICIPANTS_KEY, [])
-    return Array.isArray(list) ? list : []
 }
 
 // Onboarding experience item { title, org, period, desc } -> API { title, organization, period, description }
@@ -72,51 +72,32 @@ export function OnboardingProvider({ children }) {
     const isParticipant = accountType === 'user' && role === 'participant'
     const accountId = isParticipant ? account?.id ?? null : null
 
-    // Who is "the current participant" for the local completion flag.
-    const currentParticipantRef = useRef(localStorage.getItem(CURRENT_PARTICIPANT_KEY))
-    const accountEmail = account?.email ? String(account.email).toLowerCase() : null
-    const getActiveParticipant = useCallback(() => {
-        const live = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
-        if (live) currentParticipantRef.current = live
-        return currentParticipantRef.current || accountEmail
-    }, [accountEmail])
-
-    // Local completion flag (the "skip / done" button, set before the server knows),
-    // scoped per participant so one account never unlocks another.
-    const [localComplete, setLocalComplete] = useState(() => {
-        const current = localStorage.getItem(CURRENT_PARTICIPANT_KEY)
-        return Boolean(current) && completedList().includes(current)
-    })
-
     // "Reset Flow" (home page test button) re-locks the dashboard for this session only.
     const [forcedIncomplete, setForcedIncomplete] = useState(false)
-
-    // Re-read the local flag when the logged-in participant changes.
-    useEffect(() => {
-        const current = getActiveParticipant()
-        setLocalComplete(Boolean(current) && completedList().includes(current))
-        setForcedIncomplete(false)
-    }, [accountId, getActiveParticipant])
 
     // The login response has no skills, so profile_complete is missing until /me is fetched once.
     const refreshedFor = useRef(null)
     useEffect(() => {
-        if (!accountId || account?.profile_complete !== undefined || refreshedFor.current === accountId) return
+        if (!accountId) {
+            setForcedIncomplete(false)
+            return
+        }
+        setForcedIncomplete(false)
+        if (account?.profile_complete !== undefined || refreshedFor.current === accountId) return
         refreshedFor.current = accountId
         refresh().catch(() => {})
     }, [accountId, account?.profile_complete, refresh])
 
     // Server says the profile is complete (headline + at least one skill) → unlocked.
-    const serverComplete = Boolean(isParticipant && account?.profile_complete)
-    const isProfileComplete = !forcedIncomplete && (serverComplete || localComplete)
+    const isProfileComplete = !forcedIncomplete && Boolean(isParticipant && account?.profile_complete)
 
-    const [prefs, setPrefs] = useState(() => ({ ...INITIAL_PREFS, ...(readJSON(USER_PROFILE_KEY, null) || {}) }))
+    const [prefs, setPrefs] = useState(() => ({ ...INITIAL_PREFS }))
 
-    // The profile shown across the app comes from the API account (/me); a few UI prefs stay local.
+    // The profile shown across the app comes strictly from the API account (/me).
     const userProfile = useMemo(() => ({
         ...prefs,
-        fullName: account?.name || prefs.fullName || '',
-        name: account?.name || prefs.fullName || '',
+        fullName: account?.name || '',
+        name: account?.name || '',
         email: account?.email || '',
         education: account?.headline || '',
         headline: account?.headline || '',
@@ -131,23 +112,15 @@ export function OnboardingProvider({ children }) {
         avatar: account?.avatar || null,
     }), [account, prefs])
 
-    const markParticipantCompleted = useCallback(() => {
-        const current = getActiveParticipant()
-        if (!current) return
-        const completedUsers = completedList()
-        if (!completedUsers.includes(current)) {
-            writeJSON(COMPLETED_PARTICIPANTS_KEY, [...completedUsers, current])
-        }
-    }, [getActiveParticipant])
-
     const setIsProfileComplete = useCallback((status) => {
         const flag = Boolean(status)
-        setLocalComplete(flag)
-        if (flag) {
-            setForcedIncomplete(false)
-            markParticipantCompleted()
+        if (!flag) {
+            setForcedIncomplete(true)
+            return
         }
-    }, [markParticipantCompleted])
+        setForcedIncomplete(false)
+        refresh().catch(() => {})
+    }, [refresh])
 
     const savePrefs = (data) => {
         setPrefs((prev) => {
@@ -155,7 +128,6 @@ export function OnboardingProvider({ children }) {
             ;['experienceLevel', 'participationPreference', 'setupMethod', 'resumeFileName'].forEach((k) => {
                 if (data[k] !== undefined) next[k] = data[k]
             })
-            writeJSON(USER_PROFILE_KEY, next)
             return next
         })
     }
@@ -201,21 +173,13 @@ export function OnboardingProvider({ children }) {
             toast(first || error?.message || 'Could not save your profile', 'error')
             return false
         }
-        setLocalComplete(true)
         setForcedIncomplete(false)
-        markParticipantCompleted()
         return true
     }
 
     const resetProfile = () => {
         setPrefs(INITIAL_PREFS)
-        setLocalComplete(false)
         setForcedIncomplete(true)
-        removeKeys(USER_PROFILE_KEY, PROFILE_KEY)
-        const current = getActiveParticipant()
-        if (current) {
-            writeJSON(COMPLETED_PARTICIPANTS_KEY, completedList().filter((u) => u !== current))
-        }
     }
 
     return (

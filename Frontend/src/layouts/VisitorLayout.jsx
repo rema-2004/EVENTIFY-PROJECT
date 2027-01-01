@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Navbar from '../components/visitor/Navbar'
-import Footer from '../components/visitor/Footer'
 import '../styles/visitor/visitor.css'
 
 export default function VisitorLayout() {
@@ -54,7 +53,6 @@ export default function VisitorLayout() {
             <div key={location.pathname} className="ev-page-enter">
                 <Outlet />
             </div>
-            <Footer />
             <button id="scrollTop" type="button" aria-label="Back to top">
                 <i className="fa-solid fa-arrow-up"></i>
             </button>

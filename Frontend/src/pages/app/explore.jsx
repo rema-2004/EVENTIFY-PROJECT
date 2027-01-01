@@ -2,8 +2,8 @@ import { useState, useCallback, memo, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import AppPageHead from '../../components/app/AppPageHead'
-import AppFooter from '../../components/app/AppFooter'
 import { MotionCard, MotionEmptyState } from '../../components/shared/MotionPrimitives'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { useLanguage } from '../../hooks/useLanguage'
 import { useSavedSlugs } from './savedItems.js'
 import { eventService } from '../../services/user/eventService.js'
@@ -159,6 +159,10 @@ export default function Explore() {
             .map((ev) => eventToCard(ev, ar)),
         matchFeed?.events || [],
     )
+    const tr = useAutoTranslate(
+        ALL_CARDS.flatMap((c) => [c.title, c.org, c.location]),
+        language,
+    )
 
     // Dynamic filtering logic
     const filteredCards = ALL_CARDS.filter((card) => {
@@ -174,11 +178,15 @@ export default function Explore() {
             participationFilter === 'all' ||
             card.participationType === participationFilter
 
-        // Search Filter
+        // Search Filter (matches both original DB text and translated display text)
+        const dispTitle = tr(card.title)
+        const dispSub = [tr(card.org), tr(card.location)].filter(Boolean).join(' · ')
         const matchesSearch =
             !query ||
             card.title.toLowerCase().includes(query) ||
+            dispTitle.toLowerCase().includes(query) ||
             card.sub.toLowerCase().includes(query) ||
+            dispSub.toLowerCase().includes(query) ||
             card.type.toLowerCase().includes(query)
 
         return matchesCategory && matchesParticipation && matchesSearch
@@ -353,10 +361,10 @@ export default function Explore() {
                                     </div>
 
                                     <h3 className="font-title-md text-title-md line-clamp-1 group-hover:text-primary transition-colors">
-                                        {card.title}
+                                        {tr(card.title)}
                                     </h3>
                                     <p className="font-body-sm text-body-sm text-on-surface-variant">
-                                        {card.sub}
+                                        {[tr(card.org), tr(card.location)].filter(Boolean).join(' · ')}
                                     </p>
 
                                     {/* Registration Status Indicator if closed */}
@@ -452,7 +460,6 @@ export default function Explore() {
                     )}
                 </div>
             </main>
-            <AppFooter />
         </>
     )
 }

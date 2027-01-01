@@ -99,11 +99,74 @@ _OFF_TOPIC_RE = re.compile(
     r"(?:اعمل|اعملي|سوي|سويلي|حضر|اعطيني|ابغي|بدي)\s*(?:لي\s*)?(?:كاسه?\s*)?(?:قهوه|نسكافيه|كابتشينو|اسبريسو|لاتيه|شاي|عصير|اكل|فطور|غدا|عشا|كيك)|"
     r"الطقس|درجه\s*الحراره|حاله\s*الجو|توقعات\s*الامطار|"
     r"مباراه|نتيجه\s*المباراه|كاس\s*العالم|الدوري|ريال\s*مدريد|برشلونه|كره\s*القدم|"
-    r"فيلم|مسلسل|اغنيه|كلمات\s*اغنيه|نكته|ابراج|تفسير\s*احلام|سعر\s*الذهب|عاصمه\s+(?:دوله|فرنسا|مصر|الاردن|السعوديه|امريكا|بريطانيا)|"
-    r"قصه\s+خياليه|قصيده|شعر\s+حب|فتوى|حكم\s+شرعي|دواء|علاج\s+مرض|رجيم|دايت|"
+    r"فيلم|مسلسل|اغنيه|كلمات\s*اغنيه|نكته|ابراج|تفسير\s*احلام|سعر\s*(?:الذهب|الدولار|البيتكوين|العملات)|"
+    r"عاصمه\s+(?:دوله|فرنسا|مصر|الاردن|السعوديه|امريكا|بريطانيا|اليابان|المانيا)|"
+    r"عدد\s*سكان|تعداد\s*سكان|الحرب\s*العالميه|رئيس\s*(?:دوله|امريكا|فرنسا|مصر)|الانتخابات|البرلمان|السياسه|"
+    r"المجموعه\s*الشمسيه|نظريه\s*النسبيه|كواكب|مخترع\s*المصباح|تاريخ\s*(?:الاردن|مصر|العالم|الاسلام)|"
+    r"قصه\s+خياليه|احكيلي\s*قصه|قصيده|شعر\s*حب|فتوى|حكم\s*شرعي|صلاه|صيام|دواء|علاج\s*مرض|اعراض\s*مرض|رجيم|دايت|سعرات\s*حراريه|"
+    r"تربيه\s*(?:ال)?(?:قطط|كلاب|طيور)|علاقات\s*عاطفيه|سياحه|سفر|جدول\s*رحله|تذاكر\s*طيران|"
     r"\b(?:recipe|cook(?:ing)?|bake|baking|kabsa|biryani|pizza|pasta|ingredients|coffee|espresso|latte|cappuccino|tea|"
-    r"weather\s+forecast|football\s+match|movie\s+recommendation|horoscope|zodiac|tell\s+me\s+a\s+joke|capital\s+of|president\s+of)\b"
+    r"weather\s+forecast|football\s+match|movie\s+recommendation|horoscope|zodiac|tell\s+me\s+a\s+joke|"
+    r"capital\s+of|president\s+of|population\s+of|world\s+war|who\s+invented|solar\s+system|calories|diet\s+plan|love\s+poem|fatwa|"
+    r"(?:train|care\s+for)\s+(?:a\s+)?(?:stray\s+)?(?:cat|dog|pet))\b"
     r")",
+    re.I,
+)
+_HARD_PURE_OFF_TOPIC_RE = re.compile(
+    r"(?:"
+    r"نكته|ابراج|تفسير\s*احلام|سعر\s*(?:الذهب|الدولار|البيتكوين|العملات)|حاله\s*الجو|توقعات\s*الامطار|درجه\s*الحراره|"
+    r"نتيجه\s*المباراه|كاس\s*العالم|ريال\s*مدريد|برشلونه|وصف(?:ه|ات)\s*(?:طبخ|اكل|كبسه|منسف|قهوه|كيك)|"
+    r"قصيده|شعر\s*حب|فتوى|حكم\s*شرعي|احكيلي\s*قصه|عاصمه\s+(?:دوله|فرنسا|مصر|الاردن|السعوديه|امريكا|بريطانيا|اليابان|المانيا)|"
+    r"رئيس\s*(?:دوله|امريكا|فرنسا|مصر)|الحرب\s*العالميه|عدد\s*سكان|"
+    r"\b(?:tell\s+me\s+a\s+joke|horoscope|zodiac|weather\s+forecast|football\s+match|capital\s+of|president\s+of|world\s+war|love\s+poem)\b"
+    r")",
+    re.I,
+)
+_BUILD_OR_EVENT_INTENT_RE = re.compile(
+    r"(?:"
+    r"(?:دوره|دورات|ورشه|ورش|مسابقه|مسابقات|هاكاثون|هاكاثونات|مشروع\s+تخرج|مشروع\s+تقني)|"
+    r"(?:برمج[هة]|تطوير|بناء|انشاء|تصميم)\s+(?:تطبيق|موقع|نظام|منصه|برنامج|لعبه|مشروع)|"
+    r"\b(?:course|workshop|hackathon|competition)\b|"
+    r"\b(?:build|create|develop|design)\s+(?:an?\s+)?(?:app|website|project|system|platform|tool)\b"
+    r")",
+    re.I,
+)
+_TECH_ENGINEERING_CAREER_RE = re.compile(
+    r"(?:"
+    r"برمج(?:ه|ي|يات)|كود|خوارزم(?:يه|يات)|هياكل\s*(?:ال)?بيانات|قواعد\s*(?:ال)?بيانات|داتابيز|تطوير\s*(?:ال)?(?:ويب|موبايل|تطبيقات|برمجيات)|"
+    r"باك\s*اند|فرونت\s*اند|فل\s*ستاك|واجهات\s*مستخدم|تجربه\s*المستخدم|ذكاء\s*اصطناعي|تعلم\s*(?:ال)?اله|تعلم\s*عميق|علم\s*(?:ال)?بيانات|تحليل\s*(?:ال)?بيانات|"
+    r"امن\s*(?:سيبراني|معلومات)|اختبار\s*اختراق|شبكات|حوسبه\s*سحابيه|انظمه\s*مدمجه|انترنت\s*الاشياء|روبوت(?:ات|كس)|"
+    r"هندسه\s*(?:برمجيات|حاسوب|كهربا(?:ء|ئيه)|ميكانيك(?:ا|يه)|مدنيه|صناعيه|معماريه|ميكاترونكس)|تصميم\s*(?:جرافيك|واجهات)|"
+    r"مقابله\s*عمل|سيره\s*ذاتيه|سي\s*في|بورتفوليو|لينكدان|جيت\s*هب|مسار\s*(?:مهني|تعليمي)|تخصص|تخرج|تدريب\s*ميداني|تحدي\s*برمجي|"
+    r"\b(?:python|php|laravel|react|vue|angular|next\.?js|node\.?js|javascript|typescript|java|c\+\+|cpp|c#|dotnet|\.net|"
+    r"go|rust|swift|kotlin|dart|flutter|sql|mysql|postgres|mongodb|sqlite|redis|html|css|tailwind|figma|ui/?ux|"
+    r"docker|kubernetes|git|github|linux|aws|azure|gcp|cloud|devops|ci/cd|api|rest|graphql|fastapi|django|flask|"
+    r"ai|ml|machine\s*learning|deep\s*learning|llm|rag|langchain|data\s*(?:science|analysis)|cybersecurity|ctf|"
+    r"software|programming|coding|algorithm|data\s*structures|oop|database|backend|frontend|fullstack|mobile|embedded|iot|robotics|engineering|career|cv|resume|portfolio|interview|internship|github|linkedin)\b"
+    r")",
+    re.I,
+)
+_GREETING_TOKEN = (
+    r"(?:مرحبا|اهلا(?:\s*وسهلا)?|اهلين|هلا(?:\s*والله)?|السلام\s*عليكم|وعليكم\s*السلام|"
+    r"رحم[هة]\s*الله(?:\s*وبركاته)?|صباح\s*الخير|مساء\s*الخير|كيفك|كيف\s*حالك|شلونك|"
+    r"شو\s*اخبارك|كيف\s*الحال|اخبارك|يا\s*رفيق|رفيق|صديقي|صديقتي|شكرا(?:\s*لك|\s*جزيلا)?|"
+    r"مشكور|يسلمو|يعطيك\s*العافي[هة]|نعم|اه|ايوه|لا|اكيد|تمام|الحمد\s*لله|بخير|ماشي|حاضر|ممتاز|جميل|اوك|اوكي|طيب|يلا|باي|"
+    r"hi|hello|hey|good\s*(?:morning|evening|afternoon)|how\s+are\s+you|how\s+is\s+it\s+going|"
+    r"thanks|thank\s+you|yes|yeah|no|ok|okay|sure|great|nice|bye|confirm|proceed|rafeeq)"
+)
+_SHORT_ACK_OR_GREETING_RE = re.compile(
+    rf"^\s*{_GREETING_TOKEN}(?:[\s،,!؟?.]+{_GREETING_TOKEN})*[!؟?.\s]*$",
+    re.I,
+)
+_FOLLOWUP_REF_RE = re.compile(
+    r"(?:التفاصيل|تفاصيل|اكثر|معلومات\s*اكثر|متى|متي|وين|اين|كم|ليش|لماذا|شو\s*(?:الشروط|الموعد|الجائزه|المكان)|"
+    r"الاول|الأول|الثاني|الثالث|الاخير|هذا|هذه|هاد|هادا|فيها|بها|عنها|سجلني|اضفني|اشترك|احفظ|"
+    r"\b(?:more|details|when|where|how\s+much|how\s+many|why|first|second|third|last|this|that|it|register\s+me|join|save)\b)",
+    re.I,
+)
+_MEMORY_SELF_STATEMENT_RE = re.compile(
+    r"(?:تذكر\s*(?:ان|أن)?|اسمي|تخصصي|ادرس|أدرس|مهاراتي|اتقن|أتقن|هدفي|افضل|أفضل|ابحث\s*عن|أبحث\s*عن|اعمل\s*في|"
+    r"\b(?:remember\s+that|my\s+name\s+is|my\s+major\s+is|i\s+study|my\s+skills\s+are|i\s+know|my\s+goal\s+is|i\s+prefer)\b)",
     re.I,
 )
 _DOMAIN_ON_TOPIC_RE = re.compile(
@@ -240,7 +303,66 @@ def _infer_user_gender(
 
 def _is_off_topic_query(qn: str) -> bool:
     """Return True when the message asks about unrelated general-life topics outside EVENTIFY & tech."""
-    return bool(_OFF_TOPIC_RE.search(qn) and not _DOMAIN_ON_TOPIC_RE.search(qn))
+    if _HARD_PURE_OFF_TOPIC_RE.search(qn):
+        if _BUILD_OR_EVENT_INTENT_RE.search(qn):
+            return False
+        return True
+    if _OFF_TOPIC_RE.search(qn):
+        return not bool(_BUILD_OR_EVENT_INTENT_RE.search(qn))
+    return False
+
+
+def _is_outside_allowed_scope(
+    qn: str,
+    *,
+    history: Optional[list[dict]] = None,
+    rag_hits: Optional[list[dict]] = None,
+    mentioned_event: Optional[dict] = None,
+) -> bool:
+    """Return True when the message is clearly off-topic outside EVENTIFY, tech/engineering, or student career mentoring."""
+    if not qn or qn == _AUTO_EVENT_SUMMARY_MARKER.lower():
+        return False
+    if _SHORT_ACK_OR_GREETING_RE.match(qn):
+        return False
+    if mentioned_event:
+        return False
+    if _is_off_topic_query(qn):
+        return True
+    if (
+        _DOMAIN_ON_TOPIC_RE.search(qn)
+        or _TECH_ENGINEERING_CAREER_RE.search(qn)
+        or _OPPORTUNITY_QUERY_RE.search(qn)
+        or _PROFILE_MATCH_RE.search(qn)
+        or _TEAM_QUERY_RE.search(qn)
+        or _ORG_QUERY_RE.search(qn)
+        or _POST_QUERY_RE.search(qn)
+        or _MY_ACTIVITY_RE.search(qn)
+        or _PLATFORM_ACTION_RE.search(qn)
+        or _EXPLICIT_HOWTO_RE.search(qn)
+        or _IDENTITY_QUERY_RE.search(qn)
+        or _BYPASS_FAST_PATH_RE.search(qn)
+        or _MEMORY_SELF_STATEMENT_RE.search(qn)
+    ):
+        return False
+
+    # High-confidence RAG hit against EVENTIFY's curated knowledge base.
+    for hit in rag_hits or []:
+        if float(hit.get("score") or 0.0) >= 2.2:
+            return False
+
+    # Let the LLM agent evaluate nuanced natural conversation (e.g. student mentoring, open advice)
+    # under its strict sandwich system prompt, unless it contains clear general-world trivia/non-tech cues.
+    trivia_or_non_tech_re = re.compile(
+        r"(?:"
+        r"احسبلي|ترجملي\s*هذا|اكتب\s*(?:لي\s*)?(?:مقاله|قصه|تعبير|شعر|رساله\s*حب)|"
+        r"(?:من\s+هو|من\s+هي|متى\s+ولد|متى\s+توفي|كم\s+عمر|كم\s+طول|كم\s+وزن|ما\s+هي\s+عاصمه)|"
+        r"\b(?:who\s+invented|who\s+won|world\s+record|write\s+(?:me\s+)?a\s+(?:story|poem|essay))\b"
+        r")",
+        re.I,
+    )
+    if trivia_or_non_tech_re.search(qn):
+        return True
+    return False
 
 
 def _is_private_platform_query(qn: str) -> bool:

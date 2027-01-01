@@ -1,10 +1,10 @@
 import { motion } from 'framer-motion'
-import AppFooter from '../../components/app/AppFooter'
 import AppPageHead from '../../components/app/AppPageHead'
 import { MotionEmptyState } from '../../components/shared/MotionPrimitives'
 import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLanguage } from '../../hooks/useLanguage'
+import { useAutoTranslate } from '../../hooks/useAutoTranslate'
 import { eventService } from '../../services/user/eventService.js'
 import { postService } from '../../services/user/postService.js'
 import { postToView } from './postsApi.js'
@@ -62,6 +62,13 @@ export default function Saved() {
     const [savedPosts, setSavedPosts] = useState([])
     const [postsLoading, setPostsLoading] = useState(true)
     const [postsError, setPostsError] = useState('')
+    const tr = useAutoTranslate(
+        [
+            ...items.flatMap((it) => [it.title?.en, it.cardEn?.org, it.cardEn?.location]),
+            ...savedPosts.flatMap((p) => [p.org?.en, p.title?.en, p.text?.en]),
+        ],
+        language,
+    )
 
     // Opportunities and posts are kept apart; ?tab=posts keeps the choice on refresh.
     const [searchParams, setSearchParams] = useSearchParams()
@@ -236,8 +243,8 @@ export default function Saved() {
                         ) : (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 fade-in">
                                 {savedPosts.map((post) => {
-                                    const orgName = ar ? post.org.ar : post.org.en
-                                    const title = ar ? post.title.ar : post.title.en
+                                    const orgName = tr(ar ? post.org.ar : post.org.en)
+                                    const title = tr(ar ? post.title.ar : post.title.en)
                                     return (
                                         <div key={post.id} className="flex flex-col bg-surface-container-lowest border border-outline-variant/30 rounded-xl overflow-hidden shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-lg">
                                             <div className="h-44 relative overflow-hidden bg-surface-container">
@@ -263,7 +270,7 @@ export default function Saved() {
                                                 </div>
                                                 <h3 className="font-title-md text-title-md line-clamp-2">{title}</h3>
                                                 <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-3">
-                                                    {ar ? post.text.ar : post.text.en}
+                                                    {tr(ar ? post.text.ar : post.text.en)}
                                                 </p>
                                                 <div className="mt-auto flex flex-col gap-2 pt-2 sm:flex-row sm:items-center sm:justify-center">
                                                     {post.attachedEvent ? (
@@ -361,10 +368,10 @@ export default function Saved() {
                                     </div>
                                     <div className="p-5 space-y-4">
                                         <h3 className={`font-title-md text-title-md line-clamp-2 ${ar ? 'text-right' : ''}`}>
-                                            {ar ? item.title.ar : item.title.en}
+                                            {tr(ar ? item.title.ar : item.title.en)}
                                         </h3>
                                         <p className={`font-body-sm text-body-sm text-on-surface-variant ${ar ? 'text-right' : ''}`}>
-                                            {ar ? item.sub.ar : item.sub.en}
+                                            {[tr(item.cardEn?.org), tr(item.cardEn?.location)].filter(Boolean).join(' · ') || (ar ? item.sub.ar : item.sub.en)}
                                         </p>
                                         <div className={`flex flex-wrap gap-2`}>
                                             {item.tags.map((tag, i) => (
@@ -395,7 +402,6 @@ export default function Saved() {
                         </div>
                     )}
                 </main>
-                <AppFooter />
             </div>
         </>
     )
