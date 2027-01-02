@@ -1,0 +1,50 @@
+/* Organizer and admin consoles, dark mode: every page gets the dashboard's look (black with a
+   soft red glow). Light mode is untouched.
+
+   Landing.css / visitor.css define navy dark tokens on html[data-theme="dark"] and are
+   loaded site-wide, so they used to win over theme.css here. :has() re-points the tokens
+   on <html> itself, so dialogs and menus portaled to <body> get them as well. */
+html.dark:has(.org-layout, .admin-layout) {
+    --bg: #0b0c0e;
+    --surface: #16181c;
+    --surface-2: #1c1f24;
+    --text: #f5f4f1;
+    --text-muted: #b4b0a8;
+    --border: rgba(255, 255, 255, 0.1);
+    --border-strong: rgba(255, 255, 255, 0.16);
+}
+
+html.dark :is(.org-layout, .admin-layout) {
+    position: relative;
+    isolation: isolate;
+    background-color: #0b0c0e;
+}
+
+/* Same glow as .org-glass-page::before in org-dashboard.css, fixed to the viewport. */
+html.dark :is(.org-layout, .admin-layout)::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        linear-gradient(rgba(11, 12, 14, 0.18), rgba(11, 12, 14, 0.18)),
+        radial-gradient(60% 55% at 12% 0%, rgba(255, 77, 46, 0.30) 0%, transparent 70%),
+        radial-gradient(45% 45% at 95% 18%, rgba(226, 59, 28, 0.18) 0%, transparent 70%),
+        radial-gradient(55% 50% at 70% 100%, rgba(255, 139, 118, 0.12) 0%, transparent 70%),
+        radial-gradient(40% 40% at 0% 85%, rgba(255, 77, 46, 0.10) 0%, transparent 70%),
+        linear-gradient(160deg, #14100f 0%, #0b0c0e 45%, #0e0b0b 100%);
+}
+
+html.dark :is(.org-layout, .admin-layout) .glass-sidebar { background: #0b0c0e; }
+
+/* Glass top bar, like the dashboard's, so the glow shows through it. */
+html.dark :is(.org-layout, .admin-layout) :is(.org-topbar, .admin-topbar) {
+    background: rgba(11, 12, 14, 0.35);
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Admin Overview had its own blue/green glow; let the shared red one show instead. */
+html.dark .admin-dash-glass {
+    background: none;
+}

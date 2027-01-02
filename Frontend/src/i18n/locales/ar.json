@@ -1798,6 +1798,9 @@
             "passwordLabel": "كلمة المرور *",
             "passwordPlaceholder": "8 أحرف على الأقل",
             "passwordTooShort": "يجب أن تتكون كلمة المرور من 8 أحرف على الأقل.",
+            "passwordNeedsUppercase": "أضف حرفًا إنجليزيًا كبيرًا واحدًا على الأقل (A-Z).",
+            "passwordNeedsLowercase": "أضف حرفًا إنجليزيًا صغيرًا واحدًا على الأقل (a-z).",
+            "passwordNeedsNumber": "أضف رقمًا واحدًا على الأقل.",
             "passwordMismatch": "كلمتا المرور غير متطابقتين.",
             "strengthLabel": "القوة:",
             "strength": {

@@ -9,6 +9,11 @@ import {
 
 const RAFEEQ_GRADIENT = 'linear-gradient(135deg, #FF7A3D 0%, #FF4D2E 58%, #E23B1C 100%)'
 
+// Rafeeq's replies mark key words as **bold**; show them bold instead of printing the stars.
+function renderBold(text) {
+    return String(text || '').split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part))
+}
+
 export default function RafeeqOnboardingAssistant({
     ar = true,
     profileDraft = {},
@@ -187,14 +192,14 @@ export default function RafeeqOnboardingAssistant({
                             }`}
                             style={m.role === 'user' ? { background: RAFEEQ_GRADIENT } : undefined}
                         >
-                            {m.content}
+                            {m.role === 'ai' ? renderBold(m.content) : m.content}
                         </div>
                     </div>
                 ))}
                 {loading && (
                     <div className="flex justify-start">
                         <div className="rounded-2xl rounded-bs-sm px-3.5 py-2 text-xs bg-white dark:bg-slate-900 border border-black/10 dark:border-white/10 text-gray-500">
-                            {ar ? 'رفيق يحفظ بياناتك...' : 'Rafeeq is updating your profile...'}
+                            {ar ? 'رفيق يعبّئ بياناتك...' : 'Rafeeq is filling in your details...'}
                         </div>
                     </div>
                 )}

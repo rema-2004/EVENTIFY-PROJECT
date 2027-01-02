@@ -6,13 +6,8 @@ import { authService } from '../../services/user/authService.js'
 import { orgAuthService } from '../../services/organization/orgAuthService.js'
 import { ApiError } from '../../services/http'
 import { errorText } from '../../utils/errorText'
+import { getPasswordIssue, getPasswordStrength } from '../../utils/passwordRules'
 import { VISUAL_BADGE, VisualShell } from './AuthVisual'
-
-function getPasswordStrength(value) {
-    if (value.length < 8) return 'weak'
-    const score = [/[a-zA-Z]/.test(value), /\d/.test(value), /[^a-zA-Z\d]/.test(value)].filter(Boolean).length
-    return score <= 1 ? 'medium' : 'strong'
-}
 
 function Visual({ t }) {
     return (
@@ -80,11 +75,11 @@ export default function ResetPassword() {
     const [done, setDone] = useState(false)
 
     const strength = getPasswordStrength(password)
+    const passwordIssue = getPasswordIssue(password)
 
     function validatePassword(value) {
         if (!value) return 'auth.common.required'
-        if (value.length < 8) return 'auth.signup.passwordTooShort'
-        return ''
+        return getPasswordIssue(value)
     }
 
     function validateConfirm(value, current = password) {
@@ -153,6 +148,9 @@ export default function ResetPassword() {
                                 onToggle={() => setShowPassword((s) => !s)}
                                 t={t}
                             />
+                            {password && passwordIssue && !errors.password && (
+                                <p className="text-sm text-on-surface-variant fade-in">{t(passwordIssue)}</p>
+                            )}
                             {password && (
                                 <p className="text-sm text-on-surface-variant fade-in">
                                     {t('auth.signup.strengthLabel')}{' '}

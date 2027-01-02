@@ -81,7 +81,8 @@ export default function UploadCV() {
             setAnalyzingStep((s) => (s < 2 ? s + 1 : s))
         }, 650)
 
-        const res = await rafeeqService.analyzeCv(file, ar ? 'ar' : 'en', true)
+        // autoApply=false: nothing is saved until the student reviews and presses "save".
+        const res = await rafeeqService.analyzeCv(file, ar ? 'ar' : 'en', false)
         clearInterval(progressTimer)
         setAnalyzingProgress(100)
         setAnalyzingStep(3)
@@ -106,7 +107,8 @@ export default function UploadCV() {
 
             setFormData((prev) => ({
                 ...prev,
-                name: ext.name || prev.name,
+                // The name given at sign-up wins over the one written in the CV.
+                name: prev.name || ext.name || '',
                 headline: ext.headline || prev.headline,
                 major: ext.major || prev.major,
                 city: ext.city || prev.city,
@@ -294,6 +296,7 @@ export default function UploadCV() {
         if (selectedFile && !cvSavedByAnalyze) {
             try {
                 await profileService.uploadCv(selectedFile)
+                setCvSavedByAnalyze(true) // a retry after a failed save must not upload it again
             } catch (err) {
                 toastApiError(err, ar)
                 setSaveError(ar ? 'تعذّر رفع ملف السيرة الذاتية. غيّر الملف وحاول مرة أخرى.' : 'The CV could not be uploaded. Change the file and try again.')
@@ -534,7 +537,7 @@ export default function UploadCV() {
                         profileDraft={formData}
                         initialGreeting={cvGreeting}
                         questions={cvQuestions}
-                        autoApply={true}
+                        autoApply={false}
                         onFieldsUpdated={(updatedFields, _merged, nextQuestions) => {
                             setFormData((prev) => ({
                                 ...prev,

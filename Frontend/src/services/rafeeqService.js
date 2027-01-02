@@ -271,7 +271,7 @@ export const rafeeqService = {
 
     async getMatchedFeed(language = 'ar') {
         try {
-            const res = await http.get('/ai/match-feed', { params: { language } })
+            const res = await http.get('/ai/match-feed', { language })
             return res?.data || null
         } catch {
             return null

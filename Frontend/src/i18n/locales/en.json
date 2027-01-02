@@ -1796,6 +1796,9 @@
             "passwordLabel": "Password *",
             "passwordPlaceholder": "At least 8 characters",
             "passwordTooShort": "Password must be at least 8 characters.",
+            "passwordNeedsUppercase": "Add at least one uppercase letter (A-Z).",
+            "passwordNeedsLowercase": "Add at least one lowercase letter (a-z).",
+            "passwordNeedsNumber": "Add at least one number.",
             "passwordMismatch": "Passwords do not match.",
             "strengthLabel": "Strength:",
             "strength": {

@@ -6,6 +6,7 @@ import { useOnboarding } from '../../context/OnboardingContext'
 import { useAuth } from '../../hooks/useAuth'
 import { ApiError } from '../../services/http'
 import { errorText } from '../../utils/errorText'
+import { getPasswordIssue, getPasswordStrength } from '../../utils/passwordRules'
 import { toast } from '../../utils/toast'
 import { VISUAL_BADGE, VisualRow, VisualShell } from './AuthVisual'
 
@@ -14,12 +15,6 @@ const isPhone = (v) => /^[+]?([0-9][\s-()]*){7,15}$/.test(v)
 const ROLE_HOME = { admin: '/admin/dashboard', organization: '/org/dashboard', participant: '/app' }
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
-
-function getPasswordStrength(value) {
-    if (value.length < 8) return 'weak'
-    const score = [/[a-zA-Z]/.test(value), /\d/.test(value), /[^a-zA-Z\d]/.test(value)].filter(Boolean).length
-    return score <= 1 ? 'medium' : 'strong'
-}
 
 function LoginVisual({ t }) {
     return (
@@ -273,6 +268,7 @@ export default function AuthGate({ initialMode = 'login' }) {
 
     const isOrg = accountType === 'organization'
     const strength = getPasswordStrength(suPassword)
+    const passwordIssue = getPasswordIssue(suPassword)
 
     function validateSuField(field, value) {
         if (field === 'phone' && isOrg) return ''
@@ -280,7 +276,7 @@ export default function AuthGate({ initialMode = 'login' }) {
         if (!v) return 'auth.common.required'
         if (field === 'phone' && !isPhone(v)) return 'auth.common.invalidPhone'
         if (field === 'email' && !isEmail(v)) return 'auth.common.invalidEmail'
-        if (field === 'password' && v.length < 8) return 'auth.signup.passwordTooShort'
+        if (field === 'password') return getPasswordIssue(v)
         if (field === 'confirmPassword' && v !== suPassword) return 'auth.signup.passwordMismatch'
         return ''
     }
@@ -573,7 +569,7 @@ export default function AuthGate({ initialMode = 'login' }) {
                                         placeholder={t('auth.signup.passwordPlaceholder')}
                                         type={showSuPassword ? 'text' : 'password'}
                                         value={suPassword}
-                                        onChange={(e) => setSuPassword(e.target.value)}
+                                        onChange={(e) => { setSuPassword(e.target.value); if (suErrors.password) setSuErrors((p) => ({ ...p, password: '' })) }}
                                         onBlur={(e) => handleSuBlur('password', e.target.value)}
                                     />
                                     <button
@@ -586,6 +582,9 @@ export default function AuthGate({ initialMode = 'login' }) {
                                     </button>
                                 </div>
                                 {suErrors.password && <p className="text-sm text-error fade-in" role="alert">{errorText(t, suErrors.password)}</p>}
+                                {suPassword && passwordIssue && !suErrors.password && (
+                                    <p className="text-sm text-on-surface-variant fade-in">{t(passwordIssue)}</p>
+                                )}
                                 {suPassword && (
                                     <p className="text-sm text-on-surface-variant fade-in">
                                         {t('auth.signup.strengthLabel')}{' '}
